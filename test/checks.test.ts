@@ -17,6 +17,11 @@ test("a one-frame jump", () => {
   assert.equal(moving({ tracks: { "body.x": [[0, 0], [0.3, 40], [0.6, 40]] } }), "");
 });
 
+test("moving into place while hidden is not a jump", () => {
+  const move = { "body.x": [[0, 0], [0.3, 0], [0.301, 40], [0.6, 40]] };
+  assert.equal(moving({ tracks: { ...move, "body.opacity": [[0, 0], [0.3, 0], [0.301, 1], [0.6, 1]] } } as SourceMotion), "");
+});
+
 test("leaving the canvas", () => {
   assert.match(moving({ beats: [{ do: "jump", height: 150 }] }), /"body" goes \d+ units past the top edge/);
 });

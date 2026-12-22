@@ -114,12 +114,14 @@ function jumps(doc: Doc, run: Watched, report: Report) {
     const [a, b] = [run.world[f - 1], run.world[f]];
     return Math.hypot(b[o + 4] - a[o + 4], b[o + 5] - a[o + 5]) + 40 * Math.hypot(b[o] - a[o], b[o + 1] - a[o + 1]);
   };
+  const visible = (f: number, i: number) => run.outlines[f].some((outline, k) => outline.length > 0 && (k === i || isUnder(doc, k, i)));
   const seen = new Set<number>();
   for (let f = 2; f < run.world.length - 1; f++) {
     for (const i of doc.order) {
       if (seen.has(i)) continue;
       const step = moved(f, i * 6);
       if (step < limit || moved(f - 1, i * 6) > step / 4 || moved(f + 1, i * 6) > step / 4) continue;
+      if (!visible(f - 1, i) || !visible(f, i)) continue;
       // A child carried by a jumping parent is not a second problem.
       if (![...seen].some((s) => isUnder(doc, i, s))) report(`"${doc.parts[i].id}" jumps in a single frame at ${at(run.times[f])}. Give it time to get there, or add an ease`);
       seen.add(i);
