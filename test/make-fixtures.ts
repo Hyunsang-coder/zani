@@ -55,7 +55,7 @@ const flip = built({
 
 /** What an app's own graphics need: a line that draws itself, colors that change, and news for the app. */
 const graphics = built({
-  limber: 1, name: "Graphics", size: [120, 120], colors: { idle: "#c5cad6", done: "#34c77b" },
+  limber: 1, name: "Graphics", size: [200, 200], colors: { idle: "#c5cad6", done: "#34c77b" },
   parts: [
     { id: "disc", shape: { ellipse: [60, 60, 40, 40] }, fill: "$idle" },
     { id: "glow", shape: { ellipse: [60, 60, 20, 20] }, fill: { radial: { center: [60, 60], radius: 20 }, stops: [[0, "#ffffff"], [1, "#ffffff00"]] } },
