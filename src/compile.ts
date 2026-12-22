@@ -148,6 +148,7 @@ class Compiler {
       return this.expand(move, [...path, "move"]).map(({ prop, by }) => drive(prop, [from * by, to * by]));
     });
     const taps = Object.entries(src.taps ?? {}).flatMap(([part, input]) => {
+      if (input === null) return [];
       this.input(input, ["taps", part], "trigger");
       // Everything drawn along a hose or hanging on it belongs to its first joint.
       return this.sides(part, ["taps", part]).map(({ id }): [number, string] => [this.part(this.hoses.get(id)?.joints[0] ?? id, ["taps", part]), input]);
@@ -262,7 +263,7 @@ class Compiler {
       for (const id of new Set(looks.flatMap(([, look]) => look.show))) {
         if (this.full.has(id)) this.stop(path, `"${id}" is already in another group of looks`);
         const i = this.index.get(id)!;
-        this.full.set(id, this.sources[i].opacity ?? 1);
+        this.full.set(id, this.sources[i].opacity || 1);
         if (!looks[0][1].show.includes(id)) this.sources[i] = { ...this.sources[i], opacity: 0 };
       }
     }
@@ -453,7 +454,8 @@ class Compiler {
   private weights(bones: number[], contours: Contour[], path: Path): number[][] {
     const segments = bones.map((bone) => {
       const child = bones.find((b) => this.sources[b].parent === this.sources[bone].id);
-      const shift = this.sources[bone].id.includes(":") ? [0, 0] : this.shifts[bone];
+      // The tips of a limb's bones are worked out from places that have already moved.
+      const shift = /:(upper|lower)$/.test(this.sources[bone].id) ? [0, 0] : this.shifts[bone];
       const tip = this.sources[bone].tip;
       const end = child !== undefined ? this.pivots[child] : tip && [tip[0] + shift[0], tip[1] + shift[1]];
       if (!end) this.stop([...path, "bones"], `bone "${this.sources[bone].id}" needs a "tip": where the bone ends`);
@@ -545,15 +547,11 @@ class Compiler {
   }
 
   private checkRig() {
-    const { rig } = this.src;
-    if (!rig) {
-      const found = (...ids: string[]) => ids.filter((id) => this.index.has(id));
-      const [eyes, feet] = [found("eyes").length ? ["eyes"] : found("eyeL", "eyeR"), found("footL", "footR")];
-      this.rig = { root: found("root")[0], body: found("body")[0], shadow: found("shadow")[0], ...(eyes.length && { eyes }), ...(feet.length && { feet }) };
-      return;
-    }
+    const { rig = {} } = this.src;
+    const found = (...ids: string[]) => ids.filter((id) => this.index.has(id));
+    const [eyes, feet] = [found("eyes").length ? ["eyes"] : found("eyeL", "eyeR"), found("footL", "footR")];
     this.fields(rig, ["rig"], "rig");
-    this.rig = { ...rig };
+    this.rig = { root: found("root")[0], body: found("body")[0], shadow: found("shadow")[0], ...(eyes.length && { eyes }), ...(feet.length && { feet }), ...rig };
     for (const role of ["root", "body", "shadow"] as const) if (rig[role] !== undefined) this.part(rig[role], ["rig", role]);
     for (const role of ["eyes", "feet"] as const) if (rig[role]) this.rig[role] = rig[role].flatMap((id, i) => this.sides(id, ["rig", role, i]).map((s) => s.id));
   }

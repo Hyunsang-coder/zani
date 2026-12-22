@@ -14,12 +14,13 @@ const SKIPPED = new Set(["defs", "title", "desc", "metadata", "style", "clipPath
  * Flattens an SVG into parts. Groups become shapeless parents, transforms are
  * baked into the paths, and pivots start at each part's centre.
  */
-export function importSvg(svg: string, name: string): { source: string; warnings: string[] } {
+export function importSvg(svg: string, name: string): { source: string; warnings: string[]; viewBox: number[] } {
   const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
   if (root?.localName !== "svg") throw new Error("not an SVG file");
   const warnings = new Set<string>();
   const parts: SourcePart[] = [];
   const used = new Set<string>();
+  const unseen: string[] = [];
   const byId = new Map<string, Element>();
   for (const el of Array.from(root.getElementsByTagName("*"))) if (el.getAttribute("id")) byId.set(el.getAttribute("id")!, el);
   if (root.getElementsByTagName("style").length) warnings.add("CSS in <style> is ignored. Export with presentation attributes instead");
@@ -38,18 +39,19 @@ export function importSvg(svg: string, name: string): { source: string; warnings
   const visit = (el: Element, parent: string | undefined, matrix: Matrix, inherited: Style) => {
     if (SKIPPED.has(el.localName!)) return;
     const own = styleOf(el);
-    if (own.display === "none" || own.visibility === "hidden") return;
+    const hidden = own.display === "none" || own.visibility === "hidden";
     const style = { ...inherited };
     for (const key of INHERITED) if (own[key]) style[key] = own[key];
     const m = multiply(matrix, parseTransform(el.getAttribute("transform") ?? ""));
     for (const key of ["filter", "mask", "clip-path"]) if (own[key] && own[key] !== "none") warnings.add(`${key} on <${el.localName}${el.getAttribute("id") ? ` id="${el.getAttribute("id")}"` : ""}> is ignored`);
-    const opacity = own.opacity === undefined ? 1 : Number(own.opacity);
+    const opacity = hidden ? 0 : own.opacity === undefined ? 1 : Number(own.opacity);
 
     if (el.localName === "g" || el === root) {
       let id = parent;
       if (el !== root) {
         id = unique(el);
         parts.push({ id, parent, ...(opacity < 1 && { opacity }) });
+        if (hidden) unseen.push(id);
       }
       const index = parts.length - 1;
       for (const child of Array.from(el.childNodes)) if (child.nodeType === 1) visit(child as Element, id, m, style);
@@ -83,13 +85,18 @@ export function importSvg(svg: string, name: string): { source: string; warnings
     }
     if (style["fill-rule"] === "evenodd" && placed.length > 1) part.evenOdd = true;
     if (opacity < 1) part.opacity = opacity;
-    if (part.fill || part.stroke) parts.push(part);
+    if (part.fill || part.stroke) {
+      parts.push(part);
+      if (hidden) unseen.push(part.id);
+    }
   };
   visit(root, undefined, [1, 0, 0, 1, -x0, -y0], {});
 
+  if (unseen.length) warnings.add(`hidden in the SVG, so kept with opacity 0: ${unseen.join(", ")}`);
+
   const lines = parts.map((p) => `    ${JSON.stringify(p).replace(/([{,])"/g, '$1 "').replace(/":/g, '": ').replace(/^\{ /, "{ ").replace(/\}$/, " }")}`);
   const source = `{\n  "limber": 1,\n  "name": ${JSON.stringify(name)},\n  "size": [${round(w)}, ${round(h)}],\n  "parts": [\n${lines.join(",\n")}\n  ],\n  "motions": {},\n  "layers": {}\n}\n`;
-  return { source, warnings: [...warnings] };
+  return { source, warnings: [...warnings], viewBox: [x0, y0, w, h] };
 }
 
 function styleOf(el: Element): Style {

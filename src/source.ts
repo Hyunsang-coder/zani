@@ -18,7 +18,8 @@ export interface Source {
   inputs?: Record<string, "trigger" | boolean | number>;
   layers?: Record<string, SourceLayer>;
   drives?: SourceDrive[];
-  taps?: Record<string, string>;
+  /** null takes a borrowed tap away. */
+  taps?: Record<string, string | null>;
 }
 
 export type Vec = [number, number];

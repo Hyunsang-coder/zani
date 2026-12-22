@@ -112,7 +112,11 @@ function offCanvas(doc: Doc, run: Watched, report: Report) {
         if (by > 1 && by > (worst.get(side)?.by ?? 0)) worst.set(side, { by, part: doc.parts[i].id, time: run.times[f] });
     }),
   );
-  for (const [side, { by, part, time }] of worst) report(`"${part}" goes ${Math.round(by)} units past the ${side} edge of the canvas at ${at(time)}`);
+  for (const [side, { by, part, time }] of worst) {
+    const room = Math.ceil(by / 10 + 1) * 10;
+    const more = side === "top" || side === "left" ? ` and give every part without a parent an "offset" of ${side === "top" ? `[0, ${room}]` : `[${room}, 0]`}` : "";
+    report(`"${part}" goes ${Math.round(by)} units past the ${side} edge of the canvas at ${at(time)}. To make room, add ${room} to the ${side === "top" || side === "bottom" ? "height" : "width"} in "size"${more}`);
+  }
 }
 
 /** A jump is one frame of large movement with little on either side. */

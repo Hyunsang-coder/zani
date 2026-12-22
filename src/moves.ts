@@ -23,7 +23,7 @@ export function borrow(
     const lib = libraries[from];
     if (!lib) fail(index, `can't find moves called "${from}". \`limber moves\` lists the built-in ones, and a file is written "./name.json"`);
     const [root, head] = ["root", "head"].map((id) => lib.parts?.find((p) => p.id === id)?.pivot?.[1]);
-    const size = scale ?? (stature !== undefined && root !== undefined && head !== undefined ? stature / (root - head) : src.size[1] / lib.size[1]);
+    const size = (scale ?? 1) * (stature !== undefined && root !== undefined && head !== undefined ? stature / (root - head) : src.size[1] / lib.size[1]);
     const starts = new Set(Object.values(lib.layers ?? {}).map((l) => l.states![l.start!].motion));
     for (const name of only ?? []) if (!lib.motions?.[name]) fail(index, `"${from}" has no motion called "${name}". It has ${Object.keys(lib.motions ?? {}).join(", ")}`);
     for (const [id, motion] of Object.entries(lib.motions ?? {})) {
@@ -61,7 +61,7 @@ export function borrow(
     for (const layer of Object.values(layers))
       for (const { on, when } of [layer, ...Object.values(layer.states!)] as SourceState[]) for (const name of [...Object.keys(on ?? {}), ...(when ?? []).map((w) => w.input)]) used.add(name);
     for (const [name, value] of Object.entries(lib.inputs ?? {})) if (used.has(name)) inputs[name] ??= value;
-    for (const [part, input] of Object.entries(lib.taps ?? {})) if (has(part) && input in inputs) taps[part] ??= input;
+    for (const [part, input] of Object.entries(lib.taps ?? {})) if (has(part) && input! in inputs && taps[part] === undefined) taps[part] = input;
   });
   return { source, loans };
 }

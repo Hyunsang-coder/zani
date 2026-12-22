@@ -35,6 +35,7 @@ mkdir -p ~/.claude/skills && ln -s "$PWD/skill" ~/.claude/skills/limber
 
 | Command | |
 |---|---|
+| `limber art art.svg --for biped` | Says what in a drawing will get in the way of moving it |
 | `limber import art.svg` | Turns an SVG into named parts |
 | `limber check file` | Validates, then plays everything looking for mistakes |
 | `limber film file --motion hop` | Draws frames into one PNG |
@@ -86,7 +87,7 @@ swift test
 
 ## What it leaves out
 
-Drawing. Make the art in Figma or any other tool, or have an agent write the SVG, and import it. Text belongs to the app, which can put it over the animation and keep it translated and accessible.
+Drawing. Make the art in Figma or any other tool, or have an agent write the SVG, and import it. How good a character looks, and how far it can move, depends on that drawing: [skill/art.md](skill/art.md) is a page to hand to whoever makes it. Text belongs to the app, which can put it over the animation and keep it translated and accessible.
 
 Not here yet: rigging PNG art, Android and video export.
 

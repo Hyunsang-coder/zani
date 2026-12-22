@@ -6,6 +6,7 @@ import type { Event } from "./checks.ts";
 import { builtIn, library, load, readNotes, writeNotes } from "./file.ts";
 import type { Loaded } from "./file.ts";
 import { film } from "./film.ts";
+import { checkArt } from "./art.ts";
 import { importSvg } from "./import-svg.ts";
 import { solo } from "./player.ts";
 import { serve } from "./preview/server.ts";
@@ -13,7 +14,8 @@ import { VERBS } from "./verbs.ts";
 
 const HELP = `limber: character animation that agents can write, see and fix
 
-  limber import <art.svg> [-o file.limber.json]   Turn an SVG into named parts
+  limber art <file> [--for biped|pet]             See what in a drawing will get in the way of moving it
+  limber import <art.svg> [-o file.limber.json]   Turn an SVG into parts, and say the same
   limber check <file> [--json]                    Validate, then play every motion looking for mistakes
   limber film <file> [options] [-o film.png]      Draw frames of the motion into one image
       --motion <name>        Play one motion alone. Default: the live state machine
@@ -23,11 +25,12 @@ const HELP = `limber: character animation that agents can write, see and fix
       --trail <part,part>    Dot the path of these parts. Spacing shows speed
       --width <px>           Width of one frame. Default 240
       --reduced              Show what people who ask for reduced motion get
+      --rest                 Show the drawing at rest, without any motion
   limber preview <file> [--port 4810]             Open a page to play, tweak and comment
   limber notes <file> [--done <id>]               Read people's comments, or mark one as dealt with
   limber build <file> [-o file.json]              Compile for the web and Swift players
   limber verbs                                    List the motion verbs
-  limber moves [name]                             List the ready-made moves that a character can borrow`;
+  limber moves [name] [motion]                    List the moves a character can borrow, what one set brings, or one motion in full`;
 
 // Bad flags and unreadable files are the caller's to fix, so say what's wrong without a stack trace.
 process.on("uncaughtException", (error: NodeJS.ErrnoException) => {
@@ -40,10 +43,10 @@ const { values, positionals } = parseArgs({
   options: {
     out: { type: "string", short: "o" }, json: { type: "boolean" }, motion: { type: "string" }, play: { type: "string" },
     from: { type: "string" }, to: { type: "string" }, frames: { type: "string" }, trail: { type: "string" },
-    width: { type: "string" }, port: { type: "string" }, done: { type: "string" }, reduced: { type: "boolean" }, help: { type: "boolean", short: "h" },
+    width: { type: "string" }, port: { type: "string" }, done: { type: "string" }, for: { type: "string" }, reduced: { type: "boolean" }, rest: { type: "boolean" }, help: { type: "boolean", short: "h" },
   },
 });
-const [command, file] = positionals;
+const [command, file, detail] = positionals;
 
 function fail(message: string): never {
   console.error(message);
@@ -80,23 +83,48 @@ if (values.help || !command) {
   }
 } else if (command === "moves") {
   for (const name of file ? [file] : builtIn()) {
-    const { motions = {}, inputs = {} } = library(name);
+    const { motions = {}, inputs = {}, layers = {}, drives = [], taps = {}, parts = [] } = library(name);
+    if (detail) {
+      if (!motions[detail]) fail(`"${name}" has no motion called "${detail}". It has: ${Object.keys(motions).join(", ")}`);
+      const [root, head] = ["root", "head"].map((id) => parts.find((p) => p.id === id)?.pivot?.[1]);
+      if (root !== undefined && head !== undefined) console.log(`// x and y are for a character whose head turns ${root - head} above its root. Once this is in your own file they no longer scale by themselves.`);
+      console.log(`"${detail}": ${JSON.stringify(motions[detail], null, 2)}`);
+      continue;
+    }
     console.log(`"use": ["${name}"]\n  motions  ${Object.entries(motions).map(([id, m]) => `${id}${m.loop ? " (loop)" : ""}`).join(", ")}\n  inputs   ${Object.entries(inputs).map(([id, v]) => `${id} (${typeof v === "number" ? "number" : v === "trigger" ? v : "boolean"})`).join(", ")}`);
     const used = new Set(Object.values(motions).flatMap((m) => [...(m.beats ?? []).flatMap((b) => [...Object.keys(b.pose ?? {}), ...(b.part ? [b.part] : [])]), ...Object.keys(m.tracks ?? {})]).map((p) => p.split(".")[0]));
     console.log(`  parts    ${[...used].sort().join(", ")}`);
+    if (!file) continue;
+    const pairs = (of: Record<string, unknown>) => Object.entries(of).map(([a, b]) => `${a} -> ${b}`).join(", ");
+    console.log(`  layers   ${Object.entries(layers).map(([id, l]) => `${id} (${Object.keys(l.states!).join(", ")})`).join("; ")}`);
+    console.log(`  taps     ${pairs(taps)}`);
+    console.log(`  drives   ${drives.map((d) => `${d.input} -> ${d.move}`).join(", ")}`);
+    console.log(`  sends    ${Object.entries(motions).flatMap(([id, m]) => (m.beats ?? []).filter((b) => b.send).map((b) => `${b.send} (in ${id})`)).join(", ") || "nothing"}`);
+    console.log(`  looks    ${Object.entries(motions).map(([id, m]) => [id, [...new Set([m.look, ...(m.beats ?? []).map((b) => b.look)].flatMap((l) => Object.entries(l ?? {}).map(([g, n]) => `${g} ${n}`)))]] as const).filter(([, l]) => l.length).map(([id, l]) => `${id}: ${l.join(", ")}`).join("; ")}`);
   }
-} else if (!["import", "check", "film", "preview", "notes", "build"].includes(command)) {
+} else if (!["art", "import", "check", "film", "preview", "notes", "build"].includes(command)) {
   fail(`Unknown command "${command}".\n\n${HELP}`);
 } else if (!file) {
   fail(`limber ${command} needs a file.`);
-} else if (command === "import") {
-  const svg = readFileSync(file, "utf8");
-  if (!/<svg[\s>]/.test(svg)) fail(`${file} is not an SVG file`);
-  const { source, warnings } = importSvg(svg, basename(file, ".svg"));
+} else if (command === "art" || command === "import") {
+  const text = readFileSync(file, "utf8");
+  const isSvg = /<svg[\s>]/.test(text);
+  if (!isSvg && command === "import") fail(`${file} is not an SVG file`);
+  const { source, warnings, viewBox } = isSvg ? importSvg(text, basename(file, ".svg")) : { source: text, warnings: [], viewBox: undefined };
+  const kind = values.for;
+  if (kind !== undefined && kind !== "biped" && kind !== "pet") fail('--for must be "biped" or "pet"');
+  const art = load(source, false, file);
+  const advice = art.doc ? checkArt(art.doc, art.source!, kind, viewBox) : [];
   const out = values.out ?? file.replace(/\.svg$/, "") + ".limber.json";
-  writeFileSync(out, source, { flag: "wx" });
+  if (command === "import") writeFileSync(out, source, { flag: "wx" });
   for (const w of warnings) console.log(`warning: ${w}`);
-  console.log(`Wrote ${out}. Next: name the parts, set their parents and pivots, then add motions.`);
+  for (const a of advice) console.log(`art: ${a}`);
+  if (command === "import") console.log(`Wrote ${out}. Next: name the parts, set their parents and pivots, then add motions.`);
+  else {
+    if (!art.doc) print(art);
+    else if (!warnings.length && !advice.length) console.log("Nothing in the drawing stands in the way.");
+    if (!kind) console.log("For a character, add --for biped or --for pet to check its parts and joints too.");
+  }
 } else if (command === "check") {
   const loaded = load(readFileSync(file, "utf8"), true, file);
   if (values.json) console.log(JSON.stringify(loaded.problems, null, 2));
@@ -125,8 +153,9 @@ if (values.help || !command) {
   });
   const from = number("from", 0);
   const out = values.out ?? "film.png";
-  const image = film(motion >= 0 ? solo(doc, motion) : doc, {
-    from, to: number("to", motion >= 0 ? doc.motions[motion].duration : from + 2), frames: Math.max(1, Math.round(number("frames", 12))),
+  const still = values.rest ? { ...doc, layers: [], drives: [] } : doc;
+  const image = film(motion >= 0 ? solo(doc, motion) : still, {
+    from, to: number("to", motion >= 0 ? doc.motions[motion].duration : from + 2), frames: Math.max(1, Math.round(number("frames", values.rest ? 1 : 12))),
     events: events.sort((a, b) => a[0] - b[0]), trail, width: number("width", 240), reduced: values.reduced,
   });
   writeFileSync(out, image);

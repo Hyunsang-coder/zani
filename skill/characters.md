@@ -7,9 +7,9 @@ A character that uses the usual part names gets a full set of moves for free. Yo
 "use": ["pet"]          // cats, dogs, anything that sits on four
 ```
 
-`limber moves` lists what each set brings: motions, inputs and the part names it moves. The motions, `inputs`, `layers`, `drives` and `taps` all come along. Anything your character doesn't have is skipped, so start with few parts and add more as you need them. Distances scale to your character's height.
+`limber moves biped` lists what a set brings: motions, inputs, the part names it moves, layers, taps, and what it sends to the app. Look at it before adding your own, or you may end up with two layers that blink. The motions, `inputs`, `layers`, `drives` and `taps` all come along. Anything your character doesn't have is skipped, so start with few parts and add more as you need them. Distances scale to your character's height.
 
-Write a motion, input, tap or state with the same name in your own file to replace the borrowed one. To borrow less, or change the size of the moves: `{ "from": "biped", "only": ["idle", "wave", "blink"], "scale": 0.8 }`. Your own characters can share moves in the same way through a file: `"use": ["./moves.json"]`.
+Write a motion, input, tap or state with the same name in your own file to replace the borrowed one, or a drive with the same `input` and `move`. `"taps": { "head": null }` takes a tap away. To adjust a motion, print it with `limber moves biped cheer`, copy it in, and change what you need. To borrow less, or make the distances smaller than usual: `{ "from": "biped", "only": ["idle", "wave", "blink"], "scale": 0.8 }`. Your own characters can share moves in the same way through a file: `"use": ["./moves.json"]`.
 
 ## The usual names
 
@@ -25,9 +25,9 @@ root            pivot on the floor, between the feet
         armL armR     a hose each, or a part with its pivot at the shoulder
           handL handR
         head    pivot at the neck
-          face  everything that slides sideways when it looks round
+          face  eyes, nose, mouth, muzzle: what slides when it looks round
             irises, browL browR, cheeks
-          front, fringe     hair or muzzle in front, moves with the face
+          front, fringe     hair or a cap in front, slides sideways a little less than the face
           ears, hairBack    behind, move against it
           earL earR         ears that can turn (pet)
       tail      a hose (pet)
@@ -56,7 +56,7 @@ A face doesn't bend from a smile into a shout; it is swapped. `looks` lists draw
 }
 ```
 
-A motion or a beat picks one: `"look": { "face": "laugh", "handL": "open" }`. Without it the first is worn. The names borrowed moves ask for:
+A motion or a beat picks one: `"look": { "face": "laugh", "handL": "open" }`. It stays on until another beat or motion changes it, and a motion that names none wears the first. The names borrowed moves ask for:
 
 | Group | Looks |
 |---|---|
@@ -88,7 +88,7 @@ A look you leave out falls back to the one at rest. `calm`, `happy`, `shocked` a
 
 ## Starting from an SVG
 
-1. `limber import art.svg`, then film one frame. Compare it with the original.
+1. `limber art art.svg --for biped` (or `pet`) lists what is missing. If you can, have it fixed in the art: [art.md](art.md) says how to ask. Then `limber import art.svg`, film it with `--rest`, and compare it with the original.
 2. Work out what every part is. Fill one in a loud color and film it if you can't tell. Rename the parts to the usual names.
 3. Look for what has to move on its own but is drawn as one shape. An SVG path with several `M…Z` pieces is easily split into several parts. An arm that is one outline with the body isn't: cut it where the clothes or the outline hide the seam, and leave some overlap under the part in front.
 4. Add the shapeless parts from the tree above, set `parent` and `pivot`, and film the borrowed `idle` before going on. Fix the joints that come apart while the motion is small.
@@ -97,6 +97,8 @@ A look you leave out falls back to the one at rest. `calm`, `happy`, `shocked` a
 
 ## What makes it good
 
+- **Room to move.** A jump needs about half the character's height above its head. `limber art` says how to change the `viewBox` before importing.
+- **Arms behind a big head disappear when they go up.** Stop at about 100 degrees and add some `stretch`, or draw the arms in front.
 - **Head and body share one point of view.** A front view shows expressions best. For walking across the screen, turn the head and body together.
 - **Simple drawings move better.** Fewer parts, big head, clear outline. Leave out folds and props that tie the arms down.
 - **Animals move like animals.** A cat kneads, stretches and flicks its tail. It doesn't wave or dance.

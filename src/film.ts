@@ -27,6 +27,9 @@ export function film(doc: Doc, options: FilmOptions): Buffer {
   const player = new Player(doc);
   player.reduced = options.reduced ?? false;
   const events = [...options.events];
+  // Named on the first frame after they were sent.
+  let sent: string[] = [];
+  player.onEvent = (name) => sent.push(`${name} at ${(player.ticks * TICK).toFixed(2)}s`);
   const run = (until: number, visit?: () => void) => {
     while (player.ticks * TICK < until - TICK / 2) {
       while (events.length && events[0][0] <= player.ticks * TICK + 1e-9) {
@@ -69,6 +72,11 @@ export function film(doc: Doc, options: FilmOptions): Buffer {
     ctx.fillText(`${time.toFixed(2)}s`, x + 7, y + 17);
     ctx.font = "12px Helvetica, Arial, sans-serif";
     ctx.fillText(player.states.join(" · "), x + 52, y + 17);
+    if (sent.length) {
+      ctx.fillStyle = "#b3261e";
+      ctx.fillText(`sends ${sent.join(", ")}`, x + 7, y + 34);
+      sent = [];
+    }
     ctx.translate(x, y + 26);
     ctx.scale(scale, scale);
     draw(ctx, player);

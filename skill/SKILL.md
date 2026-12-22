@@ -11,12 +11,12 @@ You can't feel motion from numbers. Never call an animation finished until you h
 
 ## The loop
 
-1. **Bring in the art**: `limber import art.svg` turns it into parts. Build plain graphics such as buttons and rings from basic shapes yourself. Then look: `limber film a.limber.json --frames 1 --width 500`.
+1. **Bring in the art**: `limber art art.svg` says what in a drawing will get in the way, with `--for biped` or `--for pet` for characters. If the art is still to be made, hand [art.md](art.md) to whoever makes it. Then `limber import art.svg` turns it into parts. Build plain graphics such as buttons and rings from basic shapes yourself. Look with `limber film a.limber.json --rest --width 500`, which shows the drawing without motion.
 2. **Rig** it: parents, pivots, limbs, names.
 3. **Animate**. A character with the usual part names can borrow its moves, so for people and pets **read [characters.md](characters.md) now**. For everything else use verbs first, then poses, and raw `tracks` only when neither fits.
 4. **Check**: `limber check a.limber.json`. Errors stop the build. Warnings name a motion, a time and a part: go and look at that moment. Hints are a matter of taste, so look and decide.
 5. **Look**: `limber film a.limber.json --motion hop --frames 16 --width 220 -o hop.png`, then open the image. Zoom in on anything fast with `--from 0.3 --to 0.5`.
-6. **Look at it live**: `limber film a.limber.json --play "0.3:poke,0.6:poke" --to 1.6`. This runs the state machine, including interruptions.
+6. **Look at it live**: `limber film a.limber.json --play "0.3:poke,0.6:poke" --to 1.6`. This runs the state machine, including interruptions, and marks what is sent to the app.
 7. **Hand over**: `limber preview a.limber.json` opens a page where a person can play, tweak and leave notes. `limber notes a.limber.json` lists the notes. Fix each one, then mark it with `--done 1`.
 8. **Ship**: `limber build a.limber.json`.
 
@@ -76,7 +76,7 @@ Comments are allowed. All coordinates are canvas coordinates in the rest pose, y
 | `limb` | An arm or leg: `{"from": [x, y], "to": "footL", "bend": 1, "slack": 0.05}`. Give the part a `stroke` and no shape. It joins a point on its parent to the pivot of another part and bends by itself, with a knee or elbow |
 | `hose` | An arm, leg or tail that bends in a smooth curve instead. See [characters.md](characters.md) |
 | `jiggle` | `true`, or `{"stiffness": 180, "damping": 9, "amount": 0.5, "limit": 30}`. Swings when its parent moves. Put the `pivot` at the root of the ear, leaf or tail and the `tip` at its end |
-| `bones` | Bends the shape along a list of parts instead of moving it rigidly. Each bone needs a `pivot` and a `tip` |
+| `bones` | Bends the shape along a list of parts instead of moving it rigidly. Each bone needs a `pivot` and a `tip`. A point follows the bone it is nearest to, so what lies between one bone's `tip` and the next one's `pivot` does the stretching. For a leg and foot drawn as one shape, end the leg's bone well above the foot, or the foot gets crushed |
 
 `rig` tells the verbs which part is which: `root`, `body`, `eyes: [...]`, `feet: [...]` and `shadow`. You can leave out any that already have that name (`footL` and `footR` for feet). Fill in `feet`, or `jump` can't level them and `check` can't see them slide.
 
@@ -114,7 +114,6 @@ Beside `beats`, a motion can have:
 | `breathe` | `for` 2.4, `amount` 0.025, `times` 1 | Swells and relaxes. Loops cleanly |
 | `sway` | `for` 2.4, `angle` 3, `times` 1 | Rocks from side to side. Loops cleanly |
 | `shake` | `for` 0.45, `angle` 10, `times` 3 | Quick rotation that dies away |
-
 | `pop` | `for` 0.38 | Appears: grows from nothing with a small overshoot |
 | `vanish` | `for` 0.2 | Disappears: shrinks to nothing |
 | `draw` | `for` 0.4 | Draws a stroke from its first point to its last. For checks, underlines and signatures |
@@ -148,7 +147,7 @@ A switch with two resting states, which can be flipped back at any moment, lets 
 
 ### Reduced motion
 
-People can ask their device for less motion, and both players listen. Motions then skip to where they end up, and loops hold their first pose. Colors, fades, looks and drawn lines still play. Give a motion `"essential": true` if standing still would hide what it means: a loader has to turn, a dancing mascot doesn't. Check with `limber film --reduced`.
+People can ask their device for less motion, and both players listen. Motions then skip to where they end up, and loops hold their first pose. Colors, fades, looks and drawn lines still play, so don't use opacity for half of a movement: a tear that fades in but can't fall is a dot. Give a motion `"essential": true` if standing still would hide what it means: a loader has to turn, a dancing mascot doesn't. Check with `limber film --reduced`.
 
 ## What good motion looks like
 

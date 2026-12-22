@@ -38,6 +38,22 @@ test("a twin that hangs on one joint hangs on the same joint of the other side",
   assert.equal(doc.parts[doc.parts.find((p) => p.id === "watchR")!.parent].id, "armR:3");
 });
 
+test("moving the whole character with an offset changes nothing else", () => {
+  const { parts } = figure();
+  const arm = { id: "coatL", parent: "body", shape: "M66 88L74 88L74 130L66 130Z", bones: ["armL:1", "armL:2", "armL:3", "armL:4"], fill: "#000000" };
+  const outline = (offset?: [number, number]) => {
+    const doc = make({ parts: [...parts, arm].map((p) => (p.parent === undefined && offset ? { ...p, offset } : p)), motions: { m: { tracks: { "armL.curl": [[0, 80]] } } }, layers: undefined });
+    return new Player(solo(doc, 0)).outline(doc.parts.findIndex((p) => p.id === "coatL"))[0];
+  };
+  outline([0, 100]).forEach((v, k) => assert.ok(Math.abs(v - (k % 2 ? 100 : 0) - outline()[k]) < 0.05, `point ${k}`));
+});
+
+test("a rig that names some parts leaves the usual names for the rest", () => {
+  const { rig, problems } = compile(figure({ rig: { eyes: ["head"] } }));
+  assert.deepEqual(problems, []);
+  assert.deepEqual([rig.root, rig.body, rig.eyes, rig.feet], ["root", "body", ["head"], ["footL", "footR"]]);
+});
+
 test("a star in a name moves both sides, each its own way", () => {
   const beat: SourceMotion = { beats: [{ pose: { "foot*.x": -5, "foot*.y": -3 }, for: 0.3 }] };
   assert.deepEqual([keys(beat, "footL.x")!.at(-1), keys(beat, "footR.x")!.at(-1)], [[0.3, -5], [0.3, 5]]);
@@ -174,6 +190,14 @@ test("moves fit the skeleton, not the canvas around it", () => {
   const doc = make({ use: ["moves"], motions: {}, layers: undefined, inputs: {} }, { moves: lib });
   const wave = doc.motions[1].tracks.find((t) => doc.parts[doc.slots[t.slot].part].id === "body")!;
   assert.equal(wave.keys.at(-1)!.v, -40, "this head is 100 above the root, theirs is 50");
+});
+
+test("scale makes the moves larger or smaller than they would be, and null takes a tap away", () => {
+  const lib = { ...moves, taps: { body: "hello", head: "hello" } } as Source;
+  const doc = make({ use: [{ from: "moves", scale: 0.5 }], motions: {}, layers: undefined, inputs: {}, taps: { head: null } }, { moves: lib });
+  const wave = doc.motions[1].tracks.find((t) => doc.parts[doc.slots[t.slot].part].id === "body")!;
+  assert.equal(wave.keys.at(-1)!.v, -5, "half of the 10 that fits this character");
+  assert.deepEqual(doc.taps.map(([part]) => doc.parts[part].id), ["body"]);
 });
 
 test("a borrowed layer can be changed a little without being written out again", () => {
