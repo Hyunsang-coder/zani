@@ -404,7 +404,8 @@ function beatPanel(): HTMLElement {
       continue;
     }
     const kind = prop.split(".")[1];
-    const [min, max, step] = kind === "rotate" ? [-180, 180, 1] : kind === "x" || kind === "y" ? [-150, 150, 1] : kind.startsWith("scale") ? [0, 2, 0.01] : [0, 1, 0.01];
+    const far = Math.max(150, Math.round(Math.max(...doc.size) / 2));
+    const [min, max, step] = kind === "rotate" || kind === "curl" ? [-180, 180, 1] : kind === "x" || kind === "y" ? [-far, far, 1] : kind.startsWith("scale") ? [0, 2, 0.01] : [0, 1, 0.01];
     section.append(slider(prop, [...path, "pose", prop], value, min, max, step));
   }
   if (b.pose) {
