@@ -73,7 +73,7 @@ const graphics = built({
     ] },
   },
   layers: { main: { start: "wait", states: { wait: { motion: "wait", on: { finish: "finish" } }, finish: { motion: "finish", fade: 0.2 } } } },
-  drives: [{ input: "level", move: "ring.end", from: [0, 1], to: [-0.5, 0] }],
+  drives: [{ input: "level", move: "ring.end", from: [0, 1], to: [0.4, 1] }],
 });
 
 /** A line without a fill, and a patch that is much larger than the window it shows through. */
