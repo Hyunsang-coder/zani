@@ -1,0 +1,168 @@
+import Foundation
+
+/// A compiled animation. Mirrors `src/doc.ts`, so change both together.
+public struct LimberDoc: Decodable, Sendable {
+    public let name: String
+    public let size: [Double]
+    let limber: Int
+    let parts: [Part]
+    let order: [Int]
+    let limbs: [Limb]
+    let slots: [Slot]
+    let motions: [Motion]
+    let inputs: [Input]
+    let layers: [Layer]
+    let drives: [Drive]
+    let taps: [Tap]
+
+    public init(data: Data) throws {
+        self = try JSONDecoder().decode(LimberDoc.self, from: data)
+        guard limber == 1 else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "This player reads format 1, but the file is format \(limber)"))
+        }
+    }
+
+    public init(contentsOf url: URL) throws {
+        try self.init(data: Data(contentsOf: url))
+    }
+
+    struct Part: Decodable, Sendable {
+        let id: String
+        let parent: Int
+        let x, y, opacity: Double
+        let paths: [Contour]?
+        let morphs: [[[Double]]]?
+        let skin: Skin?
+        let limb: Int?
+        let evenOdd: Bool?
+        let fill: Paint?
+        let stroke: Stroke?
+        let clip: Int?
+        let jiggle: Jiggle?
+    }
+
+    struct Contour: Decodable, Sendable {
+        let closed: Bool
+        let pts: [Double]
+    }
+
+    struct Skin: Decodable, Sendable {
+        let bones: [Int]
+        let weights: [[Double]]
+    }
+
+    struct Paint: Decodable, Sendable {
+        struct Linear: Decodable, Sendable { let from, to: [Double] }
+        struct Radial: Decodable, Sendable { let center: [Double]; let radius: Double }
+        struct Stop: Decodable, Sendable { let at: Double; let color: RGBA }
+        let color: RGBA?
+        let linear: Linear?
+        let radial: Radial?
+        let stops: [Stop]?
+    }
+
+    struct Stroke: Decodable, Sendable {
+        let color: RGBA
+        let width: Double
+        let cap, join: String
+    }
+
+    struct Jiggle: Decodable, Sendable {
+        let stiffness, damping, amount, limit, length, angle: Double
+    }
+
+    struct Limb: Decodable, Sendable {
+        let upper, lower, target: Int
+        let lengths, angles: [Double]
+        let bend: Double
+    }
+
+    struct Slot: Decodable, Sendable {
+        let part, prop: Int
+        var isScale: Bool { prop == Prop.scaleX || prop == Prop.scaleY }
+    }
+
+    enum Prop {
+        static let x = 0, y = 1, rotate = 2, scaleX = 3, scaleY = 4, opacity = 5, morph = 6
+    }
+
+    struct Key: Decodable, Sendable {
+        let t, v: Double
+        let e: [Double]?
+    }
+
+    struct Track: Decodable, Sendable {
+        let slot: Int
+        let keys: [Key]
+    }
+
+    struct Motion: Decodable, Sendable {
+        let id: String
+        let duration: Double
+        let loop: Bool
+        let tracks: [Track]
+    }
+
+    struct Input: Decodable, Sendable {
+        let id: String
+        let value: Double
+    }
+
+    struct Exit: Decodable, Sendable {
+        let input: String
+        let to: Int
+    }
+
+    struct Condition: Decodable, Sendable {
+        let input, op: String
+        let value: Double
+        let to: Int
+    }
+
+    struct State: Decodable, Sendable {
+        let id: String
+        let motion, then: Int
+        let fade: Double
+        let on: [Exit]
+        let when: [Condition]
+    }
+
+    struct Layer: Decodable, Sendable {
+        let id: String
+        let start: Int
+        let on: [Exit]
+        let states: [State]
+    }
+
+    struct Drive: Decodable, Sendable {
+        let input: String
+        let slot: Int
+        let from, to: [Double]
+        let smooth: Double
+    }
+
+    struct Tap: Decodable, Sendable {
+        let part: Int
+        let trigger: String
+        init(from decoder: Decoder) throws {
+            var pair = try decoder.unkeyedContainer()
+            part = try pair.decode(Int.self)
+            trigger = try pair.decode(String.self)
+        }
+    }
+
+    /// Written as #rrggbb or #rrggbbaa.
+    struct RGBA: Decodable, Sendable {
+        let r, g, b, a: Double
+        init(from decoder: Decoder) throws {
+            let text = try decoder.singleValueContainer().decode(String.self)
+            var hex = text.dropFirst()
+            if hex.count == 6 { hex += "ff" }
+            guard text.hasPrefix("#"), hex.count == 8, let value = UInt32(hex, radix: 16) else {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "\(text) is not a color"))
+            }
+            let channel = { (shift: UInt32) in Double((value >> shift) & 0xff) / 255 }
+            (r, g, b, a) = (channel(24), channel(16), channel(8), channel(0))
+        }
+    }
+}

@@ -1,0 +1,341 @@
+import CoreGraphics
+import Foundation
+
+/// Runs a compiled animation. Mirrors `src/player.ts` step for step, so the same
+/// inputs at the same ticks give the same picture. Use it from one thread.
+public final class LimberPlayer {
+    typealias Doc = LimberDoc
+    typealias Prop = LimberDoc.Prop
+
+    static let tick = 1.0 / 120
+    private static let fadeRate = 6.64
+
+    public let doc: LimberDoc
+    /// x' = ax + cy + tx, y' = bx + dy + ty.
+    struct Matrix {
+        var a = 1.0, b = 0.0, c = 0.0, d = 1.0, tx = 0.0, ty = 0.0
+        func apply(_ x: Double, _ y: Double) -> (Double, Double) { (a * x + c * y + tx, b * x + d * y + ty) }
+    }
+
+    private(set) var world: [Matrix]
+    private(set) var alpha: [Double]
+    private(set) var ticks = 0
+
+    private struct LayerRun {
+        var state: Int
+        var time = 0.0
+        let slots: [Int]
+        var out: [Double] = []
+        var before: [Double] = []
+        var gap: [Double]
+        var gapSpeed: [Double]
+        var fadeTime = 0.0
+        var fadeRate = 0.0
+    }
+
+    private struct JiggleRun {
+        var angle = 0.0, speed = 0.0
+        var x: [Double] = [], y: [Double] = []
+        var turn = 0.0, turnStep = 0.0
+    }
+
+    private var inputs: [String: Double] = [:]
+    private var fired: Set<String> = []
+    private var layers: [LayerRun] = []
+    private var jiggles: [Int: JiggleRun] = [:]
+    private var drives: [(value: Double, speed: Double)] = []
+    private var values: [Double]
+    private var props: [[Double]]
+    private var restX: [Double]
+    private var restY: [Double]
+    private var debt = 0.0
+
+    public init(_ doc: LimberDoc) {
+        self.doc = doc
+        let count = doc.parts.count
+        world = Array(repeating: Matrix(), count: count)
+        alpha = Array(repeating: 0, count: count)
+        values = Array(repeating: 0, count: doc.slots.count)
+        props = doc.parts.map { [0, 0, 0, 1, 1, 0] + Array(repeating: 0, count: $0.morphs?.count ?? 0) }
+        restX = Array(repeating: 0, count: count)
+        restY = Array(repeating: 0, count: count)
+        for input in doc.inputs { inputs[input.id] = input.value }
+        for i in doc.order {
+            let part = doc.parts[i]
+            restX[i] = part.x + (part.parent < 0 ? 0 : restX[part.parent])
+            restY[i] = part.y + (part.parent < 0 ? 0 : restY[part.parent])
+            if part.jiggle != nil { jiggles[i] = JiggleRun() }
+        }
+        for layer in doc.layers {
+            let used = Set(layer.states.filter { $0.motion >= 0 }.flatMap { doc.motions[$0.motion].tracks.map(\.slot) })
+            let zeros = Array(repeating: 0.0, count: used.count)
+            var run = LayerRun(state: layer.start, slots: used.sorted(), gap: zeros, gapSpeed: zeros)
+            run.out = pose(run, layer.states[layer.start].motion, 0)
+            run.before = run.out
+            layers.append(run)
+        }
+        drives = doc.drives.map { (driveTarget($0), 0) }
+        combine()
+        solve()
+    }
+
+    public func fire(_ trigger: String) {
+        fired.insert(trigger)
+    }
+
+    public func set(_ input: String, _ value: Double) {
+        inputs[input] = value
+    }
+
+    public func set(_ input: String, _ value: Bool) {
+        inputs[input] = value ? 1 : 0
+    }
+
+    /// The current state's name in each layer.
+    public var states: [String] {
+        layers.enumerated().map { doc.layers[$0.offset].states[$0.element.state].id }
+    }
+
+    public func advance(by seconds: Double) {
+        debt = min(debt + seconds, 0.25)
+        while debt >= Self.tick - 1e-9 {
+            step()
+            debt -= Self.tick
+        }
+    }
+
+    func step() {
+        ticks += 1
+        for (i, layer) in doc.layers.enumerated() {
+            if let next = nextState(i) { enter(i, next) }
+            layers[i].time += Self.tick
+            layers[i].fadeTime += Self.tick
+            let run = layers[i]
+            let target = pose(run, layer.states[run.state].motion, run.time)
+            let decay = run.fadeRate > 0 ? exp(-run.fadeRate * run.fadeTime) : 0
+            layers[i].before = run.out
+            layers[i].out = target.indices.map { k in
+                target[k] + (run.gap[k] + (run.gapSpeed[k] + run.fadeRate * run.gap[k]) * run.fadeTime) * decay
+            }
+        }
+        fired.removeAll()
+        for (i, drive) in doc.drives.enumerated() {
+            if drive.smooth <= 0 {
+                drives[i].value = driveTarget(drive)
+                continue
+            }
+            let w = 4 / drive.smooth
+            drives[i].speed += (w * w * (driveTarget(drive) - drives[i].value) - 2 * w * drives[i].speed) * Self.tick
+            drives[i].value += drives[i].speed * Self.tick
+        }
+        combine()
+        solve()
+    }
+
+    /// World-space contours of a part after morphing and skinning.
+    func outline(_ i: Int) -> [[Double]] {
+        let part = doc.parts[i]
+        guard let paths = part.paths else { return [] }
+        if let limb = part.limb.map({ doc.limbs[$0] }) {
+            let joint = { (p: Int) in (self.world[p].tx, self.world[p].ty) }
+            return [limbCurve(joint(limb.upper), joint(limb.lower), joint(limb.target))]
+        }
+        return paths.enumerated().map { c, contour in
+            var pts = contour.pts
+            for (m, morph) in (part.morphs ?? []).enumerated() {
+                let w = props[i][Prop.morph + m]
+                if w != 0 { for k in pts.indices { pts[k] += morph[c][k] * w } }
+            }
+            for k in stride(from: 0, to: pts.count, by: 2) {
+                let (px, py) = (pts[k], pts[k + 1])
+                guard let skin = part.skin else {
+                    (pts[k], pts[k + 1]) = world[i].apply(px, py)
+                    continue
+                }
+                var (sx, sy) = (0.0, 0.0)
+                for (b, bone) in skin.bones.enumerated() {
+                    let w = skin.weights[c][(k / 2) * skin.bones.count + b]
+                    let (x, y) = world[bone].apply(px - restX[bone], py - restY[bone])
+                    sx += w * x
+                    sy += w * y
+                }
+                (pts[k], pts[k + 1]) = (sx, sy)
+            }
+            return pts
+        }
+    }
+
+    /// Fires the trigger for the part under a point, or for its nearest ancestor that has one.
+    @discardableResult
+    public func tap(at point: CGPoint) -> Bool {
+        let top = doc.parts.indices.last { i in
+            doc.parts[i].fill != nil && alpha[i] > 0.01 && path(i).contains(point)
+        }
+        var i = top ?? -1
+        while i >= 0 {
+            if let tap = doc.taps.first(where: { $0.part == i }) {
+                fire(tap.trigger)
+                return true
+            }
+            i = doc.parts[i].parent
+        }
+        return false
+    }
+
+    private func driveTarget(_ drive: Doc.Drive) -> Double {
+        let u = ((inputs[drive.input] ?? 0) - drive.from[0]) / (drive.from[1] - drive.from[0])
+        return drive.to[0] + (drive.to[1] - drive.to[0]) * min(1, max(0, u))
+    }
+
+    private func nextState(_ i: Int) -> Int? {
+        let layer = doc.layers[i]
+        let state = layer.states[layers[i].state]
+        if let exit = (state.on + layer.on).first(where: { fired.contains($0.input) }) { return exit.to }
+        for condition in state.when {
+            let now = inputs[condition.input] ?? 0
+            let met = switch condition.op {
+            case "is": now == condition.value
+            case "above": now > condition.value
+            default: now < condition.value
+            }
+            if met { return condition.to }
+        }
+        let duration = state.motion < 0 ? 0 : doc.motions[state.motion].duration
+        return state.then >= 0 && layers[i].time >= duration - 1e-9 ? state.then : nil
+    }
+
+    /// Switches state at once and keeps the difference in position and speed as a
+    /// gap that decays, so an interruption at any moment stays smooth.
+    private func enter(_ i: Int, _ state: Int) {
+        let run = layers[i]
+        let next = doc.layers[i].states[state]
+        let first = pose(run, next.motion, 0)
+        let second = pose(run, next.motion, Self.tick)
+        let blends = next.fade > 0
+        layers[i].gap = first.indices.map { blends ? run.out[$0] - first[$0] : 0 }
+        layers[i].gapSpeed = first.indices.map {
+            blends ? (run.out[$0] - run.before[$0] - (second[$0] - first[$0])) / Self.tick : 0
+        }
+        layers[i].fadeRate = blends ? Self.fadeRate / next.fade : 0
+        layers[i].fadeTime = 0
+        layers[i].state = state
+        layers[i].time = 0
+    }
+
+    private func pose(_ run: LayerRun, _ motion: Int, _ time: Double) -> [Double] {
+        let m = motion < 0 ? nil : doc.motions[motion]
+        let t = m?.loop == true ? time.truncatingRemainder(dividingBy: m!.duration) : time
+        return run.slots.map { slot in
+            guard let track = m?.tracks.first(where: { $0.slot == slot }) else { return doc.slots[slot].isScale ? 1 : 0 }
+            return sample(track.keys, t)
+        }
+    }
+
+    private func combine() {
+        for (i, slot) in doc.slots.enumerated() { values[i] = slot.isScale ? 1 : 0 }
+        let mix = { (slot: Int, value: Double) in
+            if self.doc.slots[slot].isScale { self.values[slot] *= value } else { self.values[slot] += value }
+        }
+        for run in layers { for (k, slot) in run.slots.enumerated() { mix(slot, run.out[k]) } }
+        for (i, drive) in doc.drives.enumerated() { mix(drive.slot, drives[i].value) }
+        for (i, slot) in doc.slots.enumerated() { props[slot.part][slot.prop] = values[i] }
+    }
+
+    private func solve() {
+        for i in doc.order {
+            let part = doc.parts[i]
+            let p = props[i]
+            let up = part.parent < 0 ? Matrix() : world[part.parent]
+            let (px, py) = up.apply(part.x + p[Prop.x], part.y + p[Prop.y])
+            var turn = p[Prop.rotate] * .pi / 180
+            if let jiggle = part.jiggle { turn += swing(i, jiggle, px, py, atan2(up.b, up.a), turn) }
+            let (cosine, sine) = (cos(turn), sin(turn))
+            world[i] = Matrix(
+                a: (up.a * cosine + up.c * sine) * p[Prop.scaleX], b: (up.b * cosine + up.d * sine) * p[Prop.scaleX],
+                c: (up.c * cosine - up.a * sine) * p[Prop.scaleY], d: (up.d * cosine - up.b * sine) * p[Prop.scaleY],
+                tx: px, ty: py
+            )
+            alpha[i] = (part.parent < 0 ? 1 : alpha[part.parent]) * min(1, max(0, part.opacity + p[Prop.opacity]))
+        }
+        for limb in doc.limbs {
+            let (sx, sy) = (world[limb.upper].tx, world[limb.upper].ty)
+            let (ex, ey) = (world[limb.target].tx, world[limb.target].ty)
+            let distance = hypot(ex - sx, ey - sy)
+            let k = max(1, distance / (limb.lengths[0] + limb.lengths[1]))
+            let (l1, l2) = (limb.lengths[0] * k, limb.lengths[1] * k)
+            let reach = max(distance, abs(l1 - l2) + 1e-6)
+            let cosine = (l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach)
+            let first = atan2(ey - sy, ex - sx) - limb.bend * acos(min(1, max(-1, cosine)))
+            let (kx, ky) = (sx + l1 * cos(first), sy + l1 * sin(first))
+            world[limb.upper] = bone(sx, sy, first, limb.angles[0], k)
+            world[limb.lower] = bone(kx, ky, atan2(ey - ky, ex - kx), limb.angles[1], k)
+        }
+    }
+
+    /// Points a bone from its rest angle to `angle`, stretched `k` times along its own length.
+    private func bone(_ x: Double, _ y: Double, _ angle: Double, _ rest: Double, _ k: Double) -> Matrix {
+        let (ca, sa, cr, sr) = (cos(angle), sin(angle), cos(rest), sin(rest))
+        return Matrix(a: ca * k * cr + sa * sr, b: sa * k * cr - ca * sr, c: ca * k * sr - sa * cr, d: sa * k * sr + ca * cr, tx: x, ty: y)
+    }
+
+    /// A damped pendulum hung from the part's pivot, pushed around by how the pivot moves.
+    private func swing(_ i: Int, _ j: Doc.Jiggle, _ x: Double, _ y: Double, _ parentTurn: Double, _ ownTurn: Double) -> Double {
+        var run = jiggles[i]!
+        let step = atan2(sin(parentTurn - run.turn), cos(parentTurn - run.turn))
+        let perTick = Self.tick * Self.tick
+        if run.x.count == 2 {
+            let ax = (x - 2 * run.x[1] + run.x[0]) / perTick
+            let ay = (y - 2 * run.y[1] + run.y[0]) / perTick
+            let direction = parentTurn + ownTurn + run.angle + j.angle
+            let push = (ay * cos(direction) - ax * sin(direction)) / j.length + (step - run.turnStep) / perTick
+            run.speed += (-j.stiffness * run.angle - j.damping * run.speed - j.amount * push) * Self.tick
+            run.angle += run.speed * Self.tick
+            run.x.removeFirst()
+            run.y.removeFirst()
+        }
+        run.turnStep = run.x.isEmpty ? 0 : step
+        run.turn = parentTurn
+        run.x.append(x)
+        run.y.append(y)
+        jiggles[i] = run
+        let limit = j.limit * .pi / 180
+        return limit * tanh(run.angle / limit)
+    }
+}
+
+func ease(_ e: [Double]?, _ u: Double) -> Double {
+    guard let e else { return u }
+    if e.isEmpty { return u < 1 ? 0 : 1 }
+    if e.count == 2 {
+        let response = { (t: Double) in 1 - exp(-e[1] * t) * (cos(e[0] * t) + (e[1] / e[0]) * sin(e[0] * t)) }
+        return response(u) / response(1)
+    }
+    let bezier = { (a: Double, b: Double, s: Double) in 3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s }
+    var (lo, hi) = (0.0, 1.0)
+    for _ in 0..<26 {
+        let mid = (lo + hi) / 2
+        if bezier(e[0], e[2], mid) < u { lo = mid } else { hi = mid }
+    }
+    return bezier(e[1], e[3], (lo + hi) / 2)
+}
+
+private func sample(_ keys: [LimberDoc.Key], _ t: Double) -> Double {
+    if t <= keys[0].t { return keys[0].v }
+    for i in keys.indices.dropFirst() where t < keys[i].t {
+        let (a, b) = (keys[i - 1], keys[i])
+        return a.v + (b.v - a.v) * ease(b.e, (t - a.t) / (b.t - a.t))
+    }
+    return keys[keys.count - 1].v
+}
+
+/// Two straight bones with the joint between them rounded off.
+private func limbCurve(_ from: (Double, Double), _ joint: (Double, Double), _ to: (Double, Double)) -> [Double] {
+    let mix = { (a: (Double, Double), b: (Double, Double), t: Double) in (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t) }
+    let (a, b) = (mix(from, joint, 0.4), mix(joint, to, 0.6))
+    let points = [
+        from, mix(from, a, 1.0 / 3), mix(from, a, 2.0 / 3), a,
+        mix(a, joint, 2.0 / 3), mix(b, joint, 2.0 / 3), b,
+        mix(b, to, 1.0 / 3), mix(b, to, 2.0 / 3), to,
+    ]
+    return points.flatMap { [$0.0, $0.1] }
+}
