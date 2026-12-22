@@ -37,6 +37,7 @@ mkdir -p ~/.claude/skills && ln -s "$PWD/skill" ~/.claude/skills/limber
 |---|---|
 | `limber art art.svg --for biped` | Says what in a drawing will get in the way of moving it |
 | `limber import art.svg` | Turns an SVG into named parts |
+| `limber rig art.svg --for biped` | Gives a drawing whose pieces are named its joints, so that it can move at once |
 | `limber check file` | Validates, then plays everything looking for mistakes |
 | `limber film file --motion hop` | Draws frames into one PNG |
 | `limber film file --play "0.3:poke,1:lookX=0.8"` | The same, live, with triggers and inputs |
@@ -71,7 +72,7 @@ LimberView(gami)          // handles taps by itself
 gami.fire("poke")
 ```
 
-[examples/web](examples/web/index.html) and [examples/ios](examples/ios/Sources/GamiExample.swift) play the same `gami.compiled.json`. [examples/fox](examples/fox) is a character that borrows its moves: `fox.svg` as it was drawn, and `fox.limber.json` with the rig and the four motions it changed to suit its wide head. [examples/ui](examples/ui) has a toggle, a loader that ends in success or failure, and a progress ring.
+[examples/web](examples/web/index.html) and [examples/ios](examples/ios/Sources/GamiExample.swift) play the same `gami.compiled.json`. [examples/fox](examples/fox) is a character that borrows its moves: `fox.svg` as it was drawn, and `fox.limber.json` just as `limber rig` made it. [examples/ui](examples/ui) has a toggle, a loader that ends in success or failure, and a progress ring.
 
 ## How it works
 

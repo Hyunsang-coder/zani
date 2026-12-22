@@ -94,10 +94,13 @@ export function importSvg(svg: string, name: string): { source: string; warnings
 
   if (unseen.length) warnings.add(`hidden in the SVG, so kept with opacity 0: ${unseen.join(", ")}`);
 
-  const lines = parts.map((p) => `    ${JSON.stringify(p).replace(/([{,])"/g, '$1 "').replace(/":/g, '": ').replace(/^\{ /, "{ ").replace(/\}$/, " }")}`);
+  const lines = parts.map(formatPart);
   const source = `{\n  "limber": 1,\n  "name": ${JSON.stringify(name)},\n  "size": [${round(w)}, ${round(h)}],\n  "parts": [\n${lines.join(",\n")}\n  ],\n  "motions": {},\n  "layers": {}\n}\n`;
   return { source, warnings: [...warnings], viewBox: [x0, y0, w, h] };
 }
+
+export const formatPart = (part: SourcePart) =>
+  `    ${JSON.stringify(part).replace(/([{,])"/g, '$1 "').replace(/":/g, '": ').replace(/\}$/, " }")}`;
 
 function styleOf(el: Element): Style {
   const style: Style = {};

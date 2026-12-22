@@ -88,18 +88,20 @@ A look you leave out falls back to the one at rest. `calm`, `happy`, `shocked` a
 
 ## Starting from an SVG
 
-1. `limber art art.svg --for biped` (or `pet`) lists what is missing. If you can, have it fixed in the art: [art.md](art.md) says how to ask. Then `limber import art.svg`, film it with `--rest`, and compare it with the original.
-2. Work out what every part is. Fill one in a loud color and film it if you can't tell. Rename the parts to the usual names.
-3. Look for what has to move on its own but is drawn as one shape. An SVG path with several `M…Z` pieces is easily split into several parts. An arm that is one outline with the body isn't: cut it where the clothes or the outline hide the seam, and leave some overlap under the part in front.
-4. Add the shapeless parts from the tree above, set `parent` and `pivot`, and film the borrowed `idle` before going on. Fix the joints that come apart while the motion is small.
-5. Arms drawn as plain tubes are best redrawn as a hose along their middle line. A detailed arm or a bushy tail can stay the shape it was drawn as: put a part with only a `hose` along its middle, and give the shape `"bones": ["tail"]`, the name of that part. The fox in [examples/fox](../examples/fox) does this.
+1. `limber art art.svg --for biped` (or `pet`) lists what is missing. If you can, have it fixed in the art: [art.md](art.md) says how to ask.
+2. `limber rig art.svg --for biped` works out the joints: pivots, a hose down the middle of each arm and the tail, legs, the parts from the tree above, faces, blinking, and room on the canvas for the highest jump. It needs a `torso` and a `head`, and uses `armL`, `handL`, `legL`, `footL`, `earL`, their R sides, `tail`, `shadow`, and the faces inside the head if they are there. The result can make every borrowed move. It prints what it had to guess.
+3. If the pieces have no names, `limber import art.svg` first. Fill a part in a loud color and film it if you can't tell what it is. Rename the parts, give the pieces of an arm one parent called `armL`, and run `limber rig` on the `.limber.json` file.
+4. Look for what has to move on its own but is drawn as one shape. An SVG path with several `M…Z` pieces is easily split into several parts. An arm that is one outline with the body isn't: cut it where the clothes or the outline hide the seam, and leave some overlap under the part in front. Do this before rigging.
+5. Film every motion and put right what looks wrong. Usually that is a `pivot`, or the `path` of a hose. An arm drawn as a plain tube bends best when it is redrawn as a tube round its hose; a detailed one keeps its shape and follows the hose through `"bones": ["armL"]`.
 6. Add the faces it lacks, in the style that is there.
+
+[examples/fox](../examples/fox) shows both ends: `fox.svg` as it was drawn, and `fox.limber.json` just as `limber rig` wrote it.
 
 ## What makes it good
 
 - **Room to move.** A jump needs about half the character's height above its head. `limber art` says how to change the `viewBox` before importing.
 - **Arms go behind the body** in a front view: earlier in the list than the torso. Then no shoulder line crosses the chest when they move. Only an arm that crosses the body, to clap or hold something, belongs in front.
-- **Raised arms disappear behind a big head.** Borrowed moves allow for how far your arms stand out, not for how wide the head is. If a hand hides, print the motion, lower the arm's `rotate` and `curl`, and add some `stretch`.
+- **Raised arms disappear behind a big head.** Borrowed moves allow for how far your arms stand out and how wide the head is. In moves of your own, or if a hand hides all the same, lower the arm's `rotate` and `curl`, and add some `stretch`.
 - **Head and body share one point of view.** A front view shows expressions best. For walking across the screen, turn the head and body together.
 - **Simple drawings move better.** Fewer parts, big head, clear outline. Leave out folds and props that tie the arms down.
 - **Animals move like animals.** A cat kneads, stretches and flicks its tail. It doesn't wave or dance.

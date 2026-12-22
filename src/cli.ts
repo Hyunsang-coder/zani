@@ -9,6 +9,7 @@ import { film } from "./film.ts";
 import type { FilmOptions } from "./film.ts";
 import { checkArt } from "./art.ts";
 import { importSvg } from "./import-svg.ts";
+import { rigArt } from "./rig.ts";
 import { fit } from "./moves.ts";
 import { solo } from "./player.ts";
 import { serve } from "./preview/server.ts";
@@ -18,6 +19,7 @@ const HELP = `limber: character animation that agents can write, see and fix
 
   limber art <file> [--for biped|pet]             See what in a drawing will get in the way of moving it
   limber import <art.svg> [-o file.limber.json]   Turn an SVG into parts, and say the same
+  limber rig <file> --for biped|pet               Give a drawing whose pieces are named its joints, so that it can move at once
   limber check <file> [--json]                    Validate, then play every motion looking for mistakes
   limber film <file> [options] [-o film.png]      Draw frames of the motion into one image
       --motion <name>        Play one motion alone. Default: the live state machine
@@ -111,7 +113,7 @@ if (values.help || !command) {
     console.log(`  sends    ${Object.entries(motions).flatMap(([id, m]) => (m.beats ?? []).filter((b) => b.send).map((b) => `${b.send} (in ${id})`)).join(", ") || "nothing"}`);
     console.log(`  looks    ${Object.entries(motions).map(([id, m]) => [id, [...new Set([m.look, ...(m.beats ?? []).map((b) => b.look)].flatMap((l) => Object.entries(l ?? {}).map(([g, n]) => `${g} ${n}`)))]] as const).filter(([, l]) => l.length).map(([id, l]) => `${id}: ${l.join(", ")}`).join("; ")}`);
   }
-} else if (!["art", "import", "check", "film", "preview", "notes", "build"].includes(command)) {
+} else if (!["art", "import", "rig", "check", "film", "preview", "notes", "build"].includes(command)) {
   fail(`Unknown command "${command}".\n\n${HELP}`);
 } else if (!file) {
   fail(`limber ${command} needs a file.`);
@@ -128,12 +130,31 @@ if (values.help || !command) {
   if (command === "import") writeFileSync(out, source, { flag: "wx" });
   for (const w of warnings) console.log(`warning: ${w}`);
   for (const a of advice) console.log(`art: ${a}`);
-  if (command === "import") console.log(`Wrote ${out}. Next: name the parts, set their parents and pivots, then add motions.`);
+  if (command === "import") console.log(`Wrote ${out}. Next: name the parts. For a person or an animal, let limber rig do the rest. For anything else, set parents and pivots, then add motions.`);
   else {
     if (!art.doc) print(art);
     else if (!warnings.length && !advice.length) console.log("Nothing in the drawing stands in the way.");
     if (!kind) console.log("For a character, add --for biped or --for pet to check its parts and joints too.");
   }
+} else if (command === "rig") {
+  if (values.for !== "biped" && values.for !== "pet") fail('say what it is: --for biped, or --for pet');
+  const text = readFileSync(file, "utf8");
+  const isSvg = /<svg[\s>]/.test(text);
+  const art = load(isSvg ? importSvg(text, basename(file, ".svg")).source : text, false, file);
+  if (!art.doc) {
+    print(art);
+    process.exit(1);
+  }
+  const out = values.out ?? file.replace(/\.svg$/, "") + (isSvg ? ".limber.json" : "");
+  let rigged;
+  try {
+    rigged = rigArt(art.source!, art.doc, values.for);
+  } catch (error) {
+    fail((error as Error).message);
+  }
+  writeFileSync(out, rigged.source, { flag: isSvg || values.out ? "wx" : "w" });
+  for (const note of rigged.notes) console.log(`note: ${note}`);
+  console.log(`Wrote ${out}. It can already move. Next: limber check, then film each motion and put right what looks wrong.`);
 } else if (command === "check") {
   const loaded = load(readFileSync(file, "utf8"), true, file);
   if (values.json) console.log(JSON.stringify(loaded.problems, null, 2));

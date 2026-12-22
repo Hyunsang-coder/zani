@@ -11,8 +11,8 @@ You can't feel motion from numbers. Never call an animation finished until you h
 
 ## The loop
 
-1. **Bring in the art**: `limber art art.svg` says what in a drawing will get in the way, with `--for biped` or `--for pet` for characters. If the art is still to be made, hand [art.md](art.md) to whoever makes it. Then `limber import art.svg` turns it into parts. Build plain graphics such as buttons and rings from basic shapes yourself. Look with `limber film a.limber.json --rest --width 500`, which shows the drawing without motion.
-2. **Rig** it: parents, pivots, limbs, names.
+1. **Bring in the art**: `limber art art.svg` says what in a drawing will get in the way, with `--for biped` or `--for pet` for characters. If the art is still to be made, hand [art.md](art.md) to whoever makes it. For a person or an animal whose pieces have the usual names, `limber rig art.svg --for biped` (or `pet`) does steps 1 to 3 at once: go on with 4. For anything else `limber import art.svg` turns it into parts. Build plain graphics such as buttons and rings from basic shapes yourself. Look with `limber film a.limber.json --rest --width 500`, which shows the drawing without motion.
+2. **Rig** it: parents, pivots, limbs, names. `limber rig` also takes an imported file, once you have named its pieces.
 3. **Animate**. A character with the usual part names can borrow its moves, so for people and pets **read [characters.md](characters.md) now**. For everything else use verbs first, then poses, and raw `tracks` only when neither fits.
 4. **Check**: `limber check a.limber.json`. Errors stop the build. Warnings name a motion, a time and a part: go and look at that moment. Hints are a matter of taste, so look and decide.
 5. **Look**: `limber film a.limber.json --motion hop --frames 16 --width 220 -o hop.png`, then open the image. Zoom in on anything fast with `--from 0.3 --to 0.5`.

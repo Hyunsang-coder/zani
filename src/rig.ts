@@ -1,0 +1,400 @@
+import { paint } from "./art.ts";
+import type { Kind } from "./art.ts";
+import { reach } from "./checks.ts";
+import type { Doc } from "./doc.ts";
+import { load } from "./file.ts";
+import { formatPart } from "./import-svg.ts";
+import { Player } from "./player.ts";
+import type { Source, SourcePart, Vec } from "./source.ts";
+
+/** What moves on its own, by the names a drawing gives it. */
+const PIECE = /^(shadow|torso|head|tail|(arm|hand|leg|foot|ear)[LR])$/;
+/** Names that belong to the parts added here. */
+const TAKEN = ["root", "spin", "hips", "chest", "thighL", "thighR"];
+const FACES = ["calm", "happy", "laugh", "shocked", "scared", "sad", "content", "curious", "thinking", "sleepy", "yawn", "asleep"];
+/** What stands in for a face that wasn't drawn. */
+const LIKE = { laugh: "happy", scared: "shocked", content: "happy" };
+const FEATURE = /eye|iris|pupil|glint|lid|brow|nose|muzzle|snout|beak|mouth|smile|cheek|blush|whisker|freckle|face/i;
+const HAIR = /hair|fringe|bangs|cap|hat|hood/i;
+
+interface Area {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+/** Turns an imported drawing whose pieces have the usual names into a character that can borrow moves. */
+export function rigArt(source: Source, doc: Doc, kind: Kind): { source: string; notes: string[] } {
+  if (source.parts.some((p) => p.hose || p.limb || p.bones || p.mirror || p.id === "root")) throw new Error("this file has been rigged already");
+  const kept = (["motions", "inputs", "layers", "looks", "drives", "taps", "use", "rig"] as const).filter((key) => Object.keys(source[key] ?? {}).length);
+  if (kept.length) throw new Error(`this file already has ${kept.join(", ")}, which rigging would overwrite. Rig the drawing first and add them after`);
+  const notes: string[] = [];
+  const parts = untangle(source.parts);
+  const byId = new Map(parts.map((p) => [p.id, p]));
+  const drawn = new Map(parts.map((p) => [p.id, doc.parts.findIndex((d) => d.id === p.from)]));
+  const [width, height] = source.size;
+  const scale = 400 / Math.max(width, height);
+  const columns = Math.ceil(width * scale);
+  const round = (v: number) => Math.round(v * 10) / 10 + 0;
+  const at = (x: number, y: number): Vec => [round(x), round(y)];
+
+  const masks = new Map<string, Uint8Array>();
+  const maskOf = (key: string, ids: string[]) => {
+    if (!masks.has(key)) masks.set(key, paint(doc, ids.map((id) => drawn.get(id)!), width, height, scale));
+    return masks.get(key)!;
+  };
+  const pieceOf = (part?: SourcePart): string | undefined => (!part ? undefined : PIECE.test(part.id) ? part.id : pieceOf(byId.get(part.parent!)));
+  const shapes = (piece: string) => parts.filter((p) => p.shape && pieceOf(p) === piece).map((p) => p.id);
+  const area = (mask: Uint8Array): Area => {
+    const a = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    mask.forEach((v, k) => {
+      if (!v) return;
+      const [x, y] = [(k % columns) / scale, Math.floor(k / columns) / scale];
+      Object.assign(a, { minX: Math.min(a.minX, x), minY: Math.min(a.minY, y), maxX: Math.max(a.maxX, x + 1 / scale), maxY: Math.max(a.maxY, y + 1 / scale) });
+    });
+    return a;
+  };
+  const box = (id: string) => area(maskOf(`only ${id}`, inside(id)));
+  const inside = (id: string) => parts.filter((p) => p.shape && within(p, id)).map((p) => p.id);
+  const within = (part: SourcePart | undefined, id: string): boolean => !!part && (part.id === id || within(byId.get(part.parent!), id));
+
+  const lacking = ["torso", "head"].filter((name) => !shapes(name).length);
+  if (lacking.length) throw new Error(`the drawing has no part called ${lacking.join(" or ")}. Name the pieces first: \`limber art\` lists them`);
+
+  // What has no usual name goes with the piece it covers most.
+  const pieces = [...new Set(parts.map(pieceOf))].filter((p): p is string => !!p && p !== "shadow" && shapes(p).length > 0);
+  for (const part of parts.filter((p) => !p.parent && !pieceOf(p))) {
+    const own = maskOf(`only ${part.id}`, inside(part.id));
+    const shared = (piece: string) => maskOf(piece, shapes(piece)).reduce((sum, v, k) => sum + (v & own[k]), 0);
+    const home = pieces.reduce((best, piece) => (shared(piece) > shared(best) ? piece : best), "torso");
+    part.parent = home;
+    notes.push(`"${part.id}" has no usual name. It moves with ${home}, which it covers most`);
+  }
+
+  const skull = skullOf();
+  const mask = (piece: string) => maskOf(piece, shapes(piece));
+  const has = (piece: string) => pieces.includes(piece);
+  const torso = area(mask("torso"));
+  // A tail or a bag can pull one of these to the side, but not most of them.
+  const pair = (name: string) => (has(`${name}L`) && has(`${name}R`) ? [area(mask(`${name}L`)).minX + area(mask(`${name}R`)).maxX] : []);
+  const centers = [torso.minX + torso.maxX, area(maskOf("skull", inside(skull))).minX + area(maskOf("skull", inside(skull))).maxX, ...["arm", "leg", "foot"].flatMap(pair)];
+  const middle = centers.sort((a, b) => a - b)[Math.floor(centers.length / 2)] / 2;
+  const everything = pieces.map((p) => area(mask(p)));
+  const [top, ground] = [Math.min(...everything.map((a) => a.minY)), Math.max(...everything.map((a) => a.maxY))];
+  const head = box("head");
+  const neck = head.maxY > torso.minY ? torso.minY + (head.maxY - torso.minY) * 0.25 : (head.maxY + torso.minY) / 2;
+  const waist = torso.minY + (torso.maxY - torso.minY) * (kind === "pet" ? 0.67 : 0.6);
+  const center: Vec = [middle, (torso.minY + torso.maxY) / 2];
+
+  const handles: SourcePart[] = [
+    { id: "root", pivot: at(middle, ground) },
+    { id: "spin", parent: "root", pivot: at(...center) },
+    { id: "body", parent: "spin", pivot: at(middle, ground - (ground - neck) * (kind === "pet" ? 0.04 : 0.17)) },
+    { id: "hips", parent: "body", pivot: at(middle, waist), tip: at(middle, torso.maxY) },
+    { id: "chest", parent: "body", pivot: at(middle, waist), tip: at(middle, torso.minY) },
+  ];
+  const own = new Map<string, Partial<SourcePart>>();
+  /** Groups whose shapes bend, so that the group itself has nothing left to do. */
+  const flat = new Map<string, Partial<SourcePart>>([["torso", { parent: "body", bones: ["hips", "chest"] }]]);
+  const lines: SourcePart[] = [];
+
+  for (const id of ["armL", "armR", "tail"].filter(has)) {
+    const long = spine(mask(id), columns, scale, id === "tail" ? center : [middle, torso.minY]);
+    const parent = id === "tail" ? "hips" : "chest";
+    if (long.length < long.thick * 1.6) {
+      own.set(id, { parent, pivot: at(...long.points[0]), tip: at(...long.points.at(-1)!), jiggle: id === "tail" || undefined });
+      notes.push(`"${id}" is too short to bend, so it turns stiffly`);
+      continue;
+    }
+    // An arm turns in the middle of its round shoulder. A tail that did would push the end it hides under the body into view.
+    const line = trim(long.points, id === "tail" ? 0 : long.thick / 2, long.thick * 0.2);
+    own.set(id, {
+      parent, hose: { path: curve(line, round), ...(id === "tail" && { joints: 8 }) },
+      ...(id === "tail" && { jiggle: { stiffness: 110, damping: 7, amount: 0.12, limit: 10 } }),
+    });
+    flat.set(id, { parent, bones: [id] });
+    const hand = `hand${id.at(-1)}`;
+    if (has(hand)) own.set(hand, { parent: id, pivot: at(...line.at(-1)!) });
+  }
+
+  for (const side of ["L", "R"]) {
+    const [leg, foot, thigh] = [`leg${side}`, `foot${side}`, `thigh${side}`];
+    if (!has(leg)) {
+      if (!has(foot)) continue;
+      const a = area(mask(foot));
+      own.set(foot, { parent: "spin", pivot: at((a.minX + a.maxX) / 2, a.maxY - (a.maxY - a.minY) * 0.6) });
+      continue;
+    }
+    const long = spine(mask(leg), columns, scale, center);
+    const [hip, end] = [trim(long.points, long.thick / 2, 0)[0], long.points.at(-1)!];
+    const sole = has(foot) ? area(mask(foot)).maxY : area(mask(leg)).maxY;
+    const ankle = at(end[0], Math.min(end[1], sole) - long.thick / 2);
+    const only = shapes(leg).length === 1 ? byId.get(shapes(leg)[0])! : undefined;
+    const line = only?.stroke;
+    // An even tube can be drawn as a limb, which has a knee. Anything else keeps its shape and is squeezed.
+    if (has(foot) && only && typeof only.fill === "string" && long.even && long.length > long.thick * 1.3) {
+      const limb = { from: at(...hip), to: foot, bend: side === "L" ? -1 : 1, slack: 0.02 } as const;
+      const wide = round(long.thick);
+      if (line) lines.push({ id: `${leg}Line`, parent: "hips", limb, stroke: { color: line.color, width: wide } });
+      lines.push({ id: leg, parent: "hips", limb, stroke: { color: only.fill, width: round(wide - (line ? line.width * 2 : 0)) } });
+      own.set(foot, { parent: "spin", pivot: ankle });
+      flat.set(leg, {});
+      continue;
+    }
+    handles.push({ id: thigh, parent: "hips", pivot: at(...hip), tip: at(hip[0] + (ankle[0] - hip[0]) * 0.4, hip[1] + (ankle[1] - hip[1]) * 0.4) });
+    const step = { parent: "spin", pivot: ankle, tip: at(ankle[0], sole) };
+    if (has(foot)) own.set(foot, step);
+    else handles.push({ id: foot, ...step });
+    flat.set(leg, { parent: "spin", bones: [thigh, foot] });
+  }
+
+  const face = area(maskOf("skull", inside(skull)));
+  const faces = FACES.filter((name) => byId.has(name) && inside(name).length);
+  const groups = new Map<string, SourcePart>();
+  const group = (id: string, y: number) => {
+    if (!byId.has(id)) groups.set(id, { id, parent: "head", pivot: at((face.minX + face.maxX) / 2, y) });
+    return id;
+  };
+  const tall = face.maxY - face.minY;
+  const rest = faces.includes("calm") ? box("calm") : undefined;
+  group("face", rest ? (rest.minY + rest.maxY) / 2 : face.minY + tall * 0.58);
+  own.set("head", { parent: "chest", pivot: at(middle, neck) });
+  for (const id of ["face", "front", "fringe", "ears", "hairBack"]) if (byId.has(id)) own.set(id, { parent: "head" });
+  let past = false;
+  for (const part of parts.filter((p) => p.parent === "head" && !own.has(p.id))) {
+    if (part.id === skull) {
+      past = true;
+      continue;
+    }
+    if (/^ear[LR]$/.test(part.id)) {
+      const [root, tip] = ends(mask(part.id), maskOf("skull", inside(skull)), columns, scale, [middle, (face.minY + face.maxY) / 2]);
+      own.set(part.id, { parent: kind === "pet" ? "head" : group("ears", face.minY + tall * 0.4), pivot: at(...root), tip: at(...tip), jiggle: { stiffness: 240, damping: 11, amount: 0.35, limit: 16 } });
+      continue;
+    }
+    const a = box(part.id);
+    const y = (a.minY + a.maxY) / 2;
+    const small = (a.maxX - a.minX) * (a.maxY - a.minY) < 0.3 * (face.maxX - face.minX) * tall;
+    const [low, contained] = [y > face.minY + tall * 0.4, a.minX >= face.minX && a.maxX <= face.maxX && a.maxY <= face.maxY];
+    if (faces.includes(part.id) || ["lids", "talk"].includes(part.id) || (FEATURE.test(part.id) && past)) own.set(part.id, { parent: "face" });
+    else if (HAIR.test(part.id)) own.set(part.id, { parent: past ? group("front", face.minY + tall * 0.2) : group("hairBack", face.minY + tall * 0.4) });
+    else if (past && small && low && contained) own.set(part.id, { parent: "face" });
+    else if (past && !low && a.minY < face.minY + tall * 0.12) own.set(part.id, { parent: group("front", face.minY + tall * 0.2) });
+  }
+
+  // A blink closes the eyes of the resting face, so the lids belong to it.
+  const awake = faces.includes("calm") ? "calm" : "face";
+  if (byId.has("lids")) own.set("lids", { parent: awake });
+  if (byId.has("talk")) own.set("talk", { parent: awake });
+  const eyes = findEyes();
+  if (eyes.length) {
+    const main = eyes.map(box).reduce((best, a) => (a.maxY - a.minY > best.maxY - best.minY ? a : best));
+    for (const id of eyes) own.set(id, { ...own.get(id), pivot: at((box(id).minX + box(id).maxX) / 2, (main.minY + main.maxY) / 2) });
+  } else notes.push(`No eyes found, so it doesn't blink. Name them in "rig": {"eyes": [...]}`);
+
+  const looks: NonNullable<Source["looks"]> = {};
+  if (faces.includes("calm") && faces.length > 1) {
+    looks.face = Object.fromEntries(faces.map((name) => [name, [name]]));
+    for (const [name, like] of Object.entries(LIKE)) if (!faces.includes(name) && faces.includes(like) && (name !== "content" || kind === "pet")) looks.face[name] = [like];
+  } else if (faces.length) notes.push(`There is no group called calm, so ${faces.join(", ")} would be drawn over the resting face. Put its eyes, brows and mouth in a group called calm`);
+  if (byId.has("lids")) looks.lids = { open: [], shut: ["lids"] };
+  if (byId.has("talk")) {
+    const spoken = box("talk");
+    const mouths = parts.filter((p) => p.shape && within(p, awake) && !within(p, "talk") && !within(p, "lids") && !eyes.includes(p.id)).filter((p) => {
+      const a = box(p.id);
+      return Math.min(a.maxX, spoken.maxX) > Math.max(a.minX, spoken.minX) && Math.abs(a.minY + a.maxY - spoken.minY - spoken.maxY) < Math.max(a.maxY - a.minY, spoken.maxY - spoken.minY) * 1.2;
+    });
+    looks.mouth = { rest: mouths.map((p) => p.id), talk: ["talk"] };
+  }
+
+  const out: SourcePart[] = [];
+  for (const { from: _, ...part } of parts) {
+    const piece = pieceOf(part)!;
+    const bent = flat.get(piece);
+    if (bent && part.id !== piece && !part.shape) continue;
+    const shown = [...faces, "lids", "talk"].includes(part.id) ? { opacity: undefined } : {};
+    if (/^leg/.test(piece) && !bent?.bones) out.push(...lines.filter((l) => part.shape && l.id.startsWith(piece)));
+    else if (bent && part.id === piece && !part.shape) own.has(piece) && out.push({ id: piece, ...own.get(piece) });
+    else out.push({ ...part, pivot: bent ? undefined : part.pivot, ...(bent && part.shape ? bent : {}), ...own.get(part.id), ...shown });
+    if (part.id === "head") out.push(...groups.values());
+  }
+
+  const write = (list: SourcePart[]) => list.map(formatPart).join(",\n");
+  const say = (value: unknown) => JSON.stringify(value).replaceAll(",", ", ").replaceAll(":", ": ");
+  const file = ([left, up, right, down]: number[]) => {
+    const all = [...handles, ...out].map((p) => (p.parent || !(left || up) ? p : { ...p, offset: [left, up] as Vec }));
+    const fields = [
+      `"limber": 1`, `"name": ${JSON.stringify(source.name)}`, `"size": ${say([width + left + right, height + up + down])}`, `"use": ["${kind}"]`,
+      ...(source.colors ? [`"colors": ${say(source.colors)}`] : []),
+      ...(eyes.length ? [`"rig": ${say({ eyes })}`] : []),
+      ...(Object.keys(looks).length ? [`"looks": {\n${Object.entries(looks).map(([name, l]) => `    "${name}": ${say(l)}`).join(",\n")}\n  }`] : []),
+      `"parts": [\n    // What it turns and bends around. None of these is drawn.\n${write(all.slice(0, handles.length))},\n\n    // The drawing, from back to front.\n${write(all.slice(handles.length))}\n  ]`,
+    ];
+    return `{\n  ${fields.join(",\n  ")}\n}\n`;
+  };
+  // Room for its widest somersault and highest jump, which nobody draws an empty margin for.
+  const still = load(file([0, 0, 0, 0])).doc;
+  if (!still) return { source: file([0, 0, 0, 0]), notes };
+  const far = reach(still);
+  const spare = Math.max(width, height) * 0.02;
+  const room = [-far.minX, -far.minY, far.maxX - width, far.maxY - height].map((over) => Math.max(0, Math.ceil((over + spare) / 10) * 10));
+  return { source: file(room), notes };
+
+  /** The largest thing in the head that isn't hair or a whole expression. */
+  function skullOf(): string {
+    const inHead = parts.filter((p) => p.parent === "head" && !FACES.includes(p.id) && !/^ear[LR]$/.test(p.id) && !HAIR.test(p.id) && inside(p.id).length);
+    const size = (id: string) => maskOf(`only ${id}`, inside(id)).reduce((sum, v) => sum + v, 0);
+    return inHead.find((p) => p.id === "skull")?.id ?? inHead.reduce<string>((best, p) => (best === "head" || size(p.id) > size(best) ? p.id : best), "head");
+  }
+
+  function findEyes(): string[] {
+    const near = parts.filter((p) => p.shape && within(p, faces.includes("calm") ? "calm" : "head") && !within(p, "lids") && !within(p, "talk") && (faces.includes("calm") || !faces.some((f) => within(p, f))));
+    if (!byId.has("lids")) return near.filter((p) => /eye|iris|pupil|glint/i.test(p.id) && !/brow/i.test(p.id)).map((p) => p.id);
+    const lids = box("lids");
+    const filled = near.filter((p) => p.fill);
+    const level = (a: Area) => (a.minY + a.maxY) / 2;
+    const found = filled.filter((p) => {
+      const a = box(p.id);
+      return a.maxY - a.minY < tall * 0.4 && Math.abs(level(a) - level(lids)) < Math.max(a.maxY - a.minY, lids.maxY - lids.minY) * 0.6 && a.maxX > lids.minX && a.minX < lids.maxX;
+    });
+    // Glints sit off centre, but on an eye.
+    const on = filled.filter((p) => !found.includes(p) && found.some((e) => {
+      const [a, b] = [box(p.id), box(e.id)];
+      return a.minX >= b.minX && a.maxX <= b.maxX && a.minY >= b.minY && a.maxY <= b.maxY;
+    }));
+    return near.filter((p) => found.includes(p) || on.includes(p)).map((p) => p.id);
+  }
+}
+
+/** Takes away groups that only wrap other pieces, and names that are needed for something else. */
+function untangle(source: SourcePart[]): (SourcePart & { from: string })[] {
+  const parts = source.map((p) => ({ ...p, from: p.id }));
+  const rename = (from: string, to: string) => {
+    for (const p of parts) {
+      if (p.id === from) p.id = to;
+      if (p.parent === from) p.parent = to;
+    }
+  };
+  if (!parts.some((p) => p.id === "torso")) rename("body", "torso");
+  for (const id of [...TAKEN, "body"]) rename(id, `${id}-art`);
+  const find = (id?: string) => parts.find((p) => p.id === id);
+  const wraps = (group: SourcePart) => parts.some((p) => {
+    if (!PIECE.test(p.id)) return false;
+    for (let up = find(p.parent); up; up = find(up.parent)) {
+      if (up === group) return true;
+      if (PIECE.test(up.id)) return false;
+    }
+    return false;
+  });
+  for (const group of parts.filter((p) => !p.shape && !PIECE.test(p.id) && wraps(p))) {
+    for (const p of parts) if (p.parent === group.id) p.parent = group.parent;
+    parts.splice(parts.indexOf(group), 1);
+  }
+  return parts;
+}
+
+interface Spine {
+  /** Along the middle, from the end nearest to the body. */
+  points: Vec[];
+  length: number;
+  thick: number;
+  /** Whether it is about as thick all along. */
+  even: boolean;
+}
+
+/** The middle line of a long shape, however it curves. */
+function spine(mask: Uint8Array, columns: number, scale: number, near: Vec): Spine {
+  const place = (k: number): Vec => [((k % columns) + 0.5) / scale, (Math.floor(k / columns) + 0.5) / scale];
+  const away = (k: number) => Math.hypot(place(k)[0] - near[0], place(k)[1] - near[1]);
+  const flood = (from: number) => {
+    const d = new Float64Array(mask.length).fill(Infinity);
+    d[from] = 0;
+    for (const queue = [from]; queue.length; ) {
+      const next: number[] = [];
+      for (const k of queue)
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          const [x, n] = [(k % columns) + dx, k + dx + dy * columns];
+          if (x < 0 || x >= columns || !mask[n]) continue;
+          const by = d[k] + Math.hypot(dx, dy);
+          if (by < d[n] - 1e-9) next.push(((d[n] = by), n));
+        }
+      queue.splice(0, queue.length, ...new Set(next));
+    }
+    return d;
+  };
+  const farthest = (d: Float64Array) => d.reduce((best, v, k) => (v < Infinity && v > d[best] ? k : best), d.indexOf(0));
+  const one = farthest(flood(mask.indexOf(1)));
+  const other = farthest(flood(one));
+  const tip = away(one) > away(other) ? one : other;
+  // Measured from the free end, because the end at the body is often cut at an angle.
+  const d = flood(tip);
+  const long = d[farthest(d)];
+  const count = 24;
+  const bins = Array.from({ length: count }, () => [0, 0, 0]);
+  d.forEach((v, k) => {
+    if (v === Infinity) return;
+    const bin = bins[Math.min(count - 1, Math.floor((v / long) * count))];
+    const [x, y] = place(k);
+    (bin[0] += x), (bin[1] += y), bin[2]++;
+  });
+  const widths = bins.map(([, , n]) => n / (long / count) / scale);
+  const thick = [...widths].sort((a, b) => a - b)[Math.floor(count * 0.6)];
+  const length = long / scale;
+  const middle = widths.filter((_, k) => (k + 0.5) / count > (thick * 0.6) / length && 1 - (k + 0.5) / count > (thick * 0.6) / length);
+  return {
+    points: bins.map(([x, y, n]): Vec => [x / n, y / n]).reverse(), length, thick,
+    even: middle.length > 0 && Math.max(...middle) < Math.min(...middle) * 1.25,
+  };
+}
+
+/** A line with some of its length taken off each end. */
+function trim(points: Vec[], start: number, end: number): Vec[] {
+  const cut = (list: Vec[], by: number): Vec[] => {
+    let left = by;
+    for (let k = 1; k < list.length; k++) {
+      const step = Math.hypot(list[k][0] - list[k - 1][0], list[k][1] - list[k - 1][1]);
+      if (step > left) {
+        const t = left / step;
+        return [[list[k - 1][0] + (list[k][0] - list[k - 1][0]) * t, list[k - 1][1] + (list[k][1] - list[k - 1][1]) * t], ...list.slice(k)];
+      }
+      left -= step;
+    }
+    return list.slice(-2);
+  };
+  return cut(cut(points, start).reverse(), end).reverse();
+}
+
+/** The single curve that lies closest to a row of points. */
+function curve(points: Vec[], round: (v: number) => number): string {
+  const steps = points.map((p, k) => (k ? Math.hypot(p[0] - points[k - 1][0], p[1] - points[k - 1][1]) : 0));
+  const total = steps.reduce((a, b) => a + b, 0);
+  let gone = 0;
+  const ts = steps.map((s) => (gone += s) / total);
+  const [first, last] = [points[0], points.at(-1)!];
+  let [aa, ab, bb] = [0, 0, 0];
+  const [ra, rb]: Vec[] = [[0, 0], [0, 0]];
+  points.forEach((p, k) => {
+    const [t, u] = [ts[k], 1 - ts[k]];
+    const [a, b] = [3 * u * u * t, 3 * u * t * t];
+    (aa += a * a), (ab += a * b), (bb += b * b);
+    for (const n of [0, 1]) {
+      const left = p[n] - u ** 3 * first[n] - t ** 3 * last[n];
+      (ra[n] += a * left), (rb[n] += b * left);
+    }
+  });
+  const det = aa * bb - ab * ab;
+  const [one, two] = [0, 1].map((k) => [0, 1].map((n) => (k ? aa * rb[n] - ab * ra[n] : bb * ra[n] - ab * rb[n]) / det));
+  return `M${first.map(round).join(" ")}C${[...one, ...two, ...last].map(round).join(" ")}`;
+}
+
+/** Where an ear joins the head, and its far end. */
+function ends(ear: Uint8Array, head: Uint8Array, columns: number, scale: number, center: Vec): [Vec, Vec] {
+  const place = (k: number): Vec => [((k % columns) + 0.5) / scale, (Math.floor(k / columns) + 0.5) / scale];
+  const pixels = [...ear.keys()].filter((k) => ear[k]);
+  const away = (k: number, from: Vec) => Math.hypot(place(k)[0] - from[0], place(k)[1] - from[1]);
+  const shared = pixels.filter((k) => head[k]);
+  const root: Vec = shared.length
+    ? [0, 1].map((n) => shared.reduce((sum, k) => sum + place(k)[n], 0) / shared.length) as Vec
+    : place(pixels.reduce((best, k) => (away(k, center) < away(best, center) ? k : best)));
+  return [root, place(pixels.reduce((best, k) => (away(k, root) > away(best, root) ? k : best)))];
+}

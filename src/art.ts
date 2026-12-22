@@ -144,7 +144,7 @@ function middle(player: Player, root: number): number | null {
 }
 
 /** Which pixels some parts cover, drawn without the rest. */
-function paint(doc: Doc, only: number[], width: number, height: number, scale: number): Uint8Array {
+export function paint(doc: Doc, only: number[], width: number, height: number, scale: number): Uint8Array {
   const canvas = createCanvas(Math.ceil(width * scale), Math.ceil(height * scale));
   const ctx = canvas.getContext("2d");
   ctx.scale(scale, scale);
