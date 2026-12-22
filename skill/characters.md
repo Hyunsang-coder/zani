@@ -92,7 +92,7 @@ A look you leave out falls back to the one at rest. `calm`, `happy`, `shocked` a
 2. Work out what every part is. Fill one in a loud color and film it if you can't tell. Rename the parts to the usual names.
 3. Look for what has to move on its own but is drawn as one shape. An SVG path with several `M…Z` pieces is easily split into several parts. An arm that is one outline with the body isn't: cut it where the clothes or the outline hide the seam, and leave some overlap under the part in front.
 4. Add the shapeless parts from the tree above, set `parent` and `pivot`, and film the borrowed `idle` before going on. Fix the joints that come apart while the motion is small.
-5. Arms drawn as plain tubes are best redrawn as a hose along their middle line. A detailed arm can stay a shape: give it a `hose` and `"bones"` naming its joints, `armL:1` onwards, or leave it stiff.
+5. Arms drawn as plain tubes are best redrawn as a hose along their middle line. A detailed arm or a bushy tail can stay the shape it was drawn as: put a part with only a `hose` along its middle, and give the shape `"bones": ["tail"]`, the name of that part. The fox in [examples/fox](../examples/fox) does this, with a layer of its own for the tail's moods.
 6. Add the faces it lacks, in the style that is there.
 
 ## What makes it good
