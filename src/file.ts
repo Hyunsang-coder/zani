@@ -41,7 +41,13 @@ function locate(tree: Node, path: Path): Node {
 
 /** Changes one value in a source file and leaves the rest of the text as it was written. */
 export function edit(text: string, path: Path, value: unknown): string {
-  return applyEdits(text, modify(text, path, value, { formattingOptions: { insertSpaces: true, tabSize: 2 } }));
+  // The library's own formatting would spread a one-line part over many lines, so place new fields by hand.
+  return applyEdits(text, modify(text, path, value, {}).map((e) => {
+    if (e.length || !e.content.startsWith(",")) return e;
+    const line = text.slice(text.lastIndexOf("\n", e.offset - 1) + 1, e.offset);
+    const shared = /^\s*[{[]/.test(line) || !/^\s/.test(line);
+    return { ...e, content: `,${shared ? " " : `\n${/^\s*/.exec(line)![0]}`}${e.content.slice(1)}` };
+  }));
 }
 
 export interface Note {

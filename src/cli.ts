@@ -27,6 +27,12 @@ const HELP = `limber: character animation that agents can write, see and fix
   limber build <file> [-o file.json]              Compile for the web and Swift players
   limber verbs                                    List the motion verbs`;
 
+// Bad flags and unreadable files are the caller's to fix, so say what's wrong without a stack trace.
+process.on("uncaughtException", (error: NodeJS.ErrnoException) => {
+  if (!error.code) throw error;
+  fail(error.code === "EEXIST" ? `${error.path} already exists. Pick another name with -o` : error.message);
+});
+
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
@@ -75,7 +81,9 @@ if (values.help || !command) {
 } else if (!file) {
   fail(`limber ${command} needs a file.`);
 } else if (command === "import") {
-  const { source, warnings } = importSvg(readFileSync(file, "utf8"), basename(file, ".svg"));
+  const svg = readFileSync(file, "utf8");
+  if (!/<svg[\s>]/.test(svg)) fail(`${file} is not an SVG file`);
+  const { source, warnings } = importSvg(svg, basename(file, ".svg"));
   const out = values.out ?? file.replace(/\.svg$/, "") + ".limber.json";
   writeFileSync(out, source, { flag: "wx" });
   for (const w of warnings) console.log(`warning: ${w}`);

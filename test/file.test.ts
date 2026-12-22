@@ -17,6 +17,11 @@ test("an edit changes one value and nothing else", () => {
   const edited = edit(gamiText, ["motions", "hop", "beats", 1, "height"], 120);
   const changed = edited.split("\n").filter((l, i) => l !== gamiText.split("\n")[i]);
   assert.deepEqual(changed.map((l) => l.trim()), ['"height": 120,']);
+  const added = edit(edit(gamiText, ["parts", 1, "offset"], [4, 0]), ["motions", "hop", "beats", 1, "ease"], "out").split("\n");
+  const before = gamiText.split("\n");
+  assert.equal(added.length, before.length + 1, "a new field takes no more than its own line");
+  assert.ok(added.includes('    { "id": "root", "pivot": [200, 408], "offset": [4,0] },'));
+  assert.ok(added.includes('          "ease": "out"'));
   assert.equal(load(edit(gamiText, ["parts", 1, "offset"], [4, 0])).source!.parts[1].offset![0], 4);
 });
 

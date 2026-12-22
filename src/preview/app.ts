@@ -59,24 +59,22 @@ async function refresh() {
   if (dragging || text === loaded) return;
   loaded = text;
   remote = JSON.parse(text);
-  if (remote.source) {
-    source = remote.source;
-    recompile();
-  } else {
-    message = `Line ${remote.problems[0].line}: ${remote.problems[0].message}`;
-  }
+  if (remote.source) recompile(remote.source);
+  const error = remote.problems.find((p) => p.level === "error");
+  message = error ? `Line ${error.line}: ${error.message}` : "";
   if (doc) render();
   else $("#panel").replaceChildren(el("p", { class: "error" }, `${remote.file} can't be shown until this is fixed. ${message}`));
 }
 
-/** Rebuilds the character from `source`, keeping the last good one if it has mistakes. */
-function recompile() {
-  const result = compile(source);
+/** Rebuilds the character, keeping the last good one if the new source has mistakes. */
+function recompile(next = source) {
+  const result = compile(next);
   if (!result.doc) {
     message = result.problems.find((p) => p.level === "error")!.message;
     return;
   }
   message = "";
+  source = next;
   doc = result.doc;
   if (view !== LIVE && motionIndex() < 0) view = LIVE;
   if (view === LIVE) player = new Player(doc);
@@ -442,7 +440,8 @@ function renderPanel() {
     el("button", { class: "jump", onclick: () => { playing = false; show(n.motion, n.time); } }, n.text, el("small", {}, `${n.motion} at ${n.time.toFixed(2)}s${n.part ? ` on ${n.part}` : ""}`)),
     el("button", { class: "done", onclick: () => send("/done", { id: n.id }) }, "Done")))));
   sections.push(notes);
-  if (remote.problems.length) sections.push(el("section", {}, el("h2", {}, "Problems found"), el("ul", {}, ...remote.problems.map((p) => el("li", { class: p.level }, `${p.path[0] === "motions" ? `${p.path[1]}: ` : ""}${p.message} (line ${p.line})`)))));
+  const warnings = remote.problems.filter((p) => p.level === "warning");
+  if (warnings.length) sections.push(el("section", {}, el("h2", {}, "Problems found"), el("ul", {}, ...warnings.map((p) => el("li", { class: p.level }, `${p.path[0] === "motions" ? `${p.path[1]}: ` : ""}${p.message} (line ${p.line})`)))));
   const focused = document.activeElement?.ariaLabel;
   $("#panel").replaceChildren(...sections);
   if (focused) [...document.querySelectorAll<HTMLElement>("#panel input, #panel select")].find((e) => e.ariaLabel === focused)?.focus();
