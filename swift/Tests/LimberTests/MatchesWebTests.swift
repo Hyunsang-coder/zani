@@ -8,6 +8,7 @@ final class MatchesWebTests: XCTestCase {
     func testGami() throws { try replay("gami") }
     func testExtras() throws { try replay("extras") }
     func testSwitch() throws { try replay("switch") }
+    func testTaps() throws { try replay("taps") }
 
     func testNewerFormatIsRefused() {
         let text = #"{"limber":2,"name":"","size":[1,1],"parts":[],"order":[],"limbs":[],"slots":[],"motions":[],"inputs":[],"layers":[],"drives":[],"taps":[]}"#

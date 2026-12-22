@@ -1,6 +1,6 @@
 import { isScale, MORPH, OPACITY, ROTATE, SCALE_X, SCALE_Y, X, Y } from "./doc.ts";
 import type { Doc, Key, Motion } from "./doc.ts";
-import { contains, limbCurve } from "./path.ts";
+import { contains, limbCurve, near } from "./path.ts";
 
 /**
  * Everything advances in fixed steps, so the same inputs at the same ticks give
@@ -210,12 +210,20 @@ export class Player {
     });
   }
 
-  /** The topmost visible filled part under a point, or -1. */
+  /** How wide a part's stroke is now, with the scale of the part and its parents. */
+  strokeWidth(i: number): number {
+    const [a, b, c, d] = this.world.subarray(i * 6, i * 6 + 4);
+    return (this.doc.parts[i].stroke?.width ?? 0) * Math.sqrt(Math.abs(a * d - b * c));
+  }
+
+  /** The topmost part that is drawn under a point, or -1. */
   partAt(x: number, y: number): number {
-    for (let i = this.doc.parts.length - 1; i >= 0; i--) {
-      if (this.doc.parts[i].fill && this.alpha[i] > 0.01 && contains(this.outline(i), x, y)) return i;
-    }
-    return -1;
+    return this.doc.parts.findLastIndex(({ fill, stroke, clip }, i) => {
+      if (!(fill || stroke) || this.alpha[i] <= 0.01) return false;
+      if (clip !== undefined && !contains(this.outline(clip), x, y)) return false;
+      const outline = this.outline(i);
+      return (fill && contains(outline, x, y)) || (stroke && near(outline, x, y, this.strokeWidth(i) / 2));
+    });
   }
 
   /** Fires the trigger for the part under a point, or for its nearest ancestor that has one. */

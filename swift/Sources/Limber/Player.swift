@@ -165,13 +165,27 @@ public final class LimberPlayer {
         }
     }
 
+    /// How wide a part's stroke is now, with the scale of the part and its parents.
+    func strokeWidth(_ i: Int) -> Double {
+        let m = world[i]
+        return (doc.parts[i].stroke?.width ?? 0) * abs(m.a * m.d - m.b * m.c).squareRoot()
+    }
+
+    private func isDrawn(_ i: Int, at point: CGPoint) -> Bool {
+        let part = doc.parts[i]
+        guard part.fill != nil || part.stroke != nil, alpha[i] > 0.01 else { return false }
+        if let clip = part.clip, !path(clip).contains(point) { return false }
+        let outline = path(i)
+        if part.fill != nil, outline.contains(point) { return true }
+        return part.stroke != nil && outline
+            .copy(strokingWithWidth: strokeWidth(i), lineCap: .round, lineJoin: .round, miterLimit: 10)
+            .contains(point)
+    }
+
     /// Fires the trigger for the part under a point, or for its nearest ancestor that has one.
     @discardableResult
     public func tap(at point: CGPoint) -> Bool {
-        let top = doc.parts.indices.last { i in
-            doc.parts[i].fill != nil && alpha[i] > 0.01 && path(i).contains(point)
-        }
-        var i = top ?? -1
+        var i = doc.parts.indices.last { isDrawn($0, at: point) } ?? -1
         while i >= 0 {
             if let tap = doc.taps.first(where: { $0.part == i }) {
                 fire(tap.trigger)

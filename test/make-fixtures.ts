@@ -53,6 +53,21 @@ const flip = built({
   taps: { track: "tap" },
 });
 
+/** A line without a fill, and a patch that is much larger than the window it shows through. */
+const taps = built({
+  limber: 1, name: "Taps", size: [100, 100],
+  parts: [
+    { id: "page", pivot: [50, 50], shape: { rect: [0, 0, 100, 100] }, fill: "#dde3ee" },
+    { id: "window", parent: "page", shape: { ellipse: [30, 30, 20, 20] }, fill: "#ffffff" },
+    { id: "patch", parent: "window", clip: "window", shape: { rect: [5, 5, 90, 60] }, fill: "#ff9a62" },
+    { id: "cord", parent: "page", pivot: [20, 80], shape: "M20 80C40 60 60 100 80 80", stroke: { color: "#5b392b", width: 12 } },
+  ],
+  motions: { still: { tracks: { "page.scale": [[0, 1]] } }, page: { tracks: { "page.scale": [[0, 0.9]] } }, patch: { tracks: { "patch.x": [[0, 12]] } }, cord: { tracks: { "cord.scale": [[0, 0.5]] } } },
+  inputs: { page: "trigger", patch: "trigger", cord: "trigger" },
+  layers: { main: { start: "still", on: { page: "page", patch: "patch", cord: "cord" }, states: { still: { motion: "still" }, page: { motion: "page", fade: 0 }, patch: { motion: "patch", fade: 0 }, cord: { motion: "cord", fade: 0 } } } },
+  taps: { page: "page", window: "patch", cord: "cord" },
+});
+
 const cases: { name: string; doc: Doc; steps: Step[] }[] = [
   {
     name: "gami", doc: load(gamiText).doc!,
@@ -71,6 +86,10 @@ const cases: { name: string; doc: Doc; steps: Step[] }[] = [
   {
     name: "switch", doc: flip,
     steps: [[10, "tap", [35, 36]], [18, "look"], [20, "tap", [90, 36]], [26, "look"], [60, "tap", [60, 36]], [65, "set", "press", 1], [120, "look"]],
+  },
+  {
+    name: "taps", doc: taps,
+    steps: [[2, "tap", [30, 30]], [4, "look"], [10, "tap", [75, 45]], [12, "look"], [20, "tap", [50, 78]], [22, "look"], [30, "tap", [70, 84]], [32, "look"]],
   },
 ];
 

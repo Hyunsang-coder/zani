@@ -240,6 +240,19 @@ export function contains(contours: ArrayLike<number>[], x: number, y: number): b
   return winding !== 0;
 }
 
+/** Whether a point is within `reach` of any of the lines. */
+export function near(contours: ArrayLike<number>[], x: number, y: number, reach: number): boolean {
+  return contours.some((contour) => {
+    const p = flatten(contour);
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const [ax, ay, dx, dy] = [p[i], p[i + 1], p[i + 2] - p[i], p[i + 3] - p[i + 1]];
+      const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(x - ax - t * dx, y - ay - t * dy) <= reach) return true;
+    }
+    return false;
+  });
+}
+
 export interface Box {
   minX: number;
   minY: number;

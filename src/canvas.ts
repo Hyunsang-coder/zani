@@ -26,7 +26,7 @@ export function draw(ctx: Context, player: Player) {
     }
     if (part.stroke) {
       ctx.strokeStyle = part.stroke.color;
-      ctx.lineWidth = part.stroke.width * Math.sqrt(Math.abs(world[o] * world[o + 3] - world[o + 1] * world[o + 2]));
+      ctx.lineWidth = player.strokeWidth(i);
       ctx.lineCap = part.stroke.cap;
       ctx.lineJoin = part.stroke.join;
       ctx.stroke();

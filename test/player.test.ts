@@ -42,6 +42,20 @@ test("tapping the body hops, tapping a leaf ruffles, tapping nothing does nothin
   assert.equal(player.states[0], "ruffle");
 });
 
+test("a line can be tapped, and a clipped part only where it shows", () => {
+  const player = new Player(built(box({
+    parts: [
+      { id: "page", shape: { rect: [0, 0, 200, 200] }, fill: "#ffffff" },
+      { id: "window", shape: { ellipse: [50, 50, 20, 20] }, fill: "#336699" },
+      { id: "patch", clip: "window", shape: { rect: [0, 0, 200, 120] }, fill: "#ff9a62" },
+      { id: "cord", shape: "M20 160L180 160", stroke: { color: "#5b392b", width: 12 } },
+    ],
+    rig: {},
+  })));
+  const at = (x: number, y: number) => player.doc.parts[player.partAt(x, y)].id;
+  assert.deepEqual([at(50, 50), at(150, 50), at(100, 165), at(100, 170)], ["patch", "page", "cord", "page"]);
+});
+
 test("feet stay planted while the body crouches", () => {
   const player = new Player(gami());
   const foot = index("footL") * 6;

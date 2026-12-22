@@ -20,7 +20,7 @@ extension LimberPlayer {
             if let stroke = part.stroke {
                 context.addPath(outline)
                 context.setStrokeColor(stroke.color.cgColor)
-                context.setLineWidth(stroke.width * abs(m.a * m.d - m.b * m.c).squareRoot())
+                context.setLineWidth(strokeWidth(i))
                 context.setLineCap(stroke.cap == "round" ? .round : .butt)
                 context.setLineJoin(stroke.join == "round" ? .round : .miter)
                 context.strokePath()
