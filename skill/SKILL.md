@@ -1,6 +1,6 @@
 ---
 name: limber
-description: Draw, rig and animate vector characters and UI that play live in web and iOS apps. Use when asked to make a mascot, character, icon or button move, react to taps, idle, blink, jump or celebrate, to add motion to an SVG, or to fix how a .limber.json animation looks or feels.
+description: Rig and animate the moving graphics of web and iOS apps - mascots, characters, icons, toggles, loaders, success checks, progress rings and scenes - from an SVG or from basic shapes. Use when asked to make any of these move, react to taps, idle, blink, jump, celebrate or show progress, to add motion to an SVG, or to fix how a .limber.json animation looks or feels.
 ---
 
 # Limber
@@ -11,14 +11,16 @@ You can't feel motion from numbers. Never call an animation finished until you h
 
 ## The loop
 
-1. **Draw** the character in its rest pose (or `limber import art.svg`), then look: `limber film a.limber.json --frames 1 --width 500`.
-2. **Rig** it: parents, pivots, limbs, `rig`.
-3. **Animate** with verbs first. Reach for poses, then raw `tracks`, only when no verb fits.
-4. **Check**: `limber check a.limber.json`. Errors stop the build. Warnings name a motion, a time and a part: go and look at that moment.
+1. **Bring in the art**: `limber import art.svg` turns it into parts. Build plain graphics such as buttons and rings from basic shapes yourself. Then look: `limber film a.limber.json --frames 1 --width 500`.
+2. **Rig** it: parents, pivots, limbs, names.
+3. **Animate**. A character with the usual part names can borrow its moves, so for people and pets **read [characters.md](characters.md) now**. For everything else use verbs first, then poses, and raw `tracks` only when neither fits.
+4. **Check**: `limber check a.limber.json`. Errors stop the build. Warnings name a motion, a time and a part: go and look at that moment. Hints are a matter of taste, so look and decide.
 5. **Look**: `limber film a.limber.json --motion hop --frames 16 --width 220 -o hop.png`, then open the image. Zoom in on anything fast with `--from 0.3 --to 0.5`.
 6. **Look at it live**: `limber film a.limber.json --play "0.3:poke,0.6:poke" --to 1.6`. This runs the state machine, including interruptions.
 7. **Hand over**: `limber preview a.limber.json` opens a page where a person can play, tweak and leave notes. `limber notes a.limber.json` lists the notes. Fix each one, then mark it with `--done 1`.
 8. **Ship**: `limber build a.limber.json`.
+
+[examples/ui](../examples/ui) has a toggle, a loader with success and failure, and a progress ring. Start from the nearest one.
 
 People can change values from the preview page while you work, so read the file again before you edit it, and change only what you need to.
 
@@ -69,12 +71,14 @@ Comments are allowed. All coordinates are canvas coordinates in the rest pose, y
 | `opacity` | 0 to 1. Start hidden parts at 0 |
 | `evenOdd` | `true` cuts holes where a path overlaps itself |
 | `clip` | Shows only what falls inside another part's shape, such as a tongue in a mouth |
+| `mirror` | For symmetrical drawings, draw only the left half. `"twin"` adds a second part on the other side: `armL` gets an `armR`. `"join"` adds the other half to the same part, for things that always move together. The mirror stands at `axis`, a field beside `size`; default: the middle |
 | `morphs` | Named alternative shapes. They need the same path commands in the same order as `shape` |
-| `limb` | An arm or leg: `{"from": [x, y], "to": "footL", "bend": 1, "slack": 0.05}`. Give the part a `stroke` and no shape. It joins a point on its parent to the pivot of another part and bends by itself |
+| `limb` | An arm or leg: `{"from": [x, y], "to": "footL", "bend": 1, "slack": 0.05}`. Give the part a `stroke` and no shape. It joins a point on its parent to the pivot of another part and bends by itself, with a knee or elbow |
+| `hose` | An arm, leg or tail that bends in a smooth curve instead. See [characters.md](characters.md) |
 | `jiggle` | `true`, or `{"stiffness": 180, "damping": 9, "amount": 0.5, "limit": 30}`. Swings when its parent moves. Put the `pivot` at the root of the ear, leaf or tail and the `tip` at its end |
 | `bones` | Bends the shape along a list of parts instead of moving it rigidly. Each bone needs a `pivot` and a `tip` |
 
-`rig` tells the verbs which part is which: `root`, `body`, `eyes: [...]`, `feet: [...]` and `shadow`. Fill in `feet`, or `jump` can't level them and `check` can't see them slide.
+`rig` tells the verbs which part is which: `root`, `body`, `eyes: [...]`, `feet: [...]` and `shadow`. You can leave out any that already have that name (`footL` and `footR` for feet). Fill in `feet`, or `jump` can't level them and `check` can't see them slide.
 
 Set up a standing character like this: `root` with its pivot on the floor, `body` in `root` with its pivot low down, feet in `root` (so they stay planted when the body squashes), face and arms in `body`, legs as limbs in `body` that reach `to` each foot. If a knee or elbow bends the wrong way, flip `bend`.
 
@@ -82,19 +86,22 @@ Set up a standing character like this: `root` with its pivot on the floor, `body
 
 A motion is a list of beats that play one after another. A beat has a verb (`do`), a `pose`, or both.
 
-- `pose`: values to reach, as `"part.property": value`. Properties are `x`, `y` (distance from rest), `rotate` (degrees, clockwise), `scaleX`, `scaleY`, `scale` (1 is rest), `opacity`, and any morph name (0 to 1). Values are measured from rest, not from the previous beat.
+- `pose`: values to reach, as `"part.property": value`. Properties are `x`, `y` (distance from rest), `rotate` (degrees, clockwise), `scaleX`, `scaleY`, `scale` (1 is rest), `opacity`, any morph name (0 to 1), `fill` and `stroke` (a color: `"disc.fill": "$done"`), and `start` and `end`, which cut a stroke short (0 is its first point, 1 its last). Values are measured from rest, not from the previous beat.
+- `*` in a name means both sides: `"arm*.rotate": 20` lifts both arms outwards, because the right side is mirrored.
 - `for`: seconds. `at`: start time, to overlap an earlier beat.
 - `ease`: `inOut` (default), `in`, `out`, `sine`, `overshoot`, `linear`, `hold`, a curve `[x1, y1, x2, y2]`, or `{"spring": 2}` for two wobbles.
 - `lag`: `{"armL": 0.05}` makes that part trail behind. Small lags of 0.02 to 0.08 on arms, heads and faces remove stiffness.
+- `send`: a name the app hears when the beat starts, to time a sound or a haptic by.
 
 Beside `beats`, a motion can have:
 
 - `loop`, `duration`: for idles. A loop has to end where it starts.
+- `alternate`: plays it once more with left and right swapped, so a sway or a dance needs only half the work.
+- `lag`: the same as on a beat, for all of them.
+- `essential`: see reduced motion below.
 - `tracks`: raw keys, `{"head.rotate": [[0, 0], [0.4, 12, "out"]]}`.
 
 `settle` moves everything that beats listed above it have moved. To time one part yourself, such as eyes that stay happy into the landing, list its beats after the settle and give them an `at`.
-
-Colors can't move. Put a second part in the new color on top and move its `opacity`.
 
 | Verb | Options (default) | What it does |
 |---|---|---|
@@ -107,6 +114,12 @@ Colors can't move. Put a second part in the new color on top and move its `opaci
 | `breathe` | `for` 2.4, `amount` 0.025, `times` 1 | Swells and relaxes. Loops cleanly |
 | `sway` | `for` 2.4, `angle` 3, `times` 1 | Rocks from side to side. Loops cleanly |
 | `shake` | `for` 0.45, `angle` 10, `times` 3 | Quick rotation that dies away |
+
+| `pop` | `for` 0.38 | Appears: grows from nothing with a small overshoot |
+| `vanish` | `for` 0.2 | Disappears: shrinks to nothing |
+| `draw` | `for` 0.4 | Draws a stroke from its first point to its last. For checks, underlines and signatures |
+| `spin` | `for` 0.9, `angle` 360 | Turns at a steady speed. Loops cleanly after full turns |
+| `pulse` | `for` 0.5, `amount` 0.08, `times` 1 | Grows a little and comes back |
 
 Every verb except `jump`, `settle` and `hold` takes `"part": "name"` to act on something other than `rig`'s part.
 
@@ -124,14 +137,18 @@ A switch with two resting states, which can be flipped back at any moment, lets 
 
 ```jsonc
 "motions": {
-  "on":  { "tracks": { "knob.x": [[0, 50]], "trackOn.opacity": [[0, 1]] } },
-  "off": { "tracks": { "knob.x": [[0, 0]], "trackOn.opacity": [[0, 0]] } }
+  "on":  { "tracks": { "knob.x": [[0, 50]], "track.fill": [[0, "$on"]] } },
+  "off": { "tracks": { "knob.x": [[0, 0]] } }
 },
 "layers": { "switch": { "start": "off", "states": {
   "off": { "motion": "off", "fade": 0.22, "on": { "tap": "on" } },
   "on":  { "motion": "on", "fade": 0.22, "on": { "tap": "off" } }
 } } }
 ```
+
+### Reduced motion
+
+People can ask their device for less motion, and both players listen. Motions then skip to where they end up, and loops hold their first pose. Colors, fades, looks and drawn lines still play. Give a motion `"essential": true` if standing still would hide what it means: a loader has to turn, a dancing mascot doesn't. Check with `limber film --reduced`.
 
 ## What good motion looks like
 
@@ -140,7 +157,8 @@ A switch with two resting states, which can be flipped back at any moment, lets 
 - **The face acts too.** Change the mouth or eyes on every big reaction.
 - **Idles are quiet.** If you notice the idle, halve it. Use `amount` under 0.03 and `angle` under 2.
 - **Touch gets an answer at once.** Something must visibly change within 0.1s of a tap.
-- **UI is quicker than characters.** 0.15 to 0.4s, with little or no overshoot.
+- **UI is quicker than characters.** 0.15 to 0.4s, with little or no overshoot. Let a color or a drawn line carry the meaning, and add movement only where it helps.
+- **Color alone isn't enough.** Give on and off, or right and wrong, a different shape too.
 
 Read a filmstrip in this order: Do the silhouettes read on their own? Do planted feet stay planted? Is the widest gap between frames where the action is? Does it end in the pose it started from? `--trail handL,handR` dots the path of a part's pivot: arcs look alive, straight lines and kinks don't. To follow the end of a one-piece arm, give it a child there with an `id` and a `pivot` and no shape.
 
@@ -150,7 +168,9 @@ Web:
 
 ```js
 import { mount } from "limber";
-const dot = mount(canvas, await (await fetch("dot.compiled.json")).json());
+const dot = mount(canvas, await (await fetch("dot.compiled.json")).json(), {
+  onEvent: (name) => { if (name === "land") playThud(); },      // whatever beats `send`
+});
 dot.fire("poke");
 dot.set("lookX", 0.5);
 dot.unmount();
@@ -163,6 +183,7 @@ import Limber
 @State private var dot = LimberPlayer(try! LimberDoc(contentsOf: url))   // url of dot.compiled.json
 LimberView(dot)
 dot.fire("poke")
+dot.onEvent = { name in if name == "land" { playThud() } }
 ```
 
-Both handle taps from `taps` by themselves.
+Both handle taps from `taps` and reduced motion by themselves. There is no text or bitmap inside an animation: let the app put its own text over or beside it, so that it stays readable, translated and accessible.

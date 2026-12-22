@@ -205,7 +205,8 @@ class Compiler {
       if (part.mirror === "twin" && !part.id.endsWith("L")) this.stop([...path, "id"], `a twin is named R where this part is named L, so end the name in L: "${part.id}L"`);
     });
     const twins = new Set(this.src.parts.filter((p) => p.mirror === "twin").map((p) => p.id));
-    const swap = (id: string) => (twins.has(id) ? `${id.slice(0, -1)}R` : id);
+    // "armL:2" is a joint of the hose "armL".
+    const swap = (id: string) => { const [name, joint] = id.split(":"); return twins.has(name) ? `${name.slice(0, -1)}R${joint ? `:${joint}` : ""}` : id; };
     const across = (v: Vec) => (isVec(v) ? [round(2 * this.axis - v[0]), v[1]] as Vec : v);
     this.src.parts.forEach((part, i) => {
       addAll(part, ["parts", i], false);

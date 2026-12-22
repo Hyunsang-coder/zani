@@ -32,6 +32,12 @@ test("a twin is the mirror image of its part", () => {
   assert.deepEqual([Math.min(...xs), Math.max(...xs)], [112, 134], "the foot points outwards on both sides");
 });
 
+test("a twin that hangs on one joint hangs on the same joint of the other side", () => {
+  const { parts } = figure();
+  const doc = make({ parts: [...parts, { id: "watchL", parent: "armL:3", pivot: [70, 110], mirror: "twin" }] });
+  assert.equal(doc.parts[doc.parts.find((p) => p.id === "watchR")!.parent].id, "armR:3");
+});
+
 test("a star in a name moves both sides, each its own way", () => {
   const beat: SourceMotion = { beats: [{ pose: { "foot*.x": -5, "foot*.y": -3 }, for: 0.3 }] };
   assert.deepEqual([keys(beat, "footL.x")!.at(-1), keys(beat, "footR.x")!.at(-1)], [[0.3, -5], [0.3, 5]]);
