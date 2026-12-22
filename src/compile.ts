@@ -1,4 +1,4 @@
-import { MORPH, OPACITY, isScale } from "./doc.ts";
+import { END, MORPH, OPACITY } from "./doc.ts";
 import type { Condition, Doc, Key, Limb, Motion, Paint, Part } from "./doc.ts";
 import { bounds, ellipse, limbCurve, parsePath, rect, subdivide } from "./path.ts";
 import type { Contour } from "./path.ts";
@@ -6,7 +6,7 @@ import type { Beat, Path, Problem, Shape, Source, SourceEase, SourcePaint, Sourc
 import { EASES, VERBS, resolveEase } from "./verbs.ts";
 import type { Stage } from "./verbs.ts";
 
-const PROPS = ["x", "y", "rotate", "scaleX", "scaleY", "opacity"];
+const PROPS = ["x", "y", "rotate", "scaleX", "scaleY", "opacity", "start", "end"];
 const DEFAULT_FADE = 0.14;
 /** One tick: how long a motion lasts when it is only a pose to rest in. */
 const STILL = 1 / 120;
@@ -18,8 +18,8 @@ const FIELDS = {
   limb: "from to bend slack",
   jiggle: "stiffness damping amount limit",
   rig: "root body eyes feet shadow",
-  motion: "loop duration beats tracks",
-  beat: "do pose at for ease lag part amount height angle times",
+  motion: "loop duration beats tracks essential",
+  beat: "do pose at for ease lag part amount height angle times send",
   layer: "start states on",
   state: "motion then fade on when",
   when: "input is above below to",
@@ -89,8 +89,17 @@ class Compiler {
       this.fields(d, path, "drive");
       this.input(d.input, [...path, "input"], "number");
       if (!isVec(d.from) || d.from[0] === d.from[1]) this.stop([...path, "from"], "must be two different numbers: the input range");
+      const move = String(d.move);
+      const drive = (prop: string, to: Vec) => {
+        const base = this.base(prop);
+        return { input: d.input, slot: this.slot(prop, [...path, "move"]), from: d.from, to: [to[0] - base, to[1] - base] as Vec, smooth: d.smooth ?? 0.2 };
+      };
+      if (isColorProp(move)) {
+        if (!Array.isArray(d.to) || d.to.length !== 2) this.stop([...path, "to"], "must be two colors");
+        return this.tints(move, d.to, [...path, "to"]).map(([prop, to]) => drive(prop, to as Vec));
+      }
       if (!isVec(d.to)) this.stop([...path, "to"], "must be two numbers: the property range");
-      return this.expand(String(d.move), [...path, "move"]).map((move) => ({ input: d.input, slot: this.slot(move, [...path, "move"]), from: d.from, to: d.to, smooth: d.smooth ?? 0.2 }));
+      return this.expand(move, [...path, "move"]).map((prop) => drive(prop, d.to as Vec));
     });
     const taps = Object.entries(src.taps ?? {}).map(([part, input]): [number, string] => {
       this.input(input, ["taps", part], "trigger");
@@ -352,6 +361,7 @@ class Compiler {
     const path: Path = ["motions", id];
     this.fields(source, path, "motion");
     const tracks = new Map<string, Key[]>();
+    const events: NonNullable<Motion["events"]> = [];
     let clock = 0;
     let end = 0;
 
@@ -361,12 +371,14 @@ class Compiler {
       this.fields(beat, at, "beat");
       const verb = beat.do === undefined ? undefined : VERBS[beat.do];
       if (beat.do !== undefined && !verb) this.stop([...at, "do"], `no verb called "${beat.do}"${suggest(beat.do, Object.keys(VERBS))} Verbs: ${Object.keys(VERBS).join(", ")}`);
-      if (!verb && !beat.pose) this.stop(at, 'needs a "do" verb, a "pose", or both');
-      const length = beat.for ?? verb?.for ?? 0.3;
-      if (!(length > 0)) this.stop([...at, "for"], "must be a number of seconds above 0");
+      if (!verb && !beat.pose && beat.send === undefined) this.stop(at, 'needs a "do" verb, a "pose", or both');
+      // A beat that only tells the app something takes no time.
+      const length = beat.for ?? verb?.for ?? (beat.pose ? 0.3 : 0);
+      if (!(length > 0) && (verb || beat.pose)) this.stop([...at, "for"], "must be a number of seconds above 0");
       const start = beat.at ?? clock;
       if (!(start >= 0)) this.stop([...at, "at"], "must be 0 or later");
       clock = start + length;
+      if (beat.send !== undefined) events.push({ t: round(start, 5), name: String(beat.send) });
       for (const part of Object.keys(beat.lag ?? {})) this.part(part, [...at, "lag", part]);
 
       const to = (prop: string, from: number, until: number, value: number, ease?: SourceEase) => {
@@ -377,9 +389,16 @@ class Compiler {
       const pose = () => {
         const reach = verb?.peak?.(start, clock) ?? clock;
         for (const [prop, value] of Object.entries(beat.pose ?? {})) {
+          if (isColorProp(prop)) {
+            const moved = [...tracks].filter(([p, keys]) => p.startsWith(`${prop}#`) && keys.at(-1)!.v !== 0).map(([p]) => p);
+            const [target] = this.tints(prop, [value], [...at, "pose", prop]);
+            for (const p of moved) if (p !== target?.[0]) to(p, start, reach, 0, beat.ease);
+            if (target) to(target[0], start, reach, 1, beat.ease);
+            continue;
+          }
           const props = this.expand(prop, [...at, "pose", prop]);
           if (!Number.isFinite(value)) this.stop([...at, "pose", prop], "must be a number");
-          for (const p of props) to(p, start, reach, value, beat.ease);
+          for (const p of props) to(p, start, reach, value as number, beat.ease);
         }
       };
       // A verb with a peak goes on after its pose is reached, so it has to know about the pose first.
@@ -405,9 +424,11 @@ class Compiler {
     for (const [prop, keys] of Object.entries(source.tracks ?? {})) {
       const at = [...path, "tracks", prop];
       if (!Array.isArray(keys) || !keys.length) this.stop(at, "must be a list of [time, value, ease] keys");
-      for (const p of this.expand(prop, at)) {
+      const moves: [string, unknown[]][] = isColorProp(prop) ? this.tints(prop, keys.map((k) => k[1]), at) : this.expand(prop, at).map((p) => [p, keys.map((k) => k[1])]);
+      for (const [p, values] of moves) {
         if (tracks.has(p)) this.stop(at, `a beat in this motion already moves "${p}"`);
-        tracks.set(p, keys.map(([t, v, ease], k) => {
+        tracks.set(p, keys.map(([t, , ease], k) => {
+          const v = values[k] as number;
           if (!Number.isFinite(t) || !Number.isFinite(v)) this.stop([...at, k], "must be [time, value] or [time, value, ease]");
           if (k && t <= keys[k - 1][0]) this.stop([...at, k], "keys must be in time order");
           if (ease !== undefined) this.checkEase(ease, [...at, k, 2]);
@@ -421,10 +442,10 @@ class Compiler {
     if (!(duration > 0)) this.stop(path, "has no beats or tracks");
     if (duration < end - 1e-4) this.warn([...path, "duration"], `cuts the motion short: it runs for ${round(end)}s`);
     return {
-      id, duration, loop: source.loop ?? false,
+      id, duration, loop: source.loop ?? false, ...(events.length && { events }), ...(source.essential && { essential: true }),
       tracks: [...tracks].map(([prop, keys]) => {
         const slot = this.slot(prop, path);
-        const base = this.slots[slot].prop === OPACITY ? this.rest(prop) : 0;
+        const base = this.base(prop);
         return { slot, keys: keys.map((k) => ({ ...k, t: round(k.t, 5), v: round(k.v - base, 5) })) };
       }),
     };
@@ -462,7 +483,27 @@ class Compiler {
 
   private rest(prop: string): number {
     const [part, name] = prop.split(".");
-    return name === "scaleX" || name === "scaleY" ? 1 : name === "opacity" ? this.parts[this.index.get(part)!].opacity : 0;
+    return name === "scaleX" || name === "scaleY" || name === "end" ? 1 : name === "opacity" ? this.parts[this.index.get(part)!].opacity : 0;
+  }
+
+  /** What players add to a property by themselves. The document stores distances from it. */
+  private base(prop: string): number {
+    const { prop: code } = this.slots[this.slot(prop, [])];
+    return code === OPACITY || code === END ? this.rest(prop) : 0;
+  }
+
+  /**
+   * A color can't be added to another, so each one a part turns into has a weight of its own.
+   * Lists those weights for a series of colors. The part's own color is all of them at 0.
+   */
+  private tints(prop: string, colors: unknown[], path: Path): [prop: string, weights: number[]][] {
+    const [id, of] = prop.split(".") as [string, "fill" | "stroke"];
+    const part = this.parts[this.part(id, path)];
+    const own = of === "fill" ? part.fill?.color ?? part.fill : part.stroke?.color;
+    if (!own) this.stop(path, `"${id}" has no ${of} to change the color of`);
+    const full = (color: string) => (color.length === 7 ? `${color}ff` : color);
+    const values = colors.map((c) => full(this.color(c as string, path)));
+    return [...new Set(values)].filter((c) => typeof own !== "string" || c !== full(own)).map((c) => [`${prop}${c}`, values.map((v) => (v === c ? 1 : 0))]);
   }
 
   private expand(prop: string, path: Path): string[] {
@@ -477,8 +518,14 @@ class Compiler {
     const part = this.part(id, path);
     if (this.sources[part].limb) this.stop(path, `"${id}" is a limb and follows its ends. Move "${this.sources[part].limb!.to}" or the limb's parent instead`);
     const morph = this.morphNames[part].indexOf(prop);
-    const code = morph >= 0 ? MORPH + morph : PROPS.indexOf(prop);
-    if (prop === "fill" || prop === "stroke") this.stop(path, `colors can't move. Put a second part in the new color on top and move its "opacity"`);
+    const [kind, color] = prop.split("#");
+    let code = morph >= 0 ? MORPH + morph : PROPS.indexOf(prop);
+    if (color !== undefined) {
+      const tints = (this.parts[part].tints ??= []);
+      let k = tints.findIndex((t) => t.of === kind && t.color === `#${color}`);
+      if (k < 0) k = tints.push({ of: kind as "fill" | "stroke", color: `#${color}` }) - 1;
+      code = MORPH + this.morphNames[part].length + k;
+    } else if ((prop === "start" || prop === "end") && !this.sources[part].stroke) this.stop(path, `"${id}" has no stroke, and "${prop}" is about how much of a stroke is drawn`);
     if (code < 0) {
       const known = [...PROPS, "scale", ...this.morphNames[part]];
       this.stop(path, `"${id}" has no property "${prop}"${suggest(prop, known)} It has ${known.join(", ")}`);
@@ -582,6 +629,7 @@ function makeKey(t: number, v: number, ease: SourceEase): Key {
 
 const defined = <T extends object>(value: T) => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isColorProp = (prop: string) => /\.(fill|stroke)$/.test(prop);
 const isVec = (v: unknown): v is Vec => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite);
 const round = (v: number, digits = 3) => Number(v.toFixed(digits)) + 0;
 

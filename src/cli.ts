@@ -22,6 +22,7 @@ const HELP = `limber: character animation that agents can write, see and fix
       --frames <n>           Default 12
       --trail <part,part>    Dot the path of these parts. Spacing shows speed
       --width <px>           Width of one frame. Default 240
+      --reduced              Show what people who ask for reduced motion get
   limber preview <file> [--port 4810]             Open a page to play, tweak and comment
   limber notes <file> [--done <id>]               Read people's comments, or mark one as dealt with
   limber build <file> [-o file.json]              Compile for the web and Swift players
@@ -38,7 +39,7 @@ const { values, positionals } = parseArgs({
   options: {
     out: { type: "string", short: "o" }, json: { type: "boolean" }, motion: { type: "string" }, play: { type: "string" },
     from: { type: "string" }, to: { type: "string" }, frames: { type: "string" }, trail: { type: "string" },
-    width: { type: "string" }, port: { type: "string" }, done: { type: "string" }, help: { type: "boolean", short: "h" },
+    width: { type: "string" }, port: { type: "string" }, done: { type: "string" }, reduced: { type: "boolean" }, help: { type: "boolean", short: "h" },
   },
 });
 const [command, file] = positionals;
@@ -116,7 +117,7 @@ if (values.help || !command) {
   const out = values.out ?? "film.png";
   const image = film(motion >= 0 ? solo(doc, motion) : doc, {
     from, to: number("to", motion >= 0 ? doc.motions[motion].duration : from + 2), frames: Math.max(1, Math.round(number("frames", 12))),
-    events: events.sort((a, b) => a[0] - b[0]), trail, width: number("width", 240),
+    events: events.sort((a, b) => a[0] - b[0]), trail, width: number("width", 240), reduced: values.reduced,
   });
   writeFileSync(out, image);
   console.log(`Wrote ${resolve(out)}`);

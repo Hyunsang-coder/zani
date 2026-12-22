@@ -198,6 +198,41 @@ function split(p: number[], t: number): [number[], number[]] {
   return [[...a, ...ab, ...abc, ...mid], [...mid, ...bcd, ...cd, ...d]];
 }
 
+/** The stretch of some contours between two fractions of their whole length. */
+export function trim(contours: Contour[], start: number, end: number): Contour[] {
+  const CHORDS = 16;
+  const pieces = contours.map(({ pts }) =>
+    Array.from({ length: (pts.length - 2) / 6 }, (_, i) => {
+      const segment = pts.slice(i * 6, i * 6 + 8);
+      const line = flatten(segment, CHORDS);
+      const marks = [0];
+      for (let k = 2; k < line.length; k += 2) marks.push(marks[marks.length - 1] + Math.hypot(line[k] - line[k - 2], line[k + 1] - line[k - 1]));
+      return { segment, marks };
+    }),
+  );
+  const total = pieces.flat().reduce((sum, { marks }) => sum + marks[CHORDS], 0);
+  const [from, to] = [start * total, end * total];
+  const out: Contour[] = [];
+  let walked = 0;
+  for (const contour of pieces) {
+    let open: Contour | null = null;
+    for (const { segment, marks } of contour) {
+      const place = (length: number) => {
+        const k = marks.findIndex((m, i) => i > 0 && m >= length);
+        return k < 0 ? 1 : (k - 1 + (length - marks[k - 1]) / (marks[k] - marks[k - 1] || 1)) / CHORDS;
+      };
+      const [a, b] = [Math.max(0, from - walked), Math.min(marks[CHORDS], to - walked)];
+      walked += marks[CHORDS];
+      if (b - a < 1e-6) continue;
+      const [t0, t1] = [place(a), place(b)];
+      const cut = split(split(segment, t1)[0], t0 / t1)[1];
+      if (open) open.pts.push(...cut.slice(2));
+      else out.push((open = { closed: false, pts: cut }));
+    }
+  }
+  return out;
+}
+
 /** Two straight bones with the joint between them rounded off. */
 export function limbCurve(from: [number, number], joint: [number, number], to: [number, number]): number[] {
   const mix = (a: number[], b: number[], t: number) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];

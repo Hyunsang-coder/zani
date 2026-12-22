@@ -8,6 +8,7 @@ final class MatchesWebTests: XCTestCase {
     func testGami() throws { try replay("gami") }
     func testExtras() throws { try replay("extras") }
     func testSwitch() throws { try replay("switch") }
+    func testGraphics() throws { try replay("graphics") }
     func testTaps() throws { try replay("taps") }
 
     func testNewerFormatIsRefused() {
@@ -31,22 +32,27 @@ final class MatchesWebTests: XCTestCase {
         }
         let steps: [Step]
         let looks: [Look]
+        let events: [String]
     }
 
     private func replay(_ name: String) throws {
         let doc = try LimberDoc(contentsOf: fixture("\(name).json"))
         let expected = try JSONDecoder().decode(Expected.self, from: Data(contentsOf: fixture("\(name).expected.json")))
         let player = LimberPlayer(doc)
+        var events: [String] = []
+        player.onEvent = { [unowned player] in events.append("\($0) \(player.ticks)") }
         var looks = expected.looks.makeIterator()
         for step in expected.steps {
             while player.ticks < step.tick { player.step() }
             switch step.action {
             case "fire": player.fire(step.name!)
             case "set": player.set(step.name!, step.value!)
+            case "reduce": player.reduced = true
             case "tap": XCTAssertTrue(player.tap(at: CGPoint(x: step.at![0], y: step.at![1])))
             default: try compare(player, looks.next()!, name)
             }
         }
+        XCTAssertEqual(events, expected.events, name)
     }
 
     private func compare(_ player: LimberPlayer, _ look: Expected.Look, _ name: String) throws {

@@ -6,6 +6,7 @@ public struct LimberView: View {
     private let player: LimberPlayer
     @State private var clock = Clock()
     @State private var pressed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(_ player: LimberPlayer) {
         self.player = player
@@ -15,6 +16,7 @@ public struct LimberView: View {
         let size = CGSize(width: player.doc.size[0], height: player.doc.size[1])
         TimelineView(.animation) { timeline in
             Canvas { context, available in
+                player.reduced = reduceMotion
                 player.advance(by: clock.elapsed(at: timeline.date))
                 context.scaleBy(x: available.width / size.width, y: available.height / size.height)
                 context.withCGContext { player.draw(in: $0) }

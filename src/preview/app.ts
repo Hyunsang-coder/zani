@@ -363,6 +363,21 @@ function slider(label: string, path: Path, value: number, min: number, max: numb
   return el("div", { class: "row" }, el("span", { title: label }, label), range, exact);
 }
 
+/** A color picker. It keeps the color's transparency, which the browser's picker can't show. */
+function swatch(label: string, path: Path, value: string) {
+  const input = el("input", { type: "color", value: value.slice(0, 7), ariaLabel: label });
+  const full = () => input.value + value.slice(7);
+  input.addEventListener("input", () => {
+    dragging = true;
+    preview(path, full());
+  });
+  input.addEventListener("change", () => {
+    dragging = false;
+    void send("/edit", { path, value: full() });
+  });
+  return input;
+}
+
 const LABELS = { for: "Length", at: "Starts at", amount: "Amount", height: "Height", angle: "Angle", times: "Times" };
 
 function beatPanel(): HTMLElement {
@@ -379,6 +394,10 @@ function beatPanel(): HTMLElement {
     section.append(slider(LABELS[name], [...path, name], b[name] ?? fallback, min, max, step));
   }
   for (const [prop, value] of Object.entries(b.pose ?? {})) {
+    if (typeof value === "string") {
+      section.append(el("div", { class: "row" }, el("span", { title: prop }, prop), swatch(prop, [...path, "pose", prop], value.startsWith("$") ? source.colors![value.slice(1)] : value)));
+      continue;
+    }
     const kind = prop.split(".")[1];
     const [min, max, step] = kind === "rotate" ? [-180, 180, 1] : kind === "x" || kind === "y" ? [-150, 150, 1] : kind.startsWith("scale") ? [0, 2, 0.01] : [0, 1, 0.01];
     section.append(slider(prop, [...path, "pose", prop], value, min, max, step));
@@ -424,17 +443,7 @@ function renderPanel() {
   }
   if (source.colors) {
     sections.push(el("section", {}, el("h2", {}, "Colors"), el("div", { class: "colors" }, ...Object.entries(source.colors).map(([name, value]) => {
-      const input = el("input", { type: "color", value: value.slice(0, 7) });
-      const full = () => input.value + value.slice(7);
-      input.addEventListener("input", () => {
-        dragging = true;
-        preview(["colors", name], full());
-      });
-      input.addEventListener("change", () => {
-        dragging = false;
-        void send("/edit", { path: ["colors", name], value: full() });
-      });
-      return el("label", {}, input, name);
+      return el("label", {}, swatch(name, ["colors", name], value), name);
     }))));
   }
   const notes = el("section", {}, el("h2", {}, "Notes for the agent"));

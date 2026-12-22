@@ -38,6 +38,8 @@ export interface Part {
   evenOdd?: boolean;
   fill?: Paint;
   stroke?: { color: string; width: number; cap: "round" | "butt"; join: "round" | "miter" };
+  /** Colors the fill or stroke can move towards. Their weights follow the morph weights in the part's properties. */
+  tints?: { of: "fill" | "stroke"; color: string }[];
   clip?: number;
   jiggle?: { stiffness: number; damping: number; amount: number; limit: number; length: number; angle: number };
 }
@@ -65,8 +67,11 @@ export const ROTATE = 2;
 export const SCALE_X = 3;
 export const SCALE_Y = 4;
 export const OPACITY = 5;
-/** Properties from here up are morph weights: `prop - MORPH` is the morph index. */
-export const MORPH = 6;
+/** Where along its length a stroke starts and ends being drawn, as distances from 0 and from 1. */
+export const START = 6;
+export const END = 7;
+/** Properties from here up are weights: first the part's morphs, then its tints. */
+export const MORPH = 8;
 
 export interface Slot {
   part: number;
@@ -88,6 +93,10 @@ export interface Motion {
   duration: number;
   loop: boolean;
   tracks: { slot: number; keys: Key[] }[];
+  /** Names sent to the app when the motion reaches a time. */
+  events?: { t: number; name: string }[];
+  /** Plays in full even when the person has asked for reduced motion. */
+  essential?: boolean;
 }
 
 export interface Input {

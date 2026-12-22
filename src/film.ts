@@ -14,6 +14,8 @@ export interface FilmOptions {
   trail: string[];
   /** Width of one frame in pixels. */
   width: number;
+  /** Shows what people who ask for reduced motion get. */
+  reduced?: boolean;
 }
 
 const INK = "#1d2433";
@@ -23,6 +25,7 @@ const TRAILS = ["#e0245e", "#1a6dff", "#0b8f57", "#b35c00"];
 export function film(doc: Doc, options: FilmOptions): Buffer {
   const { from, to, frames, trail, width } = options;
   const player = new Player(doc);
+  player.reduced = options.reduced ?? false;
   const events = [...options.events];
   const run = (until: number, visit?: () => void) => {
     while (player.ticks * TICK < until - TICK / 2) {

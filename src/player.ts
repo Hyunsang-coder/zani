@@ -1,6 +1,7 @@
-import { isScale, MORPH, OPACITY, ROTATE, SCALE_X, SCALE_Y, X, Y } from "./doc.ts";
+import { END, isScale, MORPH, OPACITY, ROTATE, SCALE_X, SCALE_Y, START, X, Y } from "./doc.ts";
 import type { Doc, Key, Motion } from "./doc.ts";
-import { contains, limbCurve, near } from "./path.ts";
+import { contains, limbCurve, near, trim } from "./path.ts";
+import type { Contour } from "./path.ts";
 
 /**
  * Everything advances in fixed steps, so the same inputs at the same ticks give
@@ -53,6 +54,8 @@ interface LayerRun {
   gapSpeed: number[];
   fadeTime: number;
   fadeRate: number;
+  /** Just entered, so events at time 0 are still to come. */
+  fresh: boolean;
 }
 
 interface JiggleRun {
@@ -73,6 +76,10 @@ export class Player {
   /** How far each limb is pulled past its natural length. 1 = not stretched. */
   readonly stretch: number[];
   ticks = 0;
+  /** Hears the names that motions send as they play. */
+  onEvent?: (name: string) => void;
+  /** Holds still what would move, for people who ask for less motion. Fades, colors and faces still change. */
+  reduced = false;
 
   private inputs = new Map<string, number>();
   private fired = new Set<string>();
@@ -92,7 +99,7 @@ export class Player {
     this.alpha = new Float64Array(doc.parts.length);
     this.stretch = doc.limbs.map(() => 1);
     this.values = doc.slots.map(() => 0);
-    this.props = doc.parts.map((p) => [0, 0, 0, 1, 1, 0, ...(p.morphs ?? []).map(() => 0)]);
+    this.props = doc.parts.map((p) => [0, 0, 0, 1, 1, 0, 0, 0, ...(p.morphs ?? []).map(() => 0), ...(p.tints ?? []).map(() => 0)]);
     for (const input of doc.inputs) this.inputs.set(input.id, input.value);
     for (const i of doc.order) {
       const part = doc.parts[i];
@@ -106,7 +113,7 @@ export class Player {
       const list = [...slots].sort((a, b) => a - b);
       const run: LayerRun = {
         state: layer.start, time: 0, slots: list, out: [], before: [],
-        gap: list.map(() => 0), gapSpeed: list.map(() => 0), fadeTime: 0, fadeRate: 0,
+        gap: list.map(() => 0), gapSpeed: list.map(() => 0), fadeTime: 0, fadeRate: 0, fresh: true,
       };
       run.out = this.pose(run, layer.states[layer.start].motion, 0);
       run.before = run.out;
@@ -144,11 +151,15 @@ export class Player {
 
   step() {
     this.ticks++;
+    const sent: string[] = [];
     this.doc.layers.forEach((layer, i) => {
       const run = this.layers[i];
       const next = this.nextState(i);
       if (next >= 0) this.enter(run, layer.states[next].motion, next, layer.states[next].fade);
+      const before = run.fresh ? -2e-6 : run.time;
+      run.fresh = false;
       run.time += TICK;
+      sent.push(...this.passed(layer.states[run.state].motion, before, run.time));
       run.fadeTime += TICK;
       const target = this.pose(run, layer.states[run.state].motion, run.time);
       const decay = run.fadeRate ? Math.exp(-run.fadeRate * run.fadeTime) : 0;
@@ -170,6 +181,8 @@ export class Player {
     });
     this.combine();
     this.solve();
+    // Told last, so that a listener can fire a trigger for the next step.
+    for (const name of sent) this.onEvent?.(name);
   }
 
   /** World-space contours of a part after morphing and skinning. */
@@ -214,6 +227,20 @@ export class Player {
   strokeWidth(i: number): number {
     const [a, b, c, d] = this.world.subarray(i * 6, i * 6 + 4);
     return (this.doc.parts[i].stroke?.width ?? 0) * Math.sqrt(Math.abs(a * d - b * c));
+  }
+
+  /** What to stroke when only some of the line is drawn, or null for all of it. */
+  trimmed(i: number): Contour[] | null {
+    const clamp = (v: number) => Math.min(1, Math.max(0, v));
+    const [start, end] = [clamp(this.props[i][START]), clamp(1 + this.props[i][END])];
+    if (start <= 0 && end >= 1) return null;
+    return trim(this.outline(i).map((pts, c) => ({ closed: this.doc.parts[i].paths![c].closed, pts })), start, end);
+  }
+
+  /** How far a fill or stroke has moved towards each of its tints. */
+  tints(i: number, of: "fill" | "stroke"): { color: string; weight: number }[] {
+    const { tints, morphs } = this.doc.parts[i];
+    return (tints ?? []).map((t, k) => ({ ...t, weight: this.props[i][MORPH + (morphs?.length ?? 0) + k] })).filter((t) => t.of === of && t.weight !== 0);
   }
 
   /** The topmost part that is drawn under a point, or -1. */
@@ -270,14 +297,25 @@ export class Player {
     run.fadeTime = 0;
     run.state = state;
     run.time = 0;
+    run.fresh = true;
+  }
+
+  /** The events between two moments of a motion, counting each round of a loop. */
+  private passed(motion: number, before: number, now: number): string[] {
+    const m: Motion | undefined = this.doc.motions[motion];
+    if (!m?.events) return [];
+    const round = (time: number, t: number) => (m.loop ? Math.floor((time - t + 1e-6) / m.duration) : time >= t - 1e-6 ? 0 : -1);
+    return m.events.filter(({ t }) => round(now, t) > round(before, t)).map((e) => e.name);
   }
 
   private pose(run: LayerRun, motion: number, time: number): number[] {
     const m: Motion | undefined = this.doc.motions[motion];
     const t = m?.loop ? time % m.duration : time;
     return run.slots.map((slot) => {
+      const { prop } = this.doc.slots[slot];
       const track = m?.tracks.find((k) => k.slot === slot);
-      return track ? sample(track.keys, t) : isScale(this.doc.slots[slot].prop) ? 1 : 0;
+      if (!track) return isScale(prop) ? 1 : 0;
+      return sample(track.keys, this.reduced && !m.essential && prop <= SCALE_Y ? (m.loop ? 0 : m.duration) : t);
     });
   }
 

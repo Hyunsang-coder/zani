@@ -8,7 +8,7 @@ import { load } from "../src/file.ts";
 import { Player } from "../src/player.ts";
 import { box, built, gamiText } from "./helpers.ts";
 
-type Step = [tick: number, action: "fire" | "set" | "tap" | "look", name?: string | [number, number], value?: number];
+type Step = [tick: number, action: "fire" | "set" | "tap" | "look" | "reduce", name?: string | [number, number], value?: number];
 
 /** The parts of the format the example doesn't use. */
 const extras = built(box({
@@ -53,6 +53,29 @@ const flip = built({
   taps: { track: "tap" },
 });
 
+/** What an app's own graphics need: a line that draws itself, colors that change, and news for the app. */
+const graphics = built({
+  limber: 1, name: "Graphics", size: [120, 120], colors: { idle: "#c5cad6", done: "#34c77b" },
+  parts: [
+    { id: "disc", shape: { ellipse: [60, 60, 40, 40] }, fill: "$idle" },
+    { id: "glow", shape: { ellipse: [60, 60, 20, 20] }, fill: { radial: { center: [60, 60], radius: 20 }, stops: [[0, "#ffffff"], [1, "#ffffff00"]] } },
+    { id: "ring", parent: "disc", shape: { ellipse: [60, 60, 48, 48] }, stroke: { color: "$idle", width: 8 } },
+    { id: "tick", parent: "disc", shape: "M42 62L55 75L80 47", stroke: { color: "#ffffff", width: 9, cap: "butt" } },
+  ],
+  inputs: { finish: "trigger", level: 0 },
+  motions: {
+    wait: { loop: true, essential: true, tracks: { "ring.rotate": [[0, 0], [1, 360, "linear"]], "tick.end": [[0, 0]] } },
+    finish: { beats: [
+      { pose: { "tick.end": 0 }, for: 0.05, send: "start" },
+      { pose: { "disc.fill": "$done", "ring.stroke": "$done", "glow.fill": "#ffee00" }, for: 0.2 },
+      { pose: { "tick.end": 1, "disc.x": 6 }, for: 0.3, send: "tick" },
+      { pose: { "ring.stroke": "#112233", "tick.start": 0.4 }, for: 0.2 },
+    ] },
+  },
+  layers: { main: { start: "wait", states: { wait: { motion: "wait", on: { finish: "finish" } }, finish: { motion: "finish", fade: 0.2 } } } },
+  drives: [{ input: "level", move: "ring.end", from: [0, 1], to: [-0.5, 0] }],
+});
+
 /** A line without a fill, and a patch that is much larger than the window it shows through. */
 const taps = built({
   limber: 1, name: "Taps", size: [100, 100],
@@ -88,6 +111,10 @@ const cases: { name: string; doc: Doc; steps: Step[] }[] = [
     steps: [[10, "tap", [35, 36]], [18, "look"], [20, "tap", [90, 36]], [26, "look"], [60, "tap", [60, 36]], [65, "set", "press", 1], [120, "look"]],
   },
   {
+    name: "graphics", doc: graphics,
+    steps: [[20, "look"], [30, "set", "level", 0.7], [40, "fire", "finish"], [50, "look"], [70, "look"], [90, "look"], [140, "look"], [141, "reduce"], [145, "look"]],
+  },
+  {
     name: "taps", doc: taps,
     steps: [[2, "tap", [30, 30]], [4, "look"], [10, "tap", [75, 45]], [12, "look"], [20, "tap", [50, 78]], [22, "look"], [30, "tap", [70, 84]], [32, "look"]],
   },
@@ -100,10 +127,13 @@ export function makeFixtures(): Map<string, string | Buffer> {
   for (const { name, doc, steps } of cases) {
     const player = new Player(doc);
     const looks: object[] = [];
+    const events: string[] = [];
+    player.onEvent = (event) => events.push(`${event} ${player.ticks}`);
     for (const [tick, action, argument, value] of steps) {
       while (player.ticks < tick) player.step();
       if (action === "fire") player.fire(argument as string);
       else if (action === "set") player.set(argument as string, value!);
+      else if (action === "reduce") player.reduced = true;
       else if (action === "tap") player.tap(...(argument as [number, number]));
       else {
         looks.push({ tick, states: player.states, alpha: [...player.alpha].map(round), outlines: doc.parts.map((_, i) => player.outline(i).map((c) => c.map(round))) });
@@ -116,7 +146,7 @@ export function makeFixtures(): Map<string, string | Buffer> {
       }
     }
     files.set(`${name}.json`, JSON.stringify(doc));
-    files.set(`${name}.expected.json`, JSON.stringify({ steps: steps.map(([tick, action, argument, value]) => ({ tick, action, name: typeof argument === "string" ? argument : undefined, at: Array.isArray(argument) ? argument : undefined, value })), looks }));
+    files.set(`${name}.expected.json`, JSON.stringify({ steps: steps.map(([tick, action, argument, value]) => ({ tick, action, name: typeof argument === "string" ? argument : undefined, at: Array.isArray(argument) ? argument : undefined, value })), looks, events }));
   }
   return files;
 }

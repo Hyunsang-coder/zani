@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bounds, contains, ellipse, parsePath, subdivide } from "../src/path.ts";
+import { bounds, contains, ellipse, flatten, parsePath, subdivide, trim } from "../src/path.ts";
+import type { Contour } from "../src/path.ts";
 
 const ends = (d: string) => parsePath(d).map((c) => c.pts.slice(-2).map((v) => Math.round(v * 1000) / 1000));
 
@@ -36,6 +37,19 @@ test("subdividing keeps the outline", () => {
   const fine = subdivide(circle, 4);
   assert.equal((fine.pts.length - 2) / 6, 16);
   assert.ok(Math.abs(bounds([fine.pts]).maxX - 90) < 1e-6);
+});
+
+test("a trimmed line keeps the right length, across corners and separate lines", () => {
+  const lines = parsePath("M0 0H40V20 M100 0H140");
+  const length = (contours: Contour[]) => contours.reduce((sum, c) => {
+    const p = flatten(c.pts, 64);
+    for (let i = 2; i < p.length; i += 2) sum += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+    return sum;
+  }, 0);
+  const cut = trim(lines, 0.1, 0.8);
+  assert.ok(Math.abs(length(cut) - 70) < 1e-6);
+  assert.deepEqual(cut.map((c) => [c.pts.slice(0, 2), c.pts.slice(-2)].flat().map((v) => Math.round(v))), [[10, 0, 40, 20], [100, 0, 120, 0]]);
+  assert.deepEqual(trim(lines, 0.5, 0.5), []);
 });
 
 test("hit testing", () => {

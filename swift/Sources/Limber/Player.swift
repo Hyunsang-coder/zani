@@ -11,6 +11,11 @@ public final class LimberPlayer {
     private static let fadeRate = 6.64
 
     public let doc: LimberDoc
+    /// Hears the names that motions send as they play.
+    public var onEvent: ((String) -> Void)?
+    /// Holds still what would move, for people who ask for less motion. Fades, colors and faces still change.
+    /// `LimberView` sets it from the system's Reduce Motion setting.
+    public var reduced = false
     /// x' = ax + cy + tx, y' = bx + dy + ty.
     struct Matrix {
         var a = 1.0, b = 0.0, c = 0.0, d = 1.0, tx = 0.0, ty = 0.0
@@ -31,6 +36,8 @@ public final class LimberPlayer {
         var gapSpeed: [Double]
         var fadeTime = 0.0
         var fadeRate = 0.0
+        /// Just entered, so events at time 0 are still to come.
+        var fresh = true
     }
 
     private struct JiggleRun {
@@ -56,7 +63,7 @@ public final class LimberPlayer {
         world = Array(repeating: Matrix(), count: count)
         alpha = Array(repeating: 0, count: count)
         values = Array(repeating: 0, count: doc.slots.count)
-        props = doc.parts.map { [0, 0, 0, 1, 1, 0] + Array(repeating: 0, count: $0.morphs?.count ?? 0) }
+        props = doc.parts.map { [0, 0, 0, 1, 1, 0, 0, 0] + Array(repeating: 0, count: ($0.morphs?.count ?? 0) + ($0.tints?.count ?? 0)) }
         restX = Array(repeating: 0, count: count)
         restY = Array(repeating: 0, count: count)
         for input in doc.inputs { inputs[input.id] = input.value }
@@ -106,9 +113,13 @@ public final class LimberPlayer {
 
     func step() {
         ticks += 1
+        var sent: [String] = []
         for (i, layer) in doc.layers.enumerated() {
             if let next = nextState(i) { enter(i, next) }
+            let before = layers[i].fresh ? -2e-6 : layers[i].time
+            layers[i].fresh = false
             layers[i].time += Self.tick
+            sent += passed(layer.states[layers[i].state].motion, before, layers[i].time)
             layers[i].fadeTime += Self.tick
             let run = layers[i]
             let target = pose(run, layer.states[run.state].motion, run.time)
@@ -130,6 +141,8 @@ public final class LimberPlayer {
         }
         combine()
         solve()
+        // Told last, so that a listener can fire a trigger for the next step.
+        for name in sent { onEvent?(name) }
     }
 
     /// World-space contours of a part after morphing and skinning.
@@ -169,6 +182,22 @@ public final class LimberPlayer {
     func strokeWidth(_ i: Int) -> Double {
         let m = world[i]
         return (doc.parts[i].stroke?.width ?? 0) * abs(m.a * m.d - m.b * m.c).squareRoot()
+    }
+
+    /// What to stroke when only some of the line is drawn, or nil for all of it.
+    func trimmed(_ i: Int) -> [[Double]]? {
+        let (start, end) = (min(1, max(0, props[i][Prop.start])), min(1, max(0, 1 + props[i][Prop.end])))
+        return start <= 0 && end >= 1 ? nil : trim(outline(i), start, end)
+    }
+
+    /// How far a fill or stroke has moved towards each of its tints.
+    func tints(_ i: Int, of kind: String) -> [(color: LimberDoc.RGBA, weight: Double)] {
+        let part = doc.parts[i]
+        let first = Prop.morph + (part.morphs?.count ?? 0)
+        return (part.tints ?? []).enumerated().compactMap { k, tint in
+            let weight = props[i][first + k]
+            return tint.of == kind && weight != 0 ? (tint.color, weight) : nil
+        }
     }
 
     private func isDrawn(_ i: Int, at point: CGPoint) -> Bool {
@@ -234,6 +263,17 @@ public final class LimberPlayer {
         layers[i].fadeTime = 0
         layers[i].state = state
         layers[i].time = 0
+        layers[i].fresh = true
+    }
+
+    /// The events between two moments of a motion, counting each round of a loop.
+    private func passed(_ motion: Int, _ before: Double, _ now: Double) -> [String] {
+        guard motion >= 0, let events = doc.motions[motion].events else { return [] }
+        let m = doc.motions[motion]
+        let round = { (time: Double, t: Double) in
+            m.loop ? ((time - t + 1e-6) / m.duration).rounded(.down) : time >= t - 1e-6 ? 0 : -1
+        }
+        return events.filter { round(now, $0.t) > round(before, $0.t) }.map(\.name)
     }
 
     private func pose(_ run: LayerRun, _ motion: Int, _ time: Double) -> [Double] {
@@ -241,7 +281,8 @@ public final class LimberPlayer {
         let t = m?.loop == true ? time.truncatingRemainder(dividingBy: m!.duration) : time
         return run.slots.map { slot in
             guard let track = m?.tracks.first(where: { $0.slot == slot }) else { return doc.slots[slot].isScale ? 1 : 0 }
-            return sample(track.keys, t)
+            let still = reduced && m?.essential != true && doc.slots[slot].prop <= Prop.scaleY
+            return sample(track.keys, still ? (m!.loop ? 0 : m!.duration) : t)
         }
     }
 
@@ -340,6 +381,57 @@ private func sample(_ keys: [LimberDoc.Key], _ t: Double) -> Double {
         return a.v + (b.v - a.v) * ease(b.e, (t - a.t) / (b.t - a.t))
     }
     return keys[keys.count - 1].v
+}
+
+/// The stretch of some contours between two fractions of their whole length.
+private func trim(_ contours: [[Double]], _ start: Double, _ end: Double) -> [[Double]] {
+    let chords = 16
+    let pieces = contours.map { pts in
+        stride(from: 0, to: pts.count - 2, by: 6).map { i -> (segment: [Double], marks: [Double]) in
+            let p = Array(pts[i..<i + 8])
+            var marks = [0.0]
+            var (x, y) = (p[0], p[1])
+            for k in 1...chords {
+                let t = Double(k) / Double(chords), s = 1 - t
+                let (a, b, c, d) = (s * s * s, 3 * s * s * t, 3 * s * t * t, t * t * t)
+                let (nx, ny) = (a * p[0] + b * p[2] + c * p[4] + d * p[6], a * p[1] + b * p[3] + c * p[5] + d * p[7])
+                marks.append(marks[k - 1] + hypot(nx - x, ny - y))
+                (x, y) = (nx, ny)
+            }
+            return (p, marks)
+        }
+    }
+    let total = pieces.joined().reduce(0) { $0 + $1.marks[chords] }
+    let (from, to) = (start * total, end * total)
+    var out: [[Double]] = []
+    var walked = 0.0
+    for contour in pieces {
+        var open = false
+        for (segment, marks) in contour {
+            let place = { (length: Double) -> Double in
+                guard let k = marks.indices.dropFirst().first(where: { marks[$0] >= length }) else { return 1 }
+                let step = marks[k] - marks[k - 1]
+                return (Double(k - 1) + (length - marks[k - 1]) / (step == 0 ? 1 : step)) / Double(chords)
+            }
+            let (a, b) = (max(0, from - walked), min(marks[chords], to - walked))
+            walked += marks[chords]
+            if b - a < 1e-6 { continue }
+            let (t0, t1) = (place(a), place(b))
+            let cut = split(split(segment, t1).0, t0 / t1).1
+            if open { out[out.count - 1] += cut.dropFirst(2) } else { out.append(cut) }
+            open = true
+        }
+    }
+    return out
+}
+
+private func split(_ p: [Double], _ t: Double) -> ([Double], [Double]) {
+    let mix = { (a: [Double], b: [Double]) in [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] }
+    let (a, b, c, d) = (Array(p[0..<2]), Array(p[2..<4]), Array(p[4..<6]), Array(p[6..<8]))
+    let (ab, bc, cd) = (mix(a, b), mix(b, c), mix(c, d))
+    let (abc, bcd) = (mix(ab, bc), mix(bc, cd))
+    let mid = mix(abc, bcd)
+    return (a + ab + abc + mid, mid + bcd + cd + d)
 }
 
 /// Two straight bones with the joint between them rounded off.

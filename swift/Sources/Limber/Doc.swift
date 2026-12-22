@@ -37,6 +37,7 @@ public struct LimberDoc: Decodable, Sendable {
         let evenOdd: Bool?
         let fill: Paint?
         let stroke: Stroke?
+        let tints: [Tint]?
         let clip: Int?
         let jiggle: Jiggle?
     }
@@ -67,6 +68,11 @@ public struct LimberDoc: Decodable, Sendable {
         let cap, join: String
     }
 
+    struct Tint: Decodable, Sendable {
+        let of: String
+        let color: RGBA
+    }
+
     struct Jiggle: Decodable, Sendable {
         let stiffness, damping, amount, limit, length, angle: Double
     }
@@ -83,7 +89,7 @@ public struct LimberDoc: Decodable, Sendable {
     }
 
     enum Prop {
-        static let x = 0, y = 1, rotate = 2, scaleX = 3, scaleY = 4, opacity = 5, morph = 6
+        static let x = 0, y = 1, rotate = 2, scaleX = 3, scaleY = 4, opacity = 5, start = 6, end = 7, morph = 8
     }
 
     struct Key: Decodable, Sendable {
@@ -101,6 +107,13 @@ public struct LimberDoc: Decodable, Sendable {
         let duration: Double
         let loop: Bool
         let tracks: [Track]
+        let events: [Event]?
+        let essential: Bool?
+    }
+
+    struct Event: Decodable, Sendable {
+        let t: Double
+        let name: String
     }
 
     struct Input: Decodable, Sendable {
@@ -154,6 +167,7 @@ public struct LimberDoc: Decodable, Sendable {
     /// Written as #rrggbb or #rrggbbaa.
     struct RGBA: Decodable, Sendable {
         let r, g, b, a: Double
+        init(r: Double, g: Double, b: Double, a: Double) { (self.r, self.g, self.b, self.a) = (r, g, b, a) }
         init(from decoder: Decoder) throws {
             let text = try decoder.singleValueContainer().decode(String.self)
             var hex = text.dropFirst()

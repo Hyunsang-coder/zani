@@ -12,13 +12,20 @@ export interface Mounted {
   unmount(): void;
 }
 
+export interface MountOptions {
+  /** Hears the names that motions send as they play. */
+  onEvent?: (name: string) => void;
+}
+
 /**
  * Plays a compiled document in a canvas, centred and scaled to fit, and sends
  * taps on its parts to the triggers named in the file.
  */
-export function mount(canvas: HTMLCanvasElement, doc: Doc): Mounted {
+export function mount(canvas: HTMLCanvasElement, doc: Doc, options: MountOptions = {}): Mounted {
   const ctx = canvas.getContext("2d")!;
   const player = new Player(doc);
+  player.onEvent = options.onEvent;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
   let last = performance.now();
   let frame = 0;
 
@@ -28,6 +35,7 @@ export function mount(canvas: HTMLCanvasElement, doc: Doc): Mounted {
     return { width, height, scale, x: (width - doc.size[0] * scale) / 2, y: (height - doc.size[1] * scale) / 2 };
   };
   const render = (now: number) => {
+    player.reduced = calm.matches;
     player.advance((now - last) / 1000);
     last = now;
     const { width, height, scale, x, y } = fit();

@@ -92,6 +92,45 @@ test("interrupting at any moment never jumps", () => {
   assert.ok(Math.max(...times.map((t) => kick(cut, t))) > 40, "without a fade the same interruption does jump");
 });
 
+test("events arrive once each, in every round of a loop, and can fire the next trigger", () => {
+  const doc = built(box({
+    inputs: { go: "trigger" },
+    motions: {
+      loop: { loop: true, beats: [{ do: "hold", for: 0.25, send: "a" }, { do: "hold", for: 0.25, send: "b" }] },
+      once: { beats: [{ send: "start" }, { pose: { "body.x": 5 }, for: 0.2 }, { send: "end" }] },
+    },
+    layers: { main: { start: "loop", states: { loop: { motion: "loop", on: { go: "once" } }, once: { motion: "once" } } } },
+  }));
+  const player = new Player(doc);
+  const heard: string[] = [];
+  player.onEvent = (name) => {
+    heard.push(name);
+    if (heard.length === 4) player.fire("go");
+  };
+  run(player, 2);
+  assert.deepEqual(heard, ["a", "b", "a", "b", "start", "end"]);
+});
+
+test("reduced motion keeps the colors and the end result, but not the movement", () => {
+  const motions = {
+    hop: { beats: [{ pose: { "body.y": -40, "body.fill": "#ff0000" }, for: 0.2 }, { pose: { "body.y": 0 }, for: 0.2 }] },
+    slide: { beats: [{ pose: { "body.x": 30 }, for: 0.2 }] },
+    spin: { loop: true, essential: true, tracks: { "body.rotate": [[0, 0], [1, 360, "linear"]] } } as const,
+  } as const;
+  const play = (name: keyof typeof motions, seconds: number) => {
+    const doc = built(box({ motions: { [name]: motions[name] as never }, layers: { main: { start: "s", states: { s: { motion: name } } } } }));
+    const player = new Player(doc);
+    player.reduced = true;
+    run(player, seconds);
+    return player;
+  };
+  const hop = play("hop", 0.1);
+  assert.equal(hop.world[11], 180);
+  assert.ok(hop.tints(1, "fill")[0].weight > 0.1);
+  assert.equal(play("slide", 0.01).world[10], 130);
+  assert.ok(Math.abs(play("spin", 0.25).world[6]) < 1e-6);
+});
+
 test("conditions and inputs", () => {
   const doc = built(box({
     inputs: { asleep: false, speed: 0 },

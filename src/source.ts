@@ -57,7 +57,8 @@ export interface SourcePart {
 
 export type SourceEase = string | [number, number, number, number] | { spring: number };
 
-export type Pose = Record<string, number>;
+/** Values to reach. `part.fill` and `part.stroke` take colors, everything else takes numbers. */
+export type Pose = Record<string, number | string>;
 
 export interface Beat {
   /** A motion verb. See `verbs.ts`. */
@@ -76,6 +77,8 @@ export interface Beat {
   height?: number;
   angle?: number;
   times?: number;
+  /** A name sent to the app when the beat starts, to time a sound or a haptic by. */
+  send?: string;
 }
 
 export interface SourceMotion {
@@ -83,7 +86,9 @@ export interface SourceMotion {
   duration?: number;
   beats?: Beat[];
   /** Raw keyframes: {"head.rotate": [[time, value, ease?], ...]}. */
-  tracks?: Record<string, [number, number, SourceEase?][]>;
+  tracks?: Record<string, [number, number | string, SourceEase?][]>;
+  /** Plays in full even for people who ask for reduced motion. For motion that carries meaning, such as a spinner. */
+  essential?: boolean;
 }
 
 export interface SourceState {
@@ -107,7 +112,7 @@ export interface SourceDrive {
   input: string;
   move: string;
   from: Vec;
-  to: Vec;
+  to: Vec | [string, string];
   smooth?: number;
 }
 
