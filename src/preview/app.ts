@@ -121,7 +121,7 @@ function show(next: string, at = 0) {
 
 function placement() {
   const { width, height } = canvas.getBoundingClientRect();
-  const room = height - (view === LIVE ? 64 : 0);
+  const room = height - (view === LIVE ? $("#inputs").offsetHeight + 20 : 0);
   const scale = Math.min(width / doc.size[0], room / doc.size[1]);
   return { width, height, scale, x: (width - doc.size[0] * scale) / 2, y: (room - doc.size[1] * scale) / 2 };
 }
@@ -193,6 +193,7 @@ function paint() {
 }
 
 canvas.addEventListener("pointerdown", (event) => {
+  if (!doc) return;
   const box = canvas.getBoundingClientRect();
   const { scale, x, y } = placement();
   const at: [number, number] = [(event.clientX - box.left - x) / scale, (event.clientY - box.top - y) / scale];
