@@ -1,6 +1,7 @@
 import { PROPS } from "./compile.ts";
 import type { Doc } from "./doc.ts";
 import { bounds, contains } from "./path.ts";
+import type { Box } from "./path.ts";
 import { Player, TICK, solo } from "./player.ts";
 import type { Problem, Rig } from "./source.ts";
 
@@ -35,6 +36,12 @@ export function checkMotion(doc: Doc, rig: Rig = {}): Problem[] {
     const triggers = [...new Set([...layer.on, ...layer.states.flatMap((s) => s.on)].map((o) => o.input))];
     const firsts = new Map(triggers.map((t) => [t, watch(new Player(doc), 1.8, [[0.3, t]])]));
     const usual = doc.parts.map((_, i) => Math.max(...[...firsts.values()].map((run) => fastest(run, i).speed)));
+    // A tail that a layer of its own is wagging goes on doing so, on top of whatever this layer does.
+    const besides = new Set(doc.layers.filter((l) => l !== layer).flatMap((l) => l.states.flatMap((s) => doc.motions[s.motion]?.tracks.map((t) => doc.slots[t.slot].part) ?? [])));
+    const apart = doc.parts.map((_, i) => {
+      for (let k = i; k >= 0; k = doc.parts[k].parent) if (besides.has(k)) return true;
+      return false;
+    });
     for (const trigger of triggers) {
       const report = (when: string) => (text: string) => {
         const message = `with "${trigger}" ${when}: ${text}`;
@@ -51,7 +58,8 @@ export function checkMotion(doc: Doc, rig: Rig = {}): Problem[] {
         if (problems.length === before) jumps(doc, run, report(when));
         for (const i of doc.order) {
           const { speed, time } = fastest(run, i);
-          const ratio = speed / Math.max(usual[i], Math.max(...doc.size) * 0.01);
+          const own = apart[i] ? fastest(firsts.get(first)!, i).speed : 0;
+          const ratio = speed / Math.max(usual[i] + own, Math.max(...doc.size) * 0.01);
           if (ratio > worst.ratio * 1.01) worst = { ratio, part: i, time, when };
         }
       }
@@ -123,6 +131,11 @@ function offCanvas(doc: Doc, run: Watched, report: Report) {
     const more = side === "top" || side === "left" ? ` and give every part without a parent an "offset" of ${side === "top" ? `[0, ${room}]` : `[${room}, 0]`}` : "";
     report(`"${part}" goes ${Math.round(by)} units past the ${side} edge of the canvas at ${at(time)}. To make room, add ${room} to the ${side === "top" || side === "bottom" ? "height" : "width"} in "size"${more}`);
   }
+}
+
+/** The box that everything stays inside, whatever it plays. */
+export function reach(doc: Doc): Box {
+  return bounds(doc.motions.flatMap((motion, m) => watch(new Player(solo(doc, m)), motion.duration).outlines.flatMap((parts) => parts.filter((_, i) => doc.parts[i].clip === undefined).flat())));
 }
 
 /** A jump is one frame of large movement with little on either side. */
