@@ -1,0 +1,482 @@
+import { draw } from "../canvas.ts";
+import { compile } from "../compile.ts";
+import type { Doc } from "../doc.ts";
+import type { Note } from "../file.ts";
+import { bounds } from "../path.ts";
+import { Player, TICK, solo } from "../player.ts";
+import type { Beat, Path, Problem, Source } from "../source.ts";
+import { EASES, VERBS } from "../verbs.ts";
+
+interface Remote {
+  file: string;
+  source: Source | null;
+  problems: (Problem & { line: number })[];
+  notes: Note[];
+  canUndo: boolean;
+}
+
+const LIVE = "";
+const BLUE = "#2747c9";
+const RED = "#c62536";
+
+const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+const canvas = $<HTMLCanvasElement>("#stage canvas");
+const spacing = $<HTMLCanvasElement>("#spacing");
+
+let remote: Remote;
+let loaded = "";
+let source: Source;
+let doc: Doc;
+let player: Player;
+let view = LIVE;
+let time = 0;
+let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+let beat = -1;
+let part = "";
+let noting = false;
+let draft: { at: [number, number]; part?: string } | null = null;
+let message = "";
+let dragging = false;
+
+const motionIndex = () => doc.motions.findIndex((m) => m.id === view);
+const motion = () => doc.motions[motionIndex()];
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { class?: string; pressed?: boolean } = {}, ...children: (Node | string)[]) {
+  const node = document.createElement(tag);
+  const { class: className, pressed, ...rest } = props;
+  Object.assign(node, rest);
+  if (className) node.className = className;
+  if (pressed !== undefined) node.setAttribute("aria-pressed", String(pressed));
+  node.append(...children);
+  return node;
+}
+
+// Loading and saving
+
+async function refresh() {
+  if (dragging) return;
+  const text = await (await fetch("/state")).text();
+  if (dragging || text === loaded) return;
+  loaded = text;
+  remote = JSON.parse(text);
+  if (remote.source) {
+    source = remote.source;
+    recompile();
+  } else {
+    message = `Line ${remote.problems[0].line}: ${remote.problems[0].message}`;
+  }
+  if (doc) render();
+  else $("#panel").replaceChildren(el("p", { class: "error" }, `${remote.file} can't be shown until this is fixed. ${message}`));
+}
+
+/** Rebuilds the character from `source`, keeping the last good one if it has mistakes. */
+function recompile() {
+  const result = compile(source);
+  if (!result.doc) {
+    message = result.problems.find((p) => p.level === "error")!.message;
+    return;
+  }
+  message = "";
+  doc = result.doc;
+  if (view !== LIVE && motionIndex() < 0) view = LIVE;
+  if (view === LIVE) player = new Player(doc);
+  else seek(Math.min(time, motion().duration));
+}
+
+async function send(path: string, body: object) {
+  const response = await fetch(path, { method: "POST", body: JSON.stringify(body) });
+  const problem = response.ok ? "" : await response.text();
+  await refresh();
+  if (!problem) return;
+  message = problem;
+  renderPanel();
+}
+
+function seek(to: number) {
+  time = to;
+  player = new Player(solo(doc, motionIndex()));
+  while (player.ticks * TICK < to - TICK / 2) player.step();
+}
+
+function show(next: string, at = 0) {
+  view = next;
+  beat = -1;
+  part = "";
+  noting = false;
+  draft = null;
+  if (view === LIVE) player = new Player(doc);
+  else seek(at);
+  render();
+}
+
+// Stage
+
+function placement() {
+  const { width, height } = canvas.getBoundingClientRect();
+  const room = height - (view === LIVE ? 64 : 0);
+  const scale = Math.min(width / doc.size[0], room / doc.size[1]);
+  return { width, height, scale, x: (width - doc.size[0] * scale) / 2, y: (room - doc.size[1] * scale) / 2 };
+}
+
+let last = performance.now();
+function frame(now: number) {
+  const elapsed = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  requestAnimationFrame(frame);
+  if (!doc) return;
+  if (view === LIVE) player.advance(elapsed);
+  else if (playing) {
+    const { duration, loop } = motion();
+    const step = elapsed * Number($<HTMLSelectElement>("#speed").value);
+    time += step;
+    if (loop) {
+      player.advance(step);
+      time %= duration;
+    } else if (time > duration + 0.4) seek(0);
+    else player.advance(step);
+  }
+  paint();
+}
+
+function paint() {
+  const ctx = canvas.getContext("2d")!;
+  const { width, height, scale, x, y } = placement();
+  const ratio = devicePixelRatio;
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) [canvas.width, canvas.height] = [Math.round(width * ratio), Math.round(height * ratio)];
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, ...doc.size);
+  draw(ctx, player);
+  ctx.lineWidth = 1.5 / scale;
+  const selected = doc.parts.findIndex((p) => p.id === part);
+  if (selected >= 0) {
+    const [px, py] = [player.world[selected * 6 + 4], player.world[selected * 6 + 5]];
+    ctx.strokeStyle = BLUE;
+    const outline = player.outline(selected);
+    if (outline.length) {
+      const box = bounds(outline);
+      ctx.strokeRect(box.minX - 3, box.minY - 3, box.maxX - box.minX + 6, box.maxY - box.minY + 6);
+    }
+    ctx.beginPath();
+    ctx.arc(px, py, 5 / scale, 0, 7);
+    ctx.moveTo(px - 9 / scale, py);
+    ctx.lineTo(px + 9 / scale, py);
+    ctx.moveTo(px, py - 9 / scale);
+    ctx.lineTo(px, py + 9 / scale);
+    ctx.stroke();
+  }
+  const marks = remote.notes.filter((n) => n.motion === view && n.at && Math.abs(n.time - time) < 0.06).map((n) => n.at!);
+  if (draft) marks.push(draft.at);
+  ctx.strokeStyle = RED;
+  ctx.lineWidth = 2.5 / scale;
+  for (const [mx, my] of marks) {
+    ctx.beginPath();
+    ctx.arc(mx, my, 16 / scale, 0, 7);
+    ctx.stroke();
+  }
+  if (view !== LIVE) {
+    const shown = Math.min(time, motion().duration);
+    $("#clock").textContent = `${shown.toFixed(2)}s`;
+    $("#head").style.left = `${(shown / motion().duration) * 100}%`;
+  }
+}
+
+canvas.addEventListener("pointerdown", (event) => {
+  const box = canvas.getBoundingClientRect();
+  const { scale, x, y } = placement();
+  const at: [number, number] = [(event.clientX - box.left - x) / scale, (event.clientY - box.top - y) / scale];
+  if (view === LIVE) {
+    player.tap(...at);
+    return;
+  }
+  const hit = doc.parts[player.partAt(...at)]?.id ?? "";
+  if (noting) {
+    noting = false;
+    draft = { at, part: hit || undefined };
+    const form = $("#write");
+    render();
+    form.style.left = `${Math.min(event.clientX - box.left + 24, box.width - 250)}px`;
+    form.style.top = `${Math.min(event.clientY - box.top, box.height - 130)}px`;
+    form.querySelector("textarea")!.focus();
+    return;
+  }
+  part = hit;
+  beat = -1;
+  render();
+});
+
+$<HTMLFormElement>("#write").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const field = $<HTMLTextAreaElement>("#write textarea");
+  const text = field.value.trim();
+  if (!text || !draft) return;
+  const note = { text, motion: view, time: Number(time.toFixed(3)), at: draft.at.map((v) => Math.round(v)), part: draft.part };
+  field.value = "";
+  draft = null;
+  void send("/note", note);
+});
+$("#write .cancel").addEventListener("click", () => {
+  draft = null;
+  render();
+});
+
+// Timeline
+
+/** The same start-time rule the compiler uses: each beat follows the one before it unless it says otherwise. */
+function schedule(): { start: number; end: number; lane: number }[] {
+  let clock = 0;
+  const lanes: number[] = [];
+  return (source.motions?.[view]?.beats ?? []).map((b) => {
+    const start = b.at ?? clock;
+    clock = start + (b.for ?? (b.do ? VERBS[b.do].for : 0.3));
+    let lane = lanes.findIndex((end) => end <= start + 1e-6);
+    if (lane < 0) lane = lanes.length;
+    lanes[lane] = clock;
+    return { start, end: clock, lane };
+  });
+}
+
+function renderTimeline() {
+  $("#time").hidden = view === LIVE;
+  if (view === LIVE) return;
+  $("#play").textContent = playing ? "Pause" : "Play";
+  const { duration } = motion();
+  const beats = source.motions![view].beats ?? [];
+  const lanes: HTMLElement[] = [];
+  schedule().forEach(({ start, end, lane }, i) => {
+    lanes[lane] ??= el("div", { class: "lane" });
+    const block = el("button", { class: "beat", pressed: i === beat, title: beats[i].do ? VERBS[beats[i].do].help : "Moves to a pose", onclick: () => {
+      beat = beat === i ? -1 : i;
+      part = "";
+      render();
+    } }, beats[i].do ?? "pose");
+    block.style.left = `${(start / duration) * 100}%`;
+    block.style.width = `${(Math.min(end - start, duration - start) / duration) * 100}%`;
+    lanes[lane].append(block);
+  });
+  $("#lanes").replaceChildren(...lanes);
+  $("#pins").replaceChildren(...remote.notes.filter((n) => n.motion === view).map((n) => {
+    const pin = el("div", { class: "pin" });
+    pin.style.left = `${(n.time / duration) * 100}%`;
+    return pin;
+  }));
+  drawSpacing(duration);
+}
+
+/** One bar per frame: how far the parts travel in it. Gaps are holds, and tall bars are impacts and quick moves. */
+function drawSpacing(duration: number) {
+  const run = new Player(solo(doc, motionIndex()));
+  const count = Math.max(1, Math.round(duration * 60));
+  const moved: number[] = [];
+  let before = run.world.slice();
+  for (let f = 0; f < count; f++) {
+    run.step();
+    run.step();
+    let sum = 0;
+    for (let o = 0; o < before.length; o += 6) sum += Math.hypot(run.world[o + 4] - before[o + 4], run.world[o + 5] - before[o + 5]);
+    moved.push(sum / doc.parts.length);
+    before = run.world.slice();
+  }
+  const { width, height } = spacing.getBoundingClientRect();
+  [spacing.width, spacing.height] = [width * devicePixelRatio, height * devicePixelRatio];
+  const ctx = spacing.getContext("2d")!;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  ctx.fillStyle = "#8fa3bb";
+  const top = Math.max(2, ...moved);
+  moved.forEach((m, f) => {
+    const h = Math.max(1, (m / top) * (height - 8));
+    ctx.fillRect((f / count) * width, height - h, Math.max(1, width / count - 1), h);
+  });
+}
+
+const track = $("#track");
+track.addEventListener("pointerdown", (event) => {
+  if ((event.target as HTMLElement).closest(".beat")) return;
+  const move = (e: PointerEvent) => {
+    const box = track.getBoundingClientRect();
+    seek(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * motion().duration);
+  };
+  playing = false;
+  $("#play").textContent = "Play";
+  move(event);
+  track.setPointerCapture(event.pointerId);
+  track.addEventListener("pointermove", move);
+  track.addEventListener("lostpointercapture", () => track.removeEventListener("pointermove", move), { once: true });
+});
+
+function togglePlay() {
+  playing = !playing;
+  if (playing && time >= motion().duration) seek(0);
+  $("#play").textContent = playing ? "Pause" : "Play";
+}
+$("#play").addEventListener("click", togglePlay);
+$("#undo").addEventListener("click", () => send("/undo", {}));
+addEventListener("keydown", (event) => {
+  if ((event.target as HTMLElement).closest("input, textarea, select, button") || view === LIVE) return;
+  if (event.key === " ") togglePlay();
+  else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    playing = false;
+    seek(Math.min(motion().duration, Math.max(0, time + (event.key === "ArrowLeft" ? -1 : 1) / 60)));
+    renderTimeline();
+  } else return;
+  event.preventDefault();
+});
+addEventListener("resize", () => renderTimeline());
+
+// Panel
+
+/** Shows a change straight away. It is saved when the control is let go. */
+function preview(path: Path, value: unknown) {
+  let target = source as unknown as Record<string | number, unknown>;
+  for (const key of path.slice(0, -1)) target = target[key] as Record<string | number, unknown>;
+  target[path.at(-1)!] = value;
+  recompile();
+  renderTimeline();
+}
+
+function slider(label: string, path: Path, value: number, min: number, max: number, step: number, wrap: (v: number) => unknown = (v) => v) {
+  const range = el("input", { type: "range", min: String(min), max: String(max), step: String(step), value: String(value), ariaLabel: label });
+  const exact = el("input", { type: "number", step: String(step), value: String(value), ariaLabel: `${label}, exact value` });
+  for (const input of [range, exact]) {
+    const other = input === range ? exact : range;
+    input.addEventListener("input", () => {
+      if (input.value === "") return;
+      dragging = true;
+      other.value = input.value;
+      preview(path, wrap(Number(input.value)));
+    });
+    input.addEventListener("change", () => {
+      dragging = false;
+      if (input.value !== "") void send("/edit", { path, value: wrap(Number(input.value)) });
+    });
+  }
+  return el("div", { class: "row" }, el("span", { title: label }, label), range, exact);
+}
+
+const LABELS = { for: "Length", at: "Starts at", amount: "Amount", height: "Height", angle: "Angle", times: "Times" };
+
+function beatPanel(): HTMLElement {
+  const path: Path = ["motions", view, "beats", beat];
+  const b: Beat = source.motions![view].beats![beat];
+  const verb = b.do ? VERBS[b.do] : undefined;
+  const section = el("section", {}, el("h2", {}, b.do ?? "pose"));
+  if (verb) section.append(el("p", { class: "hint" }, verb.help));
+  section.append(slider(LABELS.for, [...path, "for"], b.for ?? verb?.for ?? 0.3, 0.03, 3, 0.01));
+  if (b.at !== undefined) section.append(slider(LABELS.at, [...path, "at"], b.at, 0, motion().duration, 0.01));
+  const limits = { amount: [0, 0.6, 0.005], height: [0, Math.round(doc.size[1] / 2), 1], angle: [0, 60, 0.5], times: [0.5, 8, 0.5] } as const;
+  for (const [name, fallback] of Object.entries(verb?.options ?? {}) as [keyof typeof limits, number][]) {
+    const [min, max, step] = name === "amount" && b.do === "blink" ? [0, 1, 0.01] : limits[name];
+    section.append(slider(LABELS[name], [...path, name], b[name] ?? fallback, min, max, step));
+  }
+  for (const [prop, value] of Object.entries(b.pose ?? {})) {
+    const kind = prop.split(".")[1];
+    const [min, max, step] = kind === "rotate" ? [-180, 180, 1] : kind === "x" || kind === "y" ? [-150, 150, 1] : kind.startsWith("scale") ? [0, 2, 0.01] : [0, 1, 0.01];
+    section.append(slider(prop, [...path, "pose", prop], value, min, max, step));
+  }
+  if (b.pose) {
+    const names = Object.keys(EASES);
+    const current = typeof b.ease === "string" ? b.ease : b.ease ? "custom" : "inOut";
+    const select = el("select", { ariaLabel: "Ease", onchange: () => send("/edit", { path: [...path, "ease"], value: select.value }) },
+      ...(current === "custom" ? ["custom", ...names] : names).map((n) => el("option", { value: n, disabled: n === "custom" }, n)));
+    select.value = current;
+    section.append(el("div", { class: "row" }, el("span", {}, "Ease"), select));
+  }
+  return section;
+}
+
+function partPanel(): HTMLElement {
+  const i = source.parts.findIndex((p) => p.id === part);
+  const p = source.parts[i];
+  const [ox, oy] = p.offset ?? [0, 0];
+  const path: Path = ["parts", i, "offset"];
+  const parents = [];
+  for (let q = source.parts.find((k) => k.id === p.parent); q; q = source.parts.find((k) => k.id === q!.parent)) parents.push(q.id);
+  const section = el("section", {}, el("h2", {}, p.id));
+  if (parents.length) {
+    const line = el("p", { class: "hint" }, "Attached to ");
+    parents.forEach((id, n) => line.append(n ? ", then " : "", el("button", { class: "link", onclick: () => { part = id; render(); } }, id)));
+    section.append(line);
+  }
+  section.append(
+    slider("Move across", path, ox, -100, 100, 1, (v) => [v, source.parts[i].offset?.[1] ?? 0]),
+    slider("Move down", path, oy, -100, 100, 1, (v) => [source.parts[i].offset?.[0] ?? 0, v]),
+  );
+  return section;
+}
+
+function renderPanel() {
+  const sections: HTMLElement[] = [];
+  if (message) sections.push(el("p", { class: "error", role: "alert" } as never, message));
+  if (view !== LIVE) {
+    if (beat >= 0 && source.motions![view].beats?.[beat]) sections.push(beatPanel());
+    else if (part) sections.push(partPanel());
+    else sections.push(el("p", { class: "hint" }, "Select a beat in the timeline or a part of the character to adjust it."));
+  }
+  if (source.colors) {
+    sections.push(el("section", {}, el("h2", {}, "Colors"), el("div", { class: "colors" }, ...Object.entries(source.colors).map(([name, value]) => {
+      const input = el("input", { type: "color", value: value.slice(0, 7) });
+      const full = () => input.value + value.slice(7);
+      input.addEventListener("input", () => {
+        dragging = true;
+        preview(["colors", name], full());
+      });
+      input.addEventListener("change", () => {
+        dragging = false;
+        void send("/edit", { path: ["colors", name], value: full() });
+      });
+      return el("label", {}, input, name);
+    }))));
+  }
+  const notes = el("section", {}, el("h2", {}, "Notes for the agent"));
+  if (view !== LIVE) notes.append(el("button", { class: "add", pressed: noting, onclick: () => {
+    noting = !noting;
+    playing = false;
+    beat = -1;
+    render();
+  } }, noting ? "Now click the spot on the character" : "Add a note to this frame"));
+  else if (!remote.notes.length) notes.append(el("p", { class: "hint" }, "Open a motion above to leave a note on one of its frames."));
+  notes.append(el("ul", {}, ...remote.notes.map((n) => el("li", { class: "note" },
+    el("button", { class: "jump", onclick: () => { playing = false; show(n.motion, n.time); } }, n.text, el("small", {}, `${n.motion} at ${n.time.toFixed(2)}s${n.part ? ` on ${n.part}` : ""}`)),
+    el("button", { class: "done", onclick: () => send("/done", { id: n.id }) }, "Done")))));
+  sections.push(notes);
+  if (remote.problems.length) sections.push(el("section", {}, el("h2", {}, "Problems found"), el("ul", {}, ...remote.problems.map((p) => el("li", { class: p.level }, `${p.path[0] === "motions" ? `${p.path[1]}: ` : ""}${p.message} (line ${p.line})`)))));
+  const focused = document.activeElement?.ariaLabel;
+  $("#panel").replaceChildren(...sections);
+  if (focused) [...document.querySelectorAll<HTMLElement>("#panel input, #panel select")].find((e) => e.ariaLabel === focused)?.focus();
+}
+
+function render() {
+  document.title = `${source.name}, Limber preview`;
+  $("#name").textContent = source.name;
+  $<HTMLButtonElement>("#undo").disabled = !remote.canUndo;
+  $("#views").replaceChildren(...[LIVE, ...doc.motions.map((m) => m.id)].map((id) => el("button", { pressed: view === id, onclick: () => show(id) }, id === LIVE ? "Live" : id)));
+  $("#stage").classList.toggle("picking", noting);
+  $("#write").hidden = !draft;
+  $("#inputs").hidden = view !== LIVE;
+  renderTimeline();
+  renderPanel();
+}
+
+function renderInputs() {
+  if (!doc) return;
+  $("#inputs").replaceChildren(...doc.inputs.map((input) => {
+    if (input.type === "trigger") return el("button", { onclick: () => player.fire(input.id) }, input.id);
+    const drive = doc.drives.find((d) => d.input === input.id);
+    const control = input.type === "boolean"
+      ? el("input", { type: "checkbox", checked: input.value === 1 })
+      : el("input", { type: "range", min: String(drive?.from[0] ?? 0), max: String(drive?.from[1] ?? 1), step: "0.01", value: String(input.value) });
+    control.addEventListener("input", () => player.set(input.id, input.type === "boolean" ? control.checked : Number(control.value)));
+    return el("label", {}, input.id, control);
+  }));
+}
+
+await refresh();
+renderInputs();
+new EventSource("/events").onmessage = async () => {
+  await refresh();
+  if (view === LIVE && !dragging) renderInputs();
+};
+requestAnimationFrame(frame);

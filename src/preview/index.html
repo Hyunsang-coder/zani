@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limber preview</title>
+<style>
+  :root {
+    --desk: #ccd4dd; --glass: #f4f8fb; --sheet: #ffffff; --graphite: #262b33; --worn: #5b6573; --edge: #aab5c1;
+    --blue: #2747c9; --blue-wash: #dfe6fb; --red: #c62536; --red-wash: #fbe3e5;
+    color-scheme: light;
+    font: 14px/1.4 "Avenir Next", "Segoe UI Variable", system-ui, sans-serif;
+    color: var(--graphite); background: var(--desk);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; padding-bottom: env(safe-area-inset-bottom); display: grid; grid-template: "bar bar" auto "stage panel" minmax(0, 1fr) "time time" auto / minmax(0, 1fr) 320px; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { border: 0; background: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+  button:hover { background: #0000000d; }
+  button:disabled { opacity: .4; cursor: default; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  h2 { font-size: 14px; font-weight: 600; margin: 0 0 10px; }
+
+  #bar { grid-area: bar; display: flex; align-items: center; gap: 20px; padding: 10px 16px; flex-wrap: wrap; }
+  #bar h1 { font-size: 20px; font-weight: 700; margin: 0; letter-spacing: -.01em; }
+  #views { display: flex; gap: 2px; flex-wrap: wrap; }
+  #views button[aria-pressed=true] { background: var(--graphite); color: #fff; }
+  #undo { margin-left: auto; }
+
+  #stage { grid-area: stage; position: relative; min-height: 0; margin: 0 0 0 16px; border-radius: 4px; background: var(--glass); box-shadow: inset 0 0 0 1px #fff, inset 0 0 60px #b9cde055; overflow: hidden; }
+  #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #stage.picking canvas { cursor: crosshair; }
+  #inputs { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; justify-content: center; pointer-events: none; }
+  #inputs > * { pointer-events: auto; }
+  #inputs button { background: var(--blue); color: #fff; font-weight: 600; padding: 8px 18px; }
+  #inputs button:active { translate: 0 1px; }
+  #inputs label { display: flex; gap: 8px; align-items: center; }
+  #write { position: absolute; width: 240px; padding: 10px; background: var(--red-wash); border: 1px solid var(--red); border-radius: 4px; }
+  #write textarea { width: 100%; height: 64px; resize: none; border: 0; background: #fff; padding: 6px 8px; border-radius: 3px; }
+  #write div { display: flex; justify-content: flex-end; margin-top: 6px; }
+  #write .save { background: var(--red); color: #fff; }
+
+  #panel { grid-area: panel; overflow: auto; padding: 0 16px 16px 20px; display: flex; flex-direction: column; gap: 24px; }
+  .row { display: grid; grid-template-columns: 96px 1fr 62px; gap: 8px; align-items: center; min-height: 30px; }
+  .row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row input[type=number] { width: 100%; border: 0; background: #ffffff8c; border-radius: 4px; padding: 3px 6px; font-variant-numeric: tabular-nums; }
+  .row select { grid-column: 2 / -1; border: 0; background: #ffffff8c; border-radius: 4px; padding: 4px; }
+  input[type=range], input[type=checkbox] { accent-color: var(--blue); min-width: 0; }
+  .hint { color: var(--worn); margin: 0 0 8px; }
+  .colors { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+  .colors label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .colors input { width: 26px; height: 26px; padding: 0; border: 0; background: none; border-radius: 50%; flex: none; }
+  .colors input::-webkit-color-swatch-wrapper { padding: 0; }
+  .colors input::-webkit-color-swatch { border: 1px solid #0003; border-radius: 50%; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .note { display: grid; grid-template-columns: 1fr auto; align-items: start; border-left: 3px solid var(--red); padding-left: 10px; }
+  .note .jump { text-align: left; padding: 0; border-radius: 2px; }
+  .note small { display: block; color: var(--worn); }
+  .note .done { padding: 0 8px; color: var(--worn); }
+  .link { padding: 0; color: var(--blue); }
+  .add { border: 1px solid var(--red); color: var(--red); font-weight: 600; margin-bottom: 12px; }
+  .add:hover, .add[aria-pressed=true] { background: var(--red-wash); }
+  .error { color: var(--red); }
+
+  #time { grid-area: time; padding: 10px 16px 14px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 20px; align-items: start; }
+  #transport { display: grid; grid-template-columns: auto auto; gap: 4px 8px; align-items: center; width: 150px; }
+  #play { background: var(--graphite); color: #fff; font-weight: 600; width: 72px; }
+  #clock { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #speed { border: 0; background: none; padding: 4px 0; }
+  #track { position: relative; background: var(--sheet); border-radius: 4px; padding: 6px 0 0; cursor: ew-resize; touch-action: none; }
+  .lane { position: relative; height: 30px; }
+  .beat { position: absolute; top: 2px; bottom: 2px; padding: 0 8px; border-radius: 3px; background: var(--blue-wash); color: var(--blue); font-weight: 600; text-align: left; overflow: hidden; white-space: nowrap; border-right: 2px solid var(--sheet); }
+  .beat:hover { background: #ccd7f8; }
+  .beat[aria-pressed=true] { background: var(--blue); color: #fff; }
+  #spacing { display: block; width: 100%; height: 44px; }
+  #head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--graphite); pointer-events: none; }
+  .pin { position: absolute; bottom: 0; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--red); pointer-events: none; }
+  body:has(#time[hidden]) { padding-bottom: 16px; }
+  [hidden] { display: none !important; }
+
+  @media (max-width: 800px) {
+    body { height: auto; min-height: 100dvh; grid-template: "bar" auto "stage" 56dvh "time" auto "panel" auto / minmax(0, 1fr); }
+    #stage { margin: 0 16px; }
+    #panel { padding: 8px 16px 24px; overflow: visible; }
+    #time { grid-template-columns: minmax(0, 1fr); }
+    #transport { display: flex; width: auto; }
+  }
+</style>
+</head>
+<body>
+  <header id="bar">
+    <h1 id="name"></h1>
+    <nav id="views" aria-label="What to play"></nav>
+    <button id="undo">Undo</button>
+  </header>
+  <main id="stage">
+    <canvas aria-label="Animation"></canvas>
+    <div id="inputs"></div>
+    <form id="write" hidden>
+      <textarea aria-label="Note" placeholder="What should change here?"></textarea>
+      <div><button type="button" class="cancel">Cancel</button><button class="save">Save note</button></div>
+    </form>
+  </main>
+  <aside id="panel"></aside>
+  <section id="time" aria-label="Timeline">
+    <div id="transport">
+      <button id="play">Play</button><output id="clock"></output>
+      <select id="speed" aria-label="Speed"><option value="1">Full speed</option><option value="0.5">Half speed</option><option value="0.25">Quarter speed</option></select>
+    </div>
+    <div id="track">
+      <div id="lanes"></div>
+      <canvas id="spacing" role="img" aria-label="How far things move in each frame"></canvas>
+      <div id="pins"></div>
+      <div id="head"></div>
+    </div>
+  </section>
+  <script type="module" src="/preview/app.js"></script>
+</body>
+</html>

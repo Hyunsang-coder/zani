@@ -47,10 +47,10 @@ test("pivots and shapes are in canvas space, and offsets carry children along", 
   assert.deepEqual(doc.parts[1].paths![0].pts.slice(0, 2), [0, 0]);
 });
 
-test("a jump is a true parabola and ends on the ground", () => {
-  const doc = built(box({ motions: { a: { beats: [{ do: "jump", height: 60, for: 0.4 }] } } }));
+test("a jump pushes off, then follows a true parabola back to the ground", () => {
+  const doc = built(box({ motions: { a: { beats: [{ do: "jump", height: 60, for: 0.49 }] } } }));
   const y = doc.motions[0].tracks.find((t) => doc.slots[t.slot].part === 0)!.keys;
-  assert.deepEqual(y.map((k) => [k.t, k.v]), [[0, 0], [0.2, -60], [0.4, 0]]);
+  assert.deepEqual(y.map((k) => [k.t, k.v]), [[0.09, 0], [0.29, -60], [0.49, 0]]);
 });
 
 test("settle returns everything to rest, opacity included", () => {

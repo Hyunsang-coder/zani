@@ -19,6 +19,8 @@ export interface Verb {
   /** Rig roles it needs unless the beat names a `part`. */
   needs: (keyof Rig)[];
   help: string;
+  /** When a pose given with the verb should be reached. Default: at the end. */
+  peak?(start: number, end: number): number;
   run(stage: Stage, beat: Required<Pick<Beat, "amount" | "height" | "angle" | "times">>, start: number, end: number, targets: string[]): void;
 }
 
@@ -49,6 +51,8 @@ function squash(stage: Stage, part: string, start: number, end: number, height: 
   stage.to(`${part}.scaleX`, start, end, 1 / Math.sqrt(height), ease);
 }
 
+const takeoff = (start: number, end: number) => start + Math.min(0.09, (end - start) * 0.2);
+
 const crouch: Verb["run"] = (stage, { amount }, start, end, [body]) => {
   squash(stage, body, start, end, 1 - amount, "out");
   if (stage.legs) stage.to(`${body}.y`, start, end, amount * stage.legs, "out");
@@ -63,24 +67,28 @@ export const VERBS: Record<string, Verb> = {
     run: crouch,
   },
   jump: {
-    for: 0.5,
+    for: 0.56,
     options: { height: 80, amount: 0.12 },
     needs: ["root", "body"],
-    help: "Leaves the ground on a true ballistic arc, stretching at speed. `height` in canvas units. Shrinks `rig.shadow`.",
+    help: "Pushes off, then flies on a true ballistic arc, stretching at speed.",
+    peak: (start, end) => (takeoff(start, end) + end) / 2,
     run(stage, { height, amount }, start, end, [root, body]) {
-      const span = end - start;
-      const at = (u: number) => start + span * u;
-      stage.to(`${root}.y`, start, at(0.5), -height, "rise");
+      const off = takeoff(start, end);
+      const at = (u: number) => off + (end - off) * u;
+      // The body straightens before the feet leave, so the launch has something behind it.
+      squash(stage, body, start, off, 1 + amount, "in");
+      if (stage.legs) stage.to(`${body}.y`, start, off, 0, "in");
+      stage.to(`${root}.y`, off, at(0.5), -height, "rise");
       stage.to(`${root}.y`, at(0.5), end, 0, "fall");
-      squash(stage, body, start, at(0.16), 1 + amount, "out");
-      squash(stage, body, at(0.16), at(0.5), 1, "sine");
-      squash(stage, body, at(0.62), at(0.95), 1 + amount, "sineIn");
-      if (stage.legs) stage.to(`${body}.y`, start, at(0.16), 0, "out");
-      const { shadow } = stage.rig;
+      squash(stage, body, off, at(0.5), 1, "sine");
+      squash(stage, body, at(0.6), at(0.95), 1 + amount, "sineIn");
+      const { shadow, feet = [] } = stage.rig;
+      // Feet the pose has tilted come level again in time to land.
+      for (const foot of feet) if (stage.displaced().includes(`${foot}.rotate`)) stage.to(`${foot}.rotate`, at(0.66), at(0.97), 0);
       if (!shadow) return;
       const size = Math.max(0.5, 1 - height / 300);
       for (const prop of [`${shadow}.scaleX`, `${shadow}.scaleY`]) {
-        stage.to(prop, start, at(0.5), size, "rise");
+        stage.to(prop, off, at(0.5), size, "rise");
         stage.to(prop, at(0.5), end, 1, "fall");
       }
     },
@@ -96,7 +104,7 @@ export const VERBS: Record<string, Verb> = {
     for: 0.55,
     options: { times: 1.5 },
     needs: [],
-    help: "Returns everything this motion moved to rest with a damped wobble. `times` = number of wobbles.",
+    help: "Returns everything this motion moved to rest with a damped wobble.",
     run(stage, { times }, start, end) {
       // Only movement wobbles. A mouth or a fade that overshot would turn inside out.
       for (const prop of stage.displaced())

@@ -56,7 +56,7 @@ export interface Note {
   done?: boolean;
 }
 
-const notesPath = (file: string) => file.replace(/(\.limber)?\.json$/, "") + ".notes.json";
+export const notesPath = (file: string) => file.replace(/(\.limber)?\.json$/, "") + ".notes.json";
 
 export function readNotes(file: string): Note[] {
   try {

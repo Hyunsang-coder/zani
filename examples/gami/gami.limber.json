@@ -98,7 +98,7 @@
           "pose": { "armL.rotate": 98, "armR.rotate": -98, "face.y": -5, "mouth.open": 1, "footL.rotate": -24, "footR.rotate": 24 },
           "lag": { "face": 0.02 }
         },
-        { "do": "squash", "pose": { "armL.rotate": 62, "armR.rotate": -62, "face.y": 6, "footL.rotate": 0, "footR.rotate": 0 }, "lag": { "armL": 0.05, "armR": 0.05, "face": 0.02 } },
+        { "do": "squash", "pose": { "armL.rotate": 62, "armR.rotate": -62, "face.y": 6 }, "lag": { "armL": 0.05, "armR": 0.05, "face": 0.02 } },
         { "do": "settle", "for": 0.7 }
       ]
     },

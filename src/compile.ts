@@ -369,6 +369,15 @@ class Compiler {
         end = Math.max(end, until + lag);
         this.key(tracks, prop, from + lag, until + lag, value, ease ?? "inOut", at);
       };
+      const pose = () => {
+        const reach = verb?.peak?.(start, clock) ?? clock;
+        for (const [prop, value] of Object.entries(beat.pose ?? {})) {
+          if (!Number.isFinite(value)) this.stop([...at, "pose", prop], "must be a number");
+          for (const p of this.expand(prop, [...at, "pose", prop])) to(p, start, reach, value, beat.ease);
+        }
+      };
+      // A verb with a peak goes on after its pose is reached, so it has to know about the pose first.
+      if (verb?.peak) pose();
       if (verb) {
         for (const field of ["amount", "height", "angle", "times"] as const)
           if (beat[field] !== undefined && !(field in verb.options))
@@ -382,12 +391,7 @@ class Compiler {
         };
         verb.run(stage, { amount: 0, height: 0, angle: 0, times: 1, ...verb.options, ...defined(beat) }, start, clock, this.targets(beat, verb.needs, at));
       }
-      // Alongside a jump, a pose belongs at the top of the arc.
-      const reach = beat.do === "jump" ? start + length / 2 : clock;
-      for (const [prop, value] of Object.entries(beat.pose ?? {})) {
-        if (!Number.isFinite(value)) this.stop([...at, "pose", prop], "must be a number");
-        for (const p of this.expand(prop, [...at, "pose", prop])) to(p, start, reach, value, beat.ease);
-      }
+      if (!verb?.peak) pose();
       if (beat.ease !== undefined) this.checkEase(beat.ease, [...at, "ease"]);
       end = Math.max(end, clock);
     });
