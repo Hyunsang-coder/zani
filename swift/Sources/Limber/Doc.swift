@@ -85,6 +85,7 @@ public struct LimberDoc: Decodable, Sendable {
 
     struct Slot: Decodable, Sendable {
         let part, prop: Int
+        let snap: Bool?
         var isScale: Bool { prop == Prop.scaleX || prop == Prop.scaleY }
     }
 

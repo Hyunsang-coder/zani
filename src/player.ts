@@ -68,6 +68,9 @@ interface JiggleRun {
   turnStep: number;
 }
 
+/** After a full turn a part looks the way it did before, so there is nothing to turn back. */
+const unwound = (gap: number, prop: number) => (prop === 2 && Math.abs(gap) > 270 ? gap - 360 * Math.round(gap / 360) : gap);
+
 export class Player {
   readonly doc: Doc;
   /** Six numbers per part (a b c d tx ty): x' = ax + cy + tx, y' = bx + dy + ty. */
@@ -291,8 +294,9 @@ export class Player {
   private enter(run: LayerRun, motion: number, state: number, fade: number) {
     const first = this.pose(run, motion, 0);
     const second = this.pose(run, motion, TICK);
-    run.gap = run.out.map((v, k) => (fade > 0 ? v - first[k] : 0));
-    run.gapSpeed = run.out.map((v, k) => (fade > 0 ? (v - run.before[k] - (second[k] - first[k])) / TICK : 0));
+    const blends = run.slots.map((slot) => fade > 0 && !this.doc.slots[slot].snap);
+    run.gap = run.out.map((v, k) => (blends[k] ? unwound(v - first[k], this.doc.slots[run.slots[k]].prop) : 0));
+    run.gapSpeed = run.out.map((v, k) => (blends[k] ? (v - run.before[k] - (second[k] - first[k])) / TICK : 0));
     run.fadeRate = fade > 0 ? FADE_RATE / fade : 0;
     run.fadeTime = 0;
     run.state = state;

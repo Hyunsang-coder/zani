@@ -4,9 +4,15 @@ export interface Source {
   name: string;
   size: Vec;
   colors?: Record<string, string>;
+  /** Moves to borrow: a built-in set such as "biped", or a file such as "./moves.json". */
+  use?: (string | { from: string; only?: string[]; scale?: number })[];
+  /** The x that mirrored parts are mirrored around. Default: the middle of the canvas. */
+  axis?: number;
   /** Back to front. */
   parts: SourcePart[];
-  /** Which parts the motion verbs act on. */
+  /** Drawings that take turns, such as faces: {"face": {"calm": ["smile"], "happy": ["grin"]}}. The first shows at rest. */
+  looks?: Record<string, Record<string, string[] | { show: string[]; pose?: Pose }>>;
+  /** Which parts the motion verbs act on. Default: the parts with the usual names. */
   rig?: Rig;
   motions?: Record<string, SourceMotion>;
   inputs?: Record<string, "trigger" | boolean | number>;
@@ -25,7 +31,31 @@ export interface Rig {
   shadow?: string;
 }
 
-export type Shape = string | { ellipse: [number, number, number, number] } | { rect: number[] };
+export type Shape = string | { ellipse: [number, number, number, number] } | { rect: number[] } | Along;
+
+/** A shape that follows a hose: a tube when it has a width, a line when it doesn't. */
+export interface Along {
+  along: string;
+  /** Which stretch of the hose, from 0 at its root to 1 at its end. */
+  span?: Vec;
+  width?: number | Vec;
+  /** How round each end is: 1 is a half circle, 0 is cut straight. */
+  ends?: Vec;
+  /** Leaves the outline open at the root, so that a stroke doesn't cut the limb off from the body. */
+  open?: boolean;
+}
+
+/** An arm, leg or tail that bends smoothly. */
+export interface Hose {
+  /** Its middle line at rest, from the root to the end. */
+  path: string;
+  width?: number | Vec;
+  joints?: number;
+  /** Where a curl is strongest, from 0 at the root to 1 at the end. */
+  bend?: number;
+  /** 1 spreads a curl over the whole length. Lower values gather it into an elbow at `bend`. */
+  soft?: number;
+}
 
 export type SourcePaint =
   | string
@@ -52,6 +82,9 @@ export interface SourcePart {
   bones?: string[];
   /** A two-bone arm or leg from a point on the parent to a hand or foot part. */
   limb?: { from: Vec; to: string; bend?: 1 | -1; slack?: number };
+  hose?: Hose;
+  /** "twin": a second part on the other side, named R where this one is named L. "join": the other half of this shape. */
+  mirror?: "twin" | "join";
   jiggle?: boolean | { stiffness?: number; damping?: number; amount?: number; limit?: number };
 }
 
@@ -72,6 +105,8 @@ export interface Beat {
   ease?: SourceEase;
   /** Seconds each named part trails behind the rest. */
   lag?: Record<string, number>;
+  /** Which look each group changes to when the beat starts. */
+  look?: Record<string, string>;
   part?: string;
   amount?: number;
   height?: number;
@@ -83,7 +118,15 @@ export interface Beat {
 
 export interface SourceMotion {
   loop?: boolean;
+  /** Plays it once more with left and right swapped. */
+  alternate?: boolean;
   duration?: number;
+  /** Which look each group has from the start. */
+  look?: Record<string, string>;
+  /** Seconds each named part trails behind, in every beat. */
+  lag?: Record<string, number>;
+  /** In moves meant for sharing: parts without which the motion makes no sense. */
+  needs?: string[];
   beats?: Beat[];
   /** Raw keyframes: {"head.rotate": [[time, value, ease?], ...]}. */
   tracks?: Record<string, [number, number | string, SourceEase?][]>;
@@ -102,8 +145,9 @@ export interface SourceState {
 }
 
 export interface SourceLayer {
-  start: string;
-  states: Record<string, SourceState>;
+  /** Both can be left to a borrowed layer with the same name. */
+  start?: string;
+  states?: Record<string, SourceState>;
   /** Triggers that work from any state. */
   on?: Record<string, string>;
 }
@@ -119,7 +163,8 @@ export interface SourceDrive {
 export type Path = (string | number)[];
 
 export interface Problem {
-  level: "error" | "warning";
+  /** A hint is a question of taste: worth a look, but not a mistake. */
+  level: "error" | "warning" | "hint";
   path: Path;
   message: string;
 }

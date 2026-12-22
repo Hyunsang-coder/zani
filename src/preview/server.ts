@@ -2,7 +2,7 @@ import { existsSync, readFileSync, watchFile, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { stripTypeScriptTypes } from "node:module";
-import { basename, sep } from "node:path";
+import { basename, dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { edit, load, notesPath, readNotes, writeNotes } from "../file.ts";
 import type { Note } from "../file.ts";
@@ -17,13 +17,14 @@ export function serve(file: string, port: number) {
   const undo: { before: string; after: string }[] = [];
   const read = () => readFileSync(file, "utf8");
   const announce = () => listeners.forEach((l) => l.write("data: changed\n\n"));
-  for (const path of [file, notesPath(file)]) watchFile(path, { interval: 200 }, announce);
+  const theirs = Object.keys(load(read(), false, file).libraries).filter((name) => /[./]/.test(name)).map((name) => resolve(dirname(file), name));
+  for (const path of [file, notesPath(file), ...theirs]) watchFile(path, { interval: 200 }, announce);
 
   const post: Record<string, (body: never) => string | void> = {
     "/edit"({ path, value }: { path: Path; value: unknown }) {
       const before = read();
       const after = edit(before, path, value);
-      const problem = load(after).problems.find((p) => p.level === "error");
+      const problem = load(after, false, file).problems.find((p) => p.level === "error");
       if (problem) return problem.message;
       writeFileSync(file, after);
       undo.push({ before, after });
@@ -64,10 +65,10 @@ export function serve(file: string, port: number) {
     }
     if (pathname === "/") return send(200, "text/html", readFileSync(root + "preview/index.html", "utf8"));
     if (pathname === "/state") {
-      const { source, problems } = load(read());
-      return send(200, "application/json", JSON.stringify({ file: basename(file), source, problems, notes: readNotes(file).filter((n) => !n.done), canUndo: undo.length > 0 }));
+      const { source, problems, libraries } = load(read(), false, file);
+      return send(200, "application/json", JSON.stringify({ file: basename(file), source, libraries, problems, notes: readNotes(file).filter((n) => !n.done), canUndo: undo.length > 0 }));
     }
-    if (pathname === "/problems") return send(200, "application/json", JSON.stringify(load(read(), true).problems));
+    if (pathname === "/problems") return send(200, "application/json", JSON.stringify(load(read(), true, file).problems));
     if (pathname === "/events") {
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
       listeners.add(response);

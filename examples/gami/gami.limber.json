@@ -96,15 +96,15 @@
           "do": "jump",
           "height": 86,
           "pose": { "armL.rotate": 98, "armR.rotate": -98, "face.y": -5, "mouth.open": 1, "footL.rotate": -24, "footR.rotate": 24 },
-          "lag": { "face": 0.02 }
+          "lag": { "face": 0.02, "armR": 0.03 }
         },
-        { "do": "squash", "pose": { "armL.rotate": 62, "armR.rotate": -62, "face.y": 6 }, "lag": { "armL": 0.05, "armR": 0.05, "face": 0.02 } },
+        { "do": "squash", "pose": { "armL.rotate": 62, "armR.rotate": -62, "face.y": 6 }, "lag": { "armL": 0.05, "armR": 0.08, "face": 0.02 } },
         { "do": "settle", "for": 0.7 }
       ]
     },
     "ruffle": {
       "beats": [
-        { "pose": { "body.scaleY": 0.94, "body.scaleX": 1.06, "mouth.oh": 1, "armL.rotate": 34, "armR.rotate": -34 }, "for": 0.12, "ease": "out" },
+        { "pose": { "body.scaleY": 0.94, "body.scaleX": 1.06, "mouth.oh": 1, "armL.rotate": 34, "armR.rotate": -26 }, "for": 0.12, "ease": "out" },
         { "do": "shake", "angle": 9, "times": 3, "for": 0.6, "at": 0.04 },
         { "do": "settle", "for": 0.5 }
       ]

@@ -1,7 +1,7 @@
 import type { Doc } from "./doc.ts";
 import { bounds, contains } from "./path.ts";
 import { Player, TICK, solo } from "./player.ts";
-import type { Problem } from "./source.ts";
+import type { Problem, Rig } from "./source.ts";
 
 const STEP = 2;
 const FRAME = STEP * TICK;
@@ -10,9 +10,10 @@ const FRAME = STEP * TICK;
  * Plays every motion, and every trigger through the live state machine, looking
  * for mistakes that are hard to see in still frames.
  */
-export function checkMotion(doc: Doc, feet: string[] = []): Problem[] {
+export function checkMotion(doc: Doc, rig: Rig = {}): Problem[] {
   const problems: Problem[] = [];
-  const planted = feet.map((id) => doc.parts.findIndex((p) => p.id === id));
+  const find = (id: string) => doc.parts.findIndex((p) => p.id === id);
+  const planted = (rig.feet ?? []).map(find);
 
   doc.motions.forEach((motion, m) => {
     const report = (message: string) => problems.push({ level: "warning", path: ["motions", motion.id], message });
@@ -23,6 +24,9 @@ export function checkMotion(doc: Doc, feet: string[] = []): Problem[] {
     stretches(doc, run, report);
     gaps(doc, run, report);
     if (motion.loop) loops(doc, m, report);
+    const hint = (message: string) => problems.push({ level: "hint", path: ["motions", motion.id], message });
+    if (!motion.loop && rig.root !== undefined) windUp(doc, run, find(rig.root), hint);
+    twins(doc, run, hint);
   });
 
   for (const layer of doc.layers) {
@@ -177,12 +181,57 @@ function gaps(doc: Doc, run: Watched, report: Report) {
 }
 
 function loops(doc: Doc, m: number, report: Report) {
-  for (const { slot, keys } of doc.motions[m].tracks) {
+  const { tracks } = doc.motions[m];
+  /** A line with nothing drawn looks the same wherever it starts. */
+  const empty = (part: number, which: 0 | -1) => {
+    const value = (code: number) => tracks.find((t) => doc.slots[t.slot].part === part && doc.slots[t.slot].prop === code)?.keys.at(which)!.v ?? 0;
+    return value(6) >= 1 + value(7);
+  };
+  for (const { slot, keys } of tracks) {
     const [first, last] = [keys[0].v, keys.at(-1)!.v];
     const { part, prop } = doc.slots[slot];
+    if (prop === 2 && Math.abs((last - first) % 360) < 0.5) continue;
+    if ((prop === 6 || prop === 7) && empty(part, 0) && empty(part, -1)) continue;
     const size = prop <= 1 ? 1 : prop === 2 ? 0.5 : 0.01;
     if (Math.abs(first - last) > size) report(`doesn't loop cleanly: "${doc.parts[part].id}" ends away from where it starts. Finish with a settle or a matching pose`);
   }
+}
+
+/** A leap that comes from nowhere: the body rises fast, and nothing sank first. */
+function windUp(doc: Doc, run: Watched, root: number, hint: Report) {
+  const y = run.world.map((w) => w[root * 6 + 5]);
+  const size = doc.size[1];
+  const across = Math.round(0.25 / FRAME);
+  const f = y.findIndex((v, k) => k >= across && y[k - across] - v > size * 0.06);
+  if (f < 0) return;
+  let off = f;
+  while (off > 0 && y[off - 1] > y[off] + size * 1e-4) off--;
+  const top = (k: number) => Math.min(...run.outlines[k].filter((o) => o.length).map((o) => bounds(o).minY));
+  const before = run.outlines.slice(Math.max(0, off - Math.round(0.5 / FRAME)), off + 1).map((_, k) => top(Math.max(0, off - Math.round(0.5 / FRAME)) + k));
+  if (Math.max(...before) - Math.min(before[0], top(0)) < size * 0.01)
+    hint(`leaps at ${at(run.times[off])} without winding up. Crouch first with "anticipate", so that the jump has something to push from`);
+}
+
+/** Two arms that mirror each other all the way through look like a machine's. */
+function twins(doc: Doc, run: Watched, hint: Report) {
+  doc.parts.forEach(({ id }, l) => {
+    const match = /^(arm|paw|wing)L(:end)?$/.exec(id);
+    if (!match || (!match[2] && doc.parts.some((p) => p.id === `${id}:end`))) return;
+    const r = doc.parts.findIndex((p) => p.id === `${match[1]}R${match[2] ?? ""}`);
+    if (r < 0) return;
+    const angle = (f: number, i: number) => {
+      const w = run.world[f];
+      let p = doc.parts[i].parent;
+      while (p >= 0 && doc.parts[p].id.includes(":")) p = doc.parts[p].parent;
+      const own = Math.atan2(w[i * 6 + 1], w[i * 6]);
+      return p < 0 ? own : own - Math.atan2(w[p * 6 + 1], w[p * 6]);
+    };
+    const turn = (f: number, i: number) => Math.sin(angle(f, i) - angle(0, i));
+    const frames = run.world.map((_, f) => f);
+    const swing = Math.max(...frames.map((f) => Math.abs(turn(f, l))));
+    if (swing > 0.35 && frames.every((f) => Math.abs(turn(f, l) + turn(f, r)) < 0.02))
+      hint(`"${match[1]}L" and "${match[1]}R" do the same thing at the same time all the way through. Start one a little later, or bend it differently`);
+  });
 }
 
 function isUnder(doc: Doc, i: number, ancestor: number): boolean {

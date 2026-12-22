@@ -6,7 +6,7 @@ import { draw } from "../src/canvas.ts";
 import type { Doc } from "../src/doc.ts";
 import { load } from "../src/file.ts";
 import { Player } from "../src/player.ts";
-import { box, built, gamiText } from "./helpers.ts";
+import { box, built, figure, gamiText } from "./helpers.ts";
 
 type Step = [tick: number, action: "fire" | "set" | "tap" | "look" | "reduce", name?: string | [number, number], value?: number];
 
@@ -113,6 +113,10 @@ const cases: { name: string; doc: Doc; steps: Step[] }[] = [
   {
     name: "graphics", doc: graphics,
     steps: [[20, "look"], [30, "set", "level", 0.7], [40, "fire", "finish"], [50, "look"], [70, "look"], [90, "look"], [140, "look"], [141, "reduce"], [145, "look"]],
+  },
+  {
+    name: "figure", doc: built(figure()),
+    steps: [[30, "look"], [40, "fire", "cheer"], [42, "look"], [90, "look"], [130, "look"], [150, "fire", "cheer"], [165, "look"], [330, "look"]],
   },
   {
     name: "taps", doc: taps,

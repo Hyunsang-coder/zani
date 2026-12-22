@@ -254,12 +254,17 @@ public final class LimberPlayer {
         let next = doc.layers[i].states[state]
         let first = pose(run, next.motion, 0)
         let second = pose(run, next.motion, Self.tick)
-        let blends = next.fade > 0
-        layers[i].gap = first.indices.map { blends ? run.out[$0] - first[$0] : 0 }
-        layers[i].gapSpeed = first.indices.map {
-            blends ? (run.out[$0] - run.before[$0] - (second[$0] - first[$0])) / Self.tick : 0
+        let blends = run.slots.map { next.fade > 0 && doc.slots[$0].snap != true }
+        layers[i].gap = first.indices.map { k in
+            guard blends[k] else { return 0 }
+            let gap = run.out[k] - first[k]
+            // After a full turn a part looks the way it did before, so there is nothing to turn back.
+            return doc.slots[run.slots[k]].prop == 2 && abs(gap) > 270 ? gap - 360 * (gap / 360).rounded() : gap
         }
-        layers[i].fadeRate = blends ? Self.fadeRate / next.fade : 0
+        layers[i].gapSpeed = first.indices.map {
+            blends[$0] ? (run.out[$0] - run.before[$0] - (second[$0] - first[$0])) / Self.tick : 0
+        }
+        layers[i].fadeRate = next.fade > 0 ? Self.fadeRate / next.fade : 0
         layers[i].fadeTime = 0
         layers[i].state = state
         layers[i].time = 0

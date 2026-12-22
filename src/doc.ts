@@ -76,6 +76,8 @@ export const MORPH = 8;
 export interface Slot {
   part: number;
   prop: number;
+  /** Changes at once when the state changes, instead of blending. */
+  snap?: boolean;
 }
 
 /** Scales combine across layers by multiplying from 1. Everything else adds from 0. */

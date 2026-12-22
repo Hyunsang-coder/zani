@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Event } from "./checks.ts";
-import { load, readNotes, writeNotes } from "./file.ts";
+import { builtIn, library, load, readNotes, writeNotes } from "./file.ts";
 import type { Loaded } from "./file.ts";
 import { film } from "./film.ts";
 import { importSvg } from "./import-svg.ts";
@@ -26,7 +26,8 @@ const HELP = `limber: character animation that agents can write, see and fix
   limber preview <file> [--port 4810]             Open a page to play, tweak and comment
   limber notes <file> [--done <id>]               Read people's comments, or mark one as dealt with
   limber build <file> [-o file.json]              Compile for the web and Swift players
-  limber verbs                                    List the motion verbs`;
+  limber verbs                                    List the motion verbs
+  limber moves [name]                             List the ready-made moves that a character can borrow`;
 
 // Bad flags and unreadable files are the caller's to fix, so say what's wrong without a stack trace.
 process.on("uncaughtException", (error: NodeJS.ErrnoException) => {
@@ -57,7 +58,7 @@ function print({ problems }: Loaded) {
 }
 
 function open(motion = false) {
-  const loaded = load(readFileSync(file, "utf8"), motion);
+  const loaded = load(readFileSync(file, "utf8"), motion, file);
   if (!loaded.doc) {
     print(loaded);
     process.exit(1);
@@ -77,6 +78,13 @@ if (values.help || !command) {
     const options = Object.entries({ for: verb.for, ...verb.options }).map(([k, v]) => `${k}=${v}`).join(" ");
     console.log(`${name.padEnd(11)} ${options}\n            ${verb.help}`);
   }
+} else if (command === "moves") {
+  for (const name of file ? [file] : builtIn()) {
+    const { motions = {}, inputs = {} } = library(name);
+    console.log(`"use": ["${name}"]\n  motions  ${Object.entries(motions).map(([id, m]) => `${id}${m.loop ? " (loop)" : ""}`).join(", ")}\n  inputs   ${Object.entries(inputs).map(([id, v]) => `${id} (${typeof v === "number" ? "number" : v === "trigger" ? v : "boolean"})`).join(", ")}`);
+    const used = new Set(Object.values(motions).flatMap((m) => [...(m.beats ?? []).flatMap((b) => [...Object.keys(b.pose ?? {}), ...(b.part ? [b.part] : [])]), ...Object.keys(m.tracks ?? {})]).map((p) => p.split(".")[0]));
+    console.log(`  parts    ${[...used].sort().join(", ")}`);
+  }
 } else if (!["import", "check", "film", "preview", "notes", "build"].includes(command)) {
   fail(`Unknown command "${command}".\n\n${HELP}`);
 } else if (!file) {
@@ -90,12 +98,14 @@ if (values.help || !command) {
   for (const w of warnings) console.log(`warning: ${w}`);
   console.log(`Wrote ${out}. Next: name the parts, set their parents and pivots, then add motions.`);
 } else if (command === "check") {
-  const loaded = load(readFileSync(file, "utf8"), true);
+  const loaded = load(readFileSync(file, "utf8"), true, file);
   if (values.json) console.log(JSON.stringify(loaded.problems, null, 2));
   else {
     print(loaded);
     const count = (level: string) => loaded.problems.filter((p) => p.level === level).length;
-    console.log(loaded.problems.length ? `${count("error")} errors, ${count("warning")} warnings` : "No problems found. Now look at it: limber film");
+    const found = [count("error"), count("warning")];
+    const hints = count("hint") ? ` ${count("hint")} hint${count("hint") > 1 ? "s" : ""} to consider.` : "";
+    console.log(found.some(Boolean) ? `${found[0]} errors, ${found[1]} warnings.${hints}` : `No problems found.${hints} Now look at it: limber film`);
   }
   if (!loaded.doc) process.exitCode = 1;
 } else if (command === "film") {

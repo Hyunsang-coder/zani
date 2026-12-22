@@ -3,9 +3,9 @@ import { test } from "node:test";
 import { checkMotion } from "../src/checks.ts";
 import type { Source, SourceMotion } from "../src/source.ts";
 import { load } from "../src/file.ts";
-import { box, built, gamiText } from "./helpers.ts";
+import { box, built, figure, gamiText } from "./helpers.ts";
 
-const found = (source: Source) => checkMotion(built(source), source.rig?.feet).map((p) => p.message).join("\n");
+const found = (source: Source) => checkMotion(built(source), source.rig).map((p) => p.message).join("\n");
 const moving = (motion: SourceMotion, extra: Partial<Source> = {}) => found(box({ motions: { m: motion }, ...extra }));
 
 test("the example has nothing to report", () => {
@@ -26,7 +26,7 @@ test("leaving the canvas", () => {
 });
 
 test("a loop that doesn't close", () => {
-  assert.match(moving({ loop: true, beats: [{ pose: { "body.rotate": 20 } }] }), /doesn't loop cleanly/);
+  assert.match(moving({ loop: true, tracks: { "body.rotate": [[0, 0], [0.3, 20]] } }), /doesn't loop cleanly/);
 });
 
 test("sliding and sinking feet", () => {
@@ -56,4 +56,17 @@ test("a reaction that yanks the character out of the air", () => {
   }));
   assert.match(hopping(), /with "poke" fired [\d.]+s after "poke": "\w+" is yanked back [\d.]+ times faster/);
   assert.equal(hopping(0.3), "");
+});
+
+test("a leap out of nowhere is a hint, and a crouch answers it", () => {
+  const rig = { root: "root", body: "body" };
+  const leap = { do: "jump", height: 40 };
+  assert.match(moving({ beats: [leap] }, { rig }), /leaps at 0\.\d+s without winding up/);
+  assert.doesNotMatch(moving({ beats: [{ do: "anticipate" }, leap] }, { rig }), /winding up/);
+});
+
+test("arms that do exactly the same are a hint", () => {
+  const arms = (pose: Record<string, number>) => found(figure({ motions: { m: { beats: [{ pose }] } }, layers: undefined }));
+  assert.match(arms({ "arm*.rotate": 60 }), /"armL" and "armR" do the same thing/);
+  assert.doesNotMatch(arms({ "armL.rotate": 60, "armR.rotate": -30 }), /do the same thing/);
 });

@@ -1,0 +1,198 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checkMotion } from "../src/checks.ts";
+import { compile } from "../src/compile.ts";
+import { library } from "../src/file.ts";
+import { Player, solo } from "../src/player.ts";
+import type { Source, SourceMotion } from "../src/source.ts";
+import { figure, moves } from "./helpers.ts";
+
+const problems = (source: Source, libraries = {}) => compile(source, libraries).problems.map((p) => `${p.path.join(".")}: ${p.message}`).join("\n");
+const make = (extra: Partial<Source> = {}, libraries: Record<string, Source> = {}) => {
+  const { doc, problems: found } = compile(figure(extra), libraries);
+  assert.ok(doc, JSON.stringify(found));
+  return doc;
+};
+/** What a motion does to one property, as [time, value] keys. */
+const keys = (motion: SourceMotion, prop: string, extra: Partial<Source> = {}) => {
+  const doc = make({ motions: { m: motion }, layers: undefined, ...extra });
+  const [part, name] = prop.split(".");
+  const code = ["x", "y", "rotate", "scaleX", "scaleY", "opacity", "start", "end"].indexOf(name);
+  const slot = doc.slots.findIndex((s) => doc.parts[s.part].id === part && s.prop === code);
+  return doc.motions[0].tracks.find((t) => t.slot === slot)?.keys.map((k) => [k.t, k.v]);
+};
+const pivots = (player: Player) => new Map(player.doc.parts.map((p, i) => [p.id, [Math.round(player.world[i * 6 + 4]), Math.round(player.world[i * 6 + 5])]]));
+
+test("a twin is the mirror image of its part", () => {
+  const player = new Player(make());
+  const at = pivots(player);
+  assert.deepEqual(at.get("footL"), [80, 180]);
+  assert.deepEqual(at.get("footR"), [120, 180]);
+  const xs = player.outline(player.doc.parts.findIndex((p) => p.id === "footR"))[0].filter((_, k) => k % 2 === 0);
+  assert.deepEqual([Math.min(...xs), Math.max(...xs)], [112, 134], "the foot points outwards on both sides");
+});
+
+test("a star in a name moves both sides, each its own way", () => {
+  const beat: SourceMotion = { beats: [{ pose: { "foot*.x": -5, "foot*.y": -3 }, for: 0.3 }] };
+  assert.deepEqual([keys(beat, "footL.x")!.at(-1), keys(beat, "footR.x")!.at(-1)], [[0.3, -5], [0.3, 5]]);
+  assert.deepEqual([keys(beat, "footL.y")!.at(-1), keys(beat, "footR.y")!.at(-1)], [[0.3, -3], [0.3, -3]]);
+});
+
+test("a joined half completes its shape without cutting holes", () => {
+  const doc = make({ parts: [{ id: "wings", shape: "M60 50L90 50L90 80Z", fill: "#000000", mirror: "join" }], looks: undefined, motions: {}, layers: undefined, inputs: {} });
+  const area = (p: number[]) => { let sum = 0; for (let k = 0; k < p.length; k += 6) sum += p[k] * p[(k + 7) % p.length] - p[(k + 6) % p.length] * p[k + 1]; return sum; };
+  const [a, b] = new Player(doc).outline(0);
+  assert.equal(Math.sign(area(a)), Math.sign(area(b)));
+});
+
+test("mirroring mistakes are explained", () => {
+  assert.match(problems(figure({ parts: [{ id: "arm", mirror: "twin" }] })), /end the name in L: "armL"/);
+  assert.match(problems(figure({ parts: [{ id: "a", mirror: "both" as never }] })), /must be "twin".*or "join"/);
+});
+
+test("a hose bends along its whole length, and its end carries what hangs on it", () => {
+  const player = new Player(solo(make({ motions: { m: { tracks: { "armL.curl": [[0, 90]] } } }, layers: undefined }), 0));
+  const at = pivots(player);
+  assert.deepEqual(at.get("armL:1"), [70, 90], "the root stays put");
+  assert.deepEqual(at.get("handL"), at.get("armL:end"));
+  const [x, y] = [at.get("handL")![0] - 70, at.get("handL")![1] - 90];
+  assert.ok(x < -15 && y < 38, `curls away from hanging straight down, to ${x}, ${y}`);
+  const straight = keys({ beats: [{ pose: { "armL.curl": 90 }, for: 0.3 }] }, "armL:2.rotate")!.at(-1)!;
+  assert.equal(straight[1], 30, "each of the three later joints takes a third");
+});
+
+test("a hose can gather its bend, stretch, and be moved as one part", () => {
+  const gathered = figure({ layers: undefined, motions: { m: { beats: [{ pose: { "armL.curl": 90 }, for: 0.3 }] } } });
+  gathered.parts.find((p) => p.id === "armL")!.hose = { path: "M70 90L70 130", width: 10, joints: 5, bend: 0.5, soft: 0.1 };
+  const doc = compile(gathered).doc!;
+  const turn = (n: number) => doc.motions[0].tracks.find((t) => doc.parts[doc.slots[t.slot].part].id === `armL:${n}` && doc.slots[t.slot].prop === 2)!.keys.at(-1)!.v;
+  assert.ok(turn(3) > turn(2) * 2 && turn(3) > turn(5) * 2);
+  const longer = new Player(solo(make({ motions: { m: { tracks: { "armL.stretch": [[0, 0.5]] } } }, layers: undefined }), 0));
+  assert.equal(pivots(longer).get("handL")![1], 90 + 60);
+  assert.deepEqual(keys({ beats: [{ pose: { "armL.rotate": 20 }, for: 0.3 }] }, "armL:1.rotate")!.at(-1), [0.3, 20]);
+});
+
+test("a hose trails: the end arrives after the root", () => {
+  const beats = [{ pose: { "armL.rotate": 20, "armL.curl": 30, "handL.rotate": 5 }, for: 0.3 }];
+  assert.equal(keys({ beats }, "armL:1.rotate")!.at(-1)![0], 0.3);
+  assert.equal(keys({ beats }, "armL:4.rotate")!.at(-1)![0], 0.36);
+  assert.equal(keys({ beats }, "handL.rotate")!.at(-1)![0], 0.38);
+  assert.equal(keys({ lag: { "arm*": 0.2 }, beats }, "handL.rotate")!.at(-1)![0], 0.5);
+});
+
+test("a shape can follow a stretch of a hose", () => {
+  const doc = make();
+  const sleeve = doc.parts.find((p) => p.id === "sleeveL")!;
+  assert.ok(sleeve.skin, "it bends with the arm");
+  const ys = new Player(doc).outline(doc.parts.indexOf(sleeve))[0].filter((_, k) => k % 2);
+  assert.ok(Math.max(...ys) > 108 && Math.max(...ys) < 116, `covers the upper half, down to ${Math.max(...ys)}`);
+});
+
+test("looks take turns, change at once and show their own parts", () => {
+  const doc = make({ motions: { idle: {  beats: [{ do: "hold" }] }, cheer: { look: { face: "happy" }, beats: [{ do: "hold", for: 0.4 }] } } });
+  const player = new Player(doc);
+  const alpha = (id: string) => player.alpha[doc.parts.findIndex((p) => p.id === id)];
+  assert.deepEqual([alpha("smile"), alpha("grin")], [1, 0]);
+  player.fire("cheer");
+  player.step();
+  assert.deepEqual([alpha("smile"), alpha("grin")], [0, 1], "no moment shows both or neither");
+  for (let k = 0; k < 90; k++) player.step();
+  assert.deepEqual([alpha("smile"), alpha("grin")], [1, 0]);
+});
+
+test("a look can change in the middle of a motion", () => {
+  const motion: SourceMotion = { beats: [{ do: "hold", for: 0.2 }, { look: { face: "happy" } }, { do: "hold", for: 0.2 }] };
+  assert.deepEqual(keys(motion, "grin.opacity"), [[0, 0], [0.2, 1]]);
+  assert.match(problems(figure({ motions: { m: { look: { face: "hapy" } } } })), /no look called "hapy"\. Did you mean "happy"\?/);
+  assert.match(problems(figure({ motions: { m: { look: { fase: "happy" } } } })), /no looks called "fase"\. Did you mean "face"\?/);
+});
+
+test("a loop starts where it ends", () => {
+  const loop: SourceMotion = { loop: true, beats: [{ pose: { "body.y": 5 }, for: 0.3 }, { pose: { "body.y": -5 }, for: 0.3 }] };
+  assert.deepEqual(keys(loop, "body.y"), [[0, -5], [0.3, 5], [0.6, -5]]);
+});
+
+test("alternate plays it again the other way round", () => {
+  const step: SourceMotion = { loop: true, alternate: true, beats: [{ pose: { "body.rotate": 6, "footL.y": -8 }, for: 0.2 }, { pose: { "body.rotate": 0, "footL.y": 0 }, for: 0.2 }] };
+  assert.deepEqual(keys(step, "body.rotate"), [[0, 0], [0.2, 6], [0.4, 0], [0.6, -6], [0.8, 0]]);
+  assert.deepEqual(keys(step, "footR.y"), [[0.4, 0], [0.6, -8], [0.8, 0]]);
+});
+
+test("in a loop, what trails behind comes round to the start", () => {
+  const swing: SourceMotion = { loop: true, lag: { head: 0.1 }, beats: [{ pose: { "head.rotate": 10 }, for: 0.3, ease: "linear" }, { pose: { "head.rotate": 0 }, for: 0.3, ease: "linear" }] };
+  const all = keys(swing, "head.rotate")!;
+  const doc = make({ motions: { m: swing }, layers: undefined });
+  assert.equal(doc.motions[0].duration, 0.6);
+  assert.ok(Math.abs(all[0][1] - 10 / 3) < 0.05, `starts on its way down, at ${all[0][1]}`);
+  assert.ok(Math.abs(all[0][1] - all.at(-1)![1]) < 0.05 && all.at(-1)![0] === 0.6);
+});
+
+test("moves are borrowed, scaled, and skipped where the character has no such part", () => {
+  const doc = make({ use: ["moves"], motions: {}, layers: undefined, inputs: {} }, { moves });
+  assert.deepEqual(doc.motions.map((m) => m.id), ["idle", "wave"], "there is no tail to wag");
+  assert.deepEqual(doc.inputs.map((i) => i.id), ["hello"]);
+  const wave = doc.motions[1].tracks.find((t) => doc.parts[doc.slots[t.slot].part].id === "body")!;
+  assert.equal(wave.keys.at(-1)!.v, -10, "made for a character twice this size");
+  const player = new Player(doc);
+  player.fire("hello");
+  player.step();
+  assert.deepEqual(player.states, ["wave"]);
+});
+
+test("moves fit the skeleton, not the canvas around it", () => {
+  const lib = { ...moves, parts: [{ id: "root", pivot: [200, 360] }, { id: "head", pivot: [200, 310] }] } as Source;
+  const doc = make({ use: ["moves"], motions: {}, layers: undefined, inputs: {} }, { moves: lib });
+  const wave = doc.motions[1].tracks.find((t) => doc.parts[doc.slots[t.slot].part].id === "body")!;
+  assert.equal(wave.keys.at(-1)!.v, -40, "this head is 100 above the root, theirs is 50");
+});
+
+test("a borrowed layer can be changed a little without being written out again", () => {
+  const doc = make({ use: ["moves"], motions: {}, inputs: {}, layers: { body: { start: "wave" } } }, { moves });
+  const player = new Player(doc);
+  assert.deepEqual(player.states, ["wave"]);
+  for (let k = 0; k < 120; k++) player.step();
+  assert.deepEqual(player.states, ["idle"], "the rest of the layer is still theirs");
+});
+
+test("the built-in moves work on a character that only has the standard names", () => {
+  const { doc, problems: found, rig } = compile(figure({ use: ["biped"], motions: {}, layers: undefined, inputs: {} }), { biped: library("biped") });
+  assert.deepEqual(found, []);
+  assert.ok(doc!.motions.length > 6);
+  // Whether it fits the canvas and overlaps at the neck is up to the character. The rest is up to the moves.
+  assert.deepEqual(checkMotion(doc!, rig).map((p) => p.message).filter((m) => !/edge of the canvas|comes away/.test(m)), []);
+});
+
+test("one name dresses both hands", () => {
+  const hands = figure({
+    parts: [...figure().parts, { id: "openL", parent: "handL", shape: { ellipse: [70, 138, 9, 9] }, fill: "#ffcc99", mirror: "twin" }, { id: "fistL", parent: "handL", shape: { ellipse: [70, 138, 6, 6] }, fill: "#ffcc99", mirror: "twin" }],
+    looks: { "hand*": { fist: ["fist*"], open: ["open*"] } },
+    motions: { both: { look: { "hand*": "open" }, beats: [{ do: "hold", for: 0.2 }] }, left: { look: { handL: "open" }, beats: [{ do: "hold", for: 0.2 }] } }, layers: undefined, inputs: {},
+  });
+  const shown = (motion: number) => {
+    const doc = compile(hands).doc!, player = new Player(solo(doc, motion));
+    return ["fistL", "openL", "fistR", "openR"].map((id) => player.alpha[doc.parts.findIndex((p) => p.id === id)]);
+  };
+  assert.deepEqual(shown(0), [0, 1, 0, 1]);
+  assert.deepEqual(shown(1), [0, 1, 1, 0]);
+});
+
+test("a track as long as the whole of an alternating motion plays once", () => {
+  const step: SourceMotion = { loop: true, alternate: true, duration: 0.4, beats: [{ pose: { "body.rotate": 6 }, for: 0.2 }, { pose: { "body.rotate": 0 }, for: 0.2 }], tracks: { "head.y": [[0, 0], [0.4, -9], [0.8, 0]] } };
+  assert.deepEqual(keys(step, "head.y"), [[0, 0], [0.4, -9], [0.8, 0]]);
+});
+
+test("what the file says itself wins over what it borrows", () => {
+  const doc = make({ use: ["moves"], motions: { wave: { beats: [{ do: "hold", for: 2 }] } }, layers: undefined, inputs: {} }, { moves });
+  assert.equal(doc.motions.find((m) => m.id === "wave")!.duration, 2);
+  assert.match(problems(figure({ use: ["mvoes"] })), /use\.0: can't find moves called "mvoes"/);
+  assert.match(problems(figure({ use: [{ from: "moves", only: ["dance"] }] }), { moves }), /"moves" has no motion called "dance"/);
+});
+
+test("verbs for an app's own graphics", () => {
+  const ui: Partial<Source> = { looks: undefined, layers: undefined, inputs: {}, parts: [{ id: "body", shape: { ellipse: [100, 100, 40, 40] }, fill: "#34c77b", stroke: { color: "#000000", width: 2 } }] };
+  assert.deepEqual(keys({ beats: [{ do: "pop", at: 0.2, for: 0.3 }] }, "body.scaleX", ui), [[0, 0], [0.2, 0], [0.5, 1]]);
+  assert.deepEqual(keys({ beats: [{ do: "draw", for: 0.3 }] }, "body.end", ui), [[0, -1], [0.3, 0]]);
+  assert.deepEqual(keys({ loop: true, beats: [{ do: "spin", for: 1 }] }, "body.rotate", ui), [[0, 0], [1, 360]]);
+  assert.deepEqual(keys({ beats: [{ do: "spin", for: 1 }, { do: "settle", for: 0.3 }] }, "body.rotate", ui)!.at(-1), [1.3, 360], "settling doesn't unwind it");
+  assert.deepEqual(keys({ beats: [{ do: "pop" }, { do: "vanish" }] }, "body.opacity", ui)!.at(-1), [0.58, -1]);
+});

@@ -244,6 +244,72 @@ export function limbCurve(from: [number, number], joint: [number, number], to: [
   ];
 }
 
+/** Finds points along a line by how much of its length lies before them. */
+export function measure(contour: Contour): (t: number) => [number, number] {
+  const p = flatten(contour.pts, 48);
+  const marks = [0];
+  for (let k = 2; k < p.length; k += 2) marks.push(marks[marks.length - 1] + Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]));
+  return (t) => {
+    const length = t * marks[marks.length - 1];
+    const found = marks.findIndex((m) => m >= length);
+    // Beyond either end the line goes on straight.
+    const i = found < 0 ? marks.length - 1 : Math.max(1, found);
+    const u = (length - marks[i - 1]) / (marks[i] - marks[i - 1] || 1);
+    return [p[i * 2 - 2] + (p[i * 2] - p[i * 2 - 2]) * u, p[i * 2 - 1] + (p[i * 2 + 1] - p[i * 2 - 1]) * u];
+  };
+}
+
+/** Draws along a line from `t0` to `t1`: the line itself, or a tube around it when there are widths. */
+export function along(line: (t: number) => [number, number], [t0, t1]: number[], widths?: number[], ends = [1, 1], open = false): Contour {
+  const STEPS = 6;
+  const point = (t: number, side: number): [number, number] => {
+    const at = t0 + (t1 - t0) * t;
+    const [a, b, [x, y]] = [line(at - 0.004), line(at + 0.004), line(at)];
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const half = widths ? (side * (widths[0] + (widths[1] - widths[0]) * t)) / 2 : 0;
+    return [x - ((b[1] - a[1]) / long) * half, y + ((b[0] - a[0]) / long) * half];
+  };
+  /** One side as smooth curves through points on it. */
+  const edge = (from: number, to: number, side: number) => {
+    const pts: number[] = [];
+    for (let i = 0; i < STEPS; i++) {
+      const [s, e] = [from + ((to - from) * i) / STEPS, from + ((to - from) * (i + 1)) / STEPS];
+      const [a, b] = [point(s, side), point(e, side)];
+      const reach = Math.hypot(b[0] - a[0], b[1] - a[1]) / 3;
+      const handle = (t: number, [x, y]: number[], sign: number) => {
+        const [c, d] = [point(t - (e - s) * 0.05, side), point(t + (e - s) * 0.05, side)];
+        const long = Math.hypot(d[0] - c[0], d[1] - c[1]) || 1;
+        return [x + ((d[0] - c[0]) / long) * reach * sign, y + ((d[1] - c[1]) / long) * reach * sign];
+      };
+      pts.push(...handle(s, a, 1), ...handle(e, b, -1), ...b);
+    }
+    return pts;
+  };
+  if (!widths) return { closed: false, pts: [...point(0, 1), ...edge(0, 1, 1)] };
+  const cap = (t: number, side: number, out: number) => {
+    const [a, b] = [point(t, 1), point(t, -1)];
+    // The cap leans straight out, at a right angle to the line between the two sides.
+    const lean = (out * 2) / 3;
+    const [nx, ny] = [-(b[1] - a[1]) * lean, (b[0] - a[0]) * lean];
+    const [from, to] = side > 0 ? [a, b] : [b, a];
+    return [from[0] - nx, from[1] - ny, to[0] - nx, to[1] - ny, ...to];
+  };
+  const pts = [...point(0, 1), ...edge(0, 1, 1), ...cap(1, 1, -ends[1]), ...edge(1, 0, -1)];
+  if (!open) pts.push(...cap(0, -1, ends[0]));
+  return { closed: !open, pts };
+}
+
+/** The mirror image of some contours around a vertical line. */
+export function reflect(contours: Contour[], axis: number): Contour[] {
+  return contours.map(({ closed, pts }) => ({ closed, pts: pts.map((v, k) => (k % 2 ? v : 2 * axis - v)) }));
+}
+
+/** Both halves of a shape. Closed halves turn the same way, so that they never cut holes in each other. */
+export function join(contours: Contour[], axis: number): Contour[] {
+  const back = (pts: number[]) => pts.flatMap((_, k) => (k % 2 ? [] : [pts[pts.length - 2 - k], pts[pts.length - 1 - k]]));
+  return [...contours, ...reflect(contours, axis).map((c) => (c.closed ? { closed: true, pts: back(c.pts) } : c))];
+}
+
 /** Straight-line approximation, for hit tests and bounds. */
 export function flatten(pts: ArrayLike<number>, steps = 8): number[] {
   const out = [pts[0], pts[1]];

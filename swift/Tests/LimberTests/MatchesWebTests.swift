@@ -9,6 +9,7 @@ final class MatchesWebTests: XCTestCase {
     func testExtras() throws { try replay("extras") }
     func testSwitch() throws { try replay("switch") }
     func testGraphics() throws { try replay("graphics") }
+    func testFigure() throws { try replay("figure") }
     func testTaps() throws { try replay("taps") }
 
     func testNewerFormatIsRefused() {

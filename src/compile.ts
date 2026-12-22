@@ -1,25 +1,34 @@
 import { END, MORPH, OPACITY } from "./doc.ts";
-import type { Condition, Doc, Key, Limb, Motion, Paint, Part } from "./doc.ts";
-import { bounds, ellipse, limbCurve, parsePath, rect, subdivide } from "./path.ts";
+import type { Condition, Doc, Key, Limb, Motion, Paint, Part, Slot } from "./doc.ts";
+import { borrow } from "./moves.ts";
+import type { Loan } from "./moves.ts";
+import { along, bounds, ellipse, join, limbCurve, measure, parsePath, rect, reflect, subdivide } from "./path.ts";
 import type { Contour } from "./path.ts";
-import type { Beat, Path, Problem, Shape, Source, SourceEase, SourcePaint, SourcePart, Vec } from "./source.ts";
+import { TICK, sample } from "./player.ts";
+import type { Along, Beat, Path, Pose, Problem, Rig, Shape, Source, SourceEase, SourcePaint, SourcePart, Vec } from "./source.ts";
 import { EASES, VERBS, resolveEase } from "./verbs.ts";
 import type { Stage } from "./verbs.ts";
 
 const PROPS = ["x", "y", "rotate", "scaleX", "scaleY", "opacity", "start", "end"];
 const DEFAULT_FADE = 0.14;
-/** One tick: how long a motion lasts when it is only a pose to rest in. */
-const STILL = 1 / 120;
+const JOINTS = 4;
+/** How far the end of a hose trails behind its root, in seconds. */
+const HOSE_LAG = 0.08;
+const HOSE_JIGGLE = { stiffness: 150, damping: 9, amount: 0.1, limit: 10 };
 
 const FIELDS = {
-  file: "limber name size colors parts rig motions inputs layers drives taps",
-  part: "id parent pivot tip offset shape evenOdd fill stroke opacity clip morphs bones limb jiggle",
+  file: "limber name size colors use axis parts looks rig motions inputs layers drives taps",
+  part: "id parent pivot tip offset shape evenOdd fill stroke opacity clip morphs bones limb hose mirror jiggle",
   stroke: "color width cap join",
   limb: "from to bend slack",
+  hose: "path width joints bend soft",
+  along: "along span width ends open",
+  look: "show pose",
+  use: "from only scale",
   jiggle: "stiffness damping amount limit",
   rig: "root body eyes feet shadow",
-  motion: "loop duration beats tracks essential",
-  beat: "do pose at for ease lag part amount height angle times send",
+  motion: "loop alternate duration look lag beats tracks essential needs",
+  beat: "do pose at for ease lag part amount height angle times look send",
   layer: "start states on",
   state: "motion then fade on when",
   when: "input is above below to",
@@ -32,23 +41,50 @@ class Stop extends Error {}
  * Turns a source file into the document players read. Every mistake is reported
  * with its place in the file, and `doc` is null if any of them is an error.
  */
-export function compile(source: unknown): { doc: Doc | null; problems: Problem[] } {
-  const compiler = new Compiler(source as Source);
+export function compile(source: unknown, libraries: Record<string, Source> = {}): { doc: Doc | null; problems: Problem[]; rig: Rig } {
+  const compiler = new Compiler(source as Source, libraries);
   let doc: Doc | null = null;
   try {
     doc = compiler.run();
   } catch (error) {
     if (!(error instanceof Stop)) throw error;
   }
-  const { problems } = compiler;
-  return { doc: problems.some((p) => p.level === "error") ? null : doc, problems };
+  const { problems, rig } = compiler;
+  return { doc: problems.some((p) => p.level === "error") ? null : doc, problems, rig };
+}
+
+interface HoseRig {
+  joints: string[];
+  end: string;
+  points: Vec[];
+  line: (t: number) => Vec;
+  /** How much of a curl each joint after the first takes. */
+  share: number[];
+}
+
+/** One property that a name in the file stands for, and what its value is multiplied by. */
+interface Move {
+  prop: string;
+  by: number;
 }
 
 class Compiler {
   problems: Problem[] = [];
+  rig: Rig = {};
   private src: Source;
+  private libraries: Record<string, Source>;
+  private axis = 0;
   private sources: SourcePart[] = [];
   private paths: Path[] = [];
+  /** Parts made by mirroring, whose drawings still have to be flipped. */
+  private flipped = new Set<number>();
+  private hoses = new Map<string, HoseRig>();
+  private looks = new Map<string, Map<string, { show: string[]; pose: Pose }>>();
+  /** Opacity of the parts that looks take turns showing, for when they are shown. */
+  private full = new Map<string, number>();
+  private loans = new Map<string, Loan>();
+  /** While compiling a borrowed motion: what this character lacks is skipped instead of being a mistake. */
+  private loan: Loan | undefined;
   private index = new Map<string, number>();
   private parts: Part[] = [];
   private pivots: Vec[] = [];
@@ -56,24 +92,33 @@ class Compiler {
   private order: number[] = [];
   private limbs: Limb[] = [];
   private morphNames: string[][] = [];
-  private slots: { part: number; prop: number }[] = [];
+  private slots: Slot[] = [];
 
-  constructor(src: Source) {
+  constructor(src: Source, libraries: Record<string, Source>) {
     this.src = src;
+    this.libraries = libraries;
   }
 
   run(): Doc {
-    const { src } = this;
+    let { src } = this;
     if (!isObject(src)) this.stop([], "the file must be a JSON object");
     this.fields(src, [], "file");
     if (src.limber !== 1) this.error(["limber"], 'must be 1, the format version: "limber": 1');
     if (typeof src.name !== "string") this.error(["name"], "must be a string");
     if (!isVec(src.size)) this.error(["size"], "must be [width, height]");
     if (!Array.isArray(src.parts) || !src.parts.length) this.stop(["parts"], "must be a non-empty array of parts");
+    this.axis = src.axis ?? src.size?.[0] / 2;
     this.collectParts();
+    this.collectLooks();
     this.placeParts();
     this.sources.forEach((_, i) => this.buildPart(i));
     this.checkRig();
+    if (src.use) {
+      src.use.forEach((u, i) => typeof u === "string" || this.fields(u, ["use", i], "use"));
+      const has = (id: string) => (id.endsWith("*") ? this.index.has(`${id.slice(0, -1)}L`) || this.index.has(`${id.slice(0, -1)}R`) : this.index.has(id));
+      ({ source: src, loans: this.loans } = borrow(src, this.libraries, has, this.stature(), (i, message) => this.stop(["use", i], message)));
+      this.src = src;
+    }
     if (this.problems.some((p) => p.level === "error")) throw new Stop();
 
     const motions = Object.entries(src.motions ?? {}).map(([id, m]) => this.motion(id, m));
@@ -96,15 +141,17 @@ class Compiler {
       };
       if (isColorProp(move)) {
         if (!Array.isArray(d.to) || d.to.length !== 2) this.stop([...path, "to"], "must be two colors");
-        return this.tints(move, d.to, [...path, "to"]).map(([prop, to]) => drive(prop, to as Vec));
+        return this.painted(move, path).flatMap((prop) => this.tints(prop, d.to, [...path, "to"]).map(([p, to]) => drive(p, to as Vec)));
       }
       if (!isVec(d.to)) this.stop([...path, "to"], "must be two numbers: the property range");
-      return this.expand(move, [...path, "move"]).map((prop) => drive(prop, d.to as Vec));
+      const [from, to] = d.to;
+      return this.expand(move, [...path, "move"]).map(({ prop, by }) => drive(prop, [from * by, to * by]));
     });
-    const taps = Object.entries(src.taps ?? {}).map(([part, input]): [number, string] => {
+    const taps = Object.entries(src.taps ?? {}).flatMap(([part, input]) => {
       this.input(input, ["taps", part], "trigger");
-      return [this.part(part, ["taps", part]), input];
+      return this.sides(part, ["taps", part]).map(({ id }): [number, string] => [this.part(id, ["taps", part]), input]);
     });
+    this.snapLooks();
     return {
       limber: 1, name: src.name, size: src.size, parts: this.parts, order: this.order, limbs: this.limbs,
       slots: this.slots, motions, inputs, layers, drives, taps,
@@ -114,11 +161,32 @@ class Compiler {
   // Parts
 
   private collectParts() {
-    const add = (part: SourcePart, path: Path) => {
+    const add = (part: SourcePart, path: Path, flipped: boolean) => {
       if (this.index.has(part.id)) this.error([...path, "id"], `another part is already called "${part.id}"`);
       this.index.set(part.id, this.sources.length);
-      this.sources.push(part);
+      if (flipped) this.flipped.add(this.sources.length);
+      this.sources.push({ ...part });
       this.paths.push(path);
+    };
+    // Limbs and hoses are drawn over hidden bones. Those come first so the drawn part can refer to them.
+    const addAll = (part: SourcePart, path: Path, flipped: boolean) => {
+      if (part.limb) {
+        add({ id: `${part.id}:upper`, parent: part.parent, pivot: part.limb.from }, path, flipped);
+        add({ id: `${part.id}:lower`, parent: part.parent, pivot: part.limb.from }, path, flipped);
+      }
+      if (part.hose) {
+        const { joints, end, points } = this.hose(part, path, flipped);
+        const jiggle = part.jiggle === true ? HOSE_JIGGLE : part.jiggle && { ...HOSE_JIGGLE, ...part.jiggle };
+        joints.forEach((id, k) => add({
+          id, parent: k ? joints[k - 1] : part.parent, pivot: points[k], tip: points[k + 1], ...(k === 0 && { offset: part.offset, opacity: part.opacity }),
+          // Close to the root a limb is held firmly, so only the rest of it swings.
+          ...(k > joints.length / 4 && { jiggle }),
+        }, path, flipped));
+        add({ id: end, parent: joints.at(-1), pivot: points.at(-1) }, path, flipped);
+        const drawn = part.fill || part.stroke ? { along: part.id, width: part.hose.width } : undefined;
+        part = { ...part, parent: joints[0], pivot: points[0], offset: undefined, opacity: undefined, jiggle: undefined, shape: part.shape ?? drawn };
+      }
+      add(part, path, flipped);
     };
     this.src.parts.forEach((part, i) => {
       const path = ["parts", i];
@@ -127,14 +195,93 @@ class Compiler {
       if (typeof part.id !== "string" || !/^[\w-]+$/.test(part.id))
         this.stop([...path, "id"], "every part needs an id made of letters, digits, - or _");
       if (part.limb) {
-        // A limb is drawn over two hidden bones. They come first so the drawn part can refer to them.
         this.fields(part.limb, [...path, "limb"], "limb");
         if (!isVec(part.limb.from)) this.stop([...path, "limb", "from"], "must be [x, y]: where the limb joins its parent");
-        add({ id: `${part.id}:upper`, parent: part.parent, pivot: part.limb.from }, path);
-        add({ id: `${part.id}:lower`, parent: part.parent, pivot: part.limb.from }, path);
       }
-      add(part, path);
+      if (part.mirror !== undefined && part.mirror !== "twin" && part.mirror !== "join")
+        this.stop([...path, "mirror"], 'must be "twin", for a second part on the other side, or "join", for the other half of this shape');
+      if (part.mirror === "join" && (part.limb || part.hose)) this.stop([...path, "mirror"], '"join" completes a shape. Use "twin" for a limb or a hose');
+      if (part.mirror === "twin" && !part.id.endsWith("L")) this.stop([...path, "id"], `a twin is named R where this part is named L, so end the name in L: "${part.id}L"`);
     });
+    const twins = new Set(this.src.parts.filter((p) => p.mirror === "twin").map((p) => p.id));
+    const swap = (id: string) => (twins.has(id) ? `${id.slice(0, -1)}R` : id);
+    const across = (v: Vec) => (isVec(v) ? [round(2 * this.axis - v[0]), v[1]] as Vec : v);
+    this.src.parts.forEach((part, i) => {
+      addAll(part, ["parts", i], false);
+      if (part.mirror !== "twin") return;
+      addAll({
+        ...part, id: swap(part.id),
+        ...(part.parent !== undefined && { parent: swap(part.parent) }), ...(part.clip !== undefined && { clip: swap(part.clip) }),
+        ...(part.pivot && { pivot: across(part.pivot) }), ...(part.tip && { tip: across(part.tip) }), ...(isVec(part.offset) && { offset: [-part.offset[0], part.offset[1]] as Vec }),
+        ...(part.bones && { bones: part.bones.map(swap) }),
+        ...(isAlong(part.shape) && { shape: { ...part.shape, along: swap(part.shape.along) } }),
+        ...(part.limb && { limb: { ...part.limb, from: across(part.limb.from), to: swap(part.limb.to), bend: part.limb.bend === -1 ? 1 : -1 } }),
+      }, ["parts", i], true);
+    });
+  }
+
+  private hose(part: SourcePart, path: Path, flipped: boolean): HoseRig {
+    const { hose } = part;
+    const at = [...path, "hose"];
+    if (!isObject(hose)) this.stop(at, 'must be {"path": SVG path data for its middle line, "width": number}');
+    this.fields(hose, at, "hose");
+    if (part.limb) this.stop(at, "a part is a limb or a hose, not both");
+    const contours = this.shape(hose.path, [...at, "path"]);
+    if (contours.length !== 1 || contours[0].closed) this.stop([...at, "path"], "must be one open line, from the root to the end");
+    const line = measure((flipped ? reflect(contours, this.axis) : contours)[0]);
+    const count = hose.joints ?? JOINTS;
+    if (!Number.isInteger(count) || count < 2 || count > 16) this.stop([...at, "joints"], "must be a whole number from 2 to 16");
+    const [bend, soft] = [hose.bend ?? 0.5, hose.soft ?? 1];
+    for (const [name, v] of Object.entries({ bend, soft })) if (!(v >= 0 && v <= 1)) this.stop([...at, name], "must be between 0 and 1");
+    const points = Array.from({ length: count + 1 }, (_, k) => line(k / count).map((v) => round(v)) as Vec);
+    // Every joint after the first takes an equal share when soft is 1. The lower it is, the more goes to the joints near the bend.
+    const pull = Array.from({ length: count - 1 }, (_, k) => Math.exp(-(((k + 1) / count - (1 / count + bend * (1 - 2 / count))) ** 2) * (1 / Math.max(soft, 0.02) - 1) * 30));
+    const total = pull.reduce((a, b) => a + b, 0);
+    const rig: HoseRig = { joints: Array.from({ length: count }, (_, k) => `${part.id}:${k + 1}`), end: `${part.id}:end`, points, line, share: pull.map((v) => v / total) };
+    this.hoses.set(part.id, rig);
+    return rig;
+  }
+
+  private collectLooks() {
+    for (const [group, options] of Object.entries(this.src.looks ?? {})) {
+      const path: Path = ["looks", group];
+      if (!isObject(options) || !Object.keys(options).length) this.stop(path, 'must list the looks to choose from, such as {"calm": ["smile"], "happy": ["grin"]}');
+      const looks = Object.entries(options).map(([name, value]): [string, { show: string[]; pose: Pose }] => {
+        const at = [...path, name];
+        if (!Array.isArray(value)) this.fields(value, at, "look");
+        const show = Array.isArray(value) ? value : value.show ?? [];
+        if (!Array.isArray(show)) this.stop([...at, "show"], "must be a list of parts");
+        return [name, { show: show.flatMap((id) => this.sides(id, at).map((s) => this.hoses.get(s.id)?.joints[0] ?? s.id)), pose: Array.isArray(value) ? {} : value.pose ?? {} }];
+      });
+      if (group.endsWith("*")) {
+        // One group for each side, holding the parts of that side.
+        for (const side of ["L", "R"]) this.looks.set(group.slice(0, -1) + side, new Map(looks.map(([name, look]) => [name, { ...look, show: look.show.filter((id) => id.split(":")[0].endsWith(side)) }])));
+      } else this.looks.set(group, new Map(looks));
+      for (const id of new Set(looks.flatMap(([, look]) => look.show))) {
+        if (this.full.has(id)) this.stop(path, `"${id}" is already in another group of looks`);
+        const i = this.index.get(id)!;
+        this.full.set(id, this.sources[i].opacity ?? 1);
+        if (!looks[0][1].show.includes(id)) this.sources[i] = { ...this.sources[i], opacity: 0 };
+      }
+    }
+  }
+
+  /** What only shows in some looks appears and disappears with them at once: blending two drawings shows both. */
+  private snapLooks() {
+    const posed = new Set<string>();
+    const hidden = new Set<string>();
+    for (const options of this.looks.values()) {
+      const [[, first], ...others] = [...options];
+      for (const [, { show, pose }] of others) {
+        for (const id of show) if (!first.show.includes(id)) hidden.add(id);
+        for (const prop of Object.keys(pose)) if (!isColorProp(prop)) for (const m of this.expand(prop, ["looks"])) posed.add(m.prop);
+      }
+    }
+    const isHidden = (i: number): boolean => i >= 0 && (hidden.has(this.parts[i].id) || isHidden(this.parts[i].parent));
+    for (const slot of this.slots) {
+      const { id } = this.parts[slot.part];
+      if ((slot.prop === OPACITY && this.full.has(id)) || isHidden(slot.part) || posed.has(`${id}.${PROPS[slot.prop] ?? this.morphNames[slot.part][slot.prop - MORPH]}`)) slot.snap = true;
+    }
   }
 
   /** Works out pivots in canvas space, applies offsets, and sorts parents before children. */
@@ -147,6 +294,11 @@ class Compiler {
       visiting.add(i);
       let shift: Vec = [0, 0];
       let inherited: Vec = [0, 0];
+      const follows = this.follows(part);
+      const up = part.parent === undefined ? follows : this.hoses.get(part.parent);
+      // What is attached to a hose sits at its end. What is drawn along it starts at its root.
+      const attached = up !== undefined && up !== follows;
+      if (up) part.parent = attached ? up.end : up.joints[0];
       if (part.parent !== undefined) {
         const parent = this.part(part.parent, [...this.paths[i], "parent"]);
         if (this.sources[parent].limb)
@@ -158,15 +310,39 @@ class Compiler {
         if (part[field] !== undefined && !isVec(part[field])) this.stop([...this.paths[i], field], "must be [x, y]");
       const [ox, oy] = part.offset ?? [0, 0];
       this.shifts[i] = [shift[0] + ox, shift[1] + oy];
-      let pivot = part.pivot;
+      if (follows) {
+        const root = this.part(follows.joints[0], this.paths[i]);
+        place(root);
+        this.shifts[i] = this.shifts[root];
+      }
+      let pivot = part.pivot ?? (attached ? up.points.at(-1) : undefined);
       if (!pivot && part.shape !== undefined) {
-        const box = bounds(this.shape(part.shape, [...this.paths[i], "shape"]).map((c) => c.pts));
+        const box = bounds(this.outline(i, part.shape, [...this.paths[i], "shape"]).map((c) => c.pts));
         pivot = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2];
       }
       this.pivots[i] = pivot ? [pivot[0] + this.shifts[i][0], pivot[1] + this.shifts[i][1]] : inherited;
       this.order.push(i);
     };
     this.sources.forEach((_, i) => place(i));
+  }
+
+  /** How far the head is above the ground: what tells how large a character is, however much of the canvas it fills. */
+  private stature(): number | undefined {
+    const [root, head] = ["root", "head"].map((id) => this.pivots[this.index.get(id) ?? -1]);
+    return root && head && root[1] > head[1] ? root[1] - head[1] : undefined;
+  }
+
+  /** The hose a part is drawn along, if any. */
+  private follows(part: SourcePart): HoseRig | undefined {
+    return isAlong(part.shape) ? this.hoses.get(part.shape.along) : undefined;
+  }
+
+  /** A part's shape where it belongs: flipped for a twin, completed for a joined half. */
+  private outline(i: number, shape: Shape, path: Path): Contour[] {
+    const contours = this.shape(shape, path);
+    if (isAlong(shape)) return contours;
+    if (this.flipped.has(i)) return reflect(contours, this.axis);
+    return this.sources[i].mirror === "join" ? join(contours, this.axis) : contours;
   }
 
   private buildPart(i: number) {
@@ -179,8 +355,9 @@ class Compiler {
     this.parts[i] = out;
     this.morphNames[i] = Object.keys(part.morphs ?? {});
 
-    let bones = part.bones?.map((id, k) => this.part(id, [...path, "bones", k]));
-    let contours = part.shape === undefined ? undefined : this.shape(part.shape, [...path, "shape"]);
+    const bent = part.bones?.flatMap((id) => this.hoses.get(id)?.joints ?? [id]) ?? this.follows(part)?.joints;
+    let bones = bent?.map((id) => this.part(id, [...path, "bones"]));
+    let contours = part.shape === undefined ? undefined : this.outline(i, part.shape, [...path, "shape"]);
     if (part.limb) {
       const curve = this.limb(i, part.limb, path);
       if (contours) bones = [i - 2, i - 1];
@@ -190,6 +367,7 @@ class Compiler {
         if (part.fill || !part.stroke) this.error(path, `limb "${part.id}" is drawn as a line, so it needs a "stroke" and no "fill". Give it a "shape" to use your own artwork`);
       }
     }
+    if (part.fill && isAlong(part.shape) && part.shape.width === undefined) this.error(path, `"${part.id}" has a fill but no width, so it is only a line. Give the ${part.hose ? "hose" : "shape"} a "width"`);
     if (part.bones && !contours) this.error([...path, "bones"], "only a part with a shape can bend along bones");
     if (contours && !part.fill && !part.stroke) this.error(path, `"${part.id}" has a shape but no fill or stroke, so it would be invisible`);
     if (!out.paths && !contours && (part.fill || part.stroke)) this.error(path, `"${part.id}" has a fill or stroke but no shape`);
@@ -201,7 +379,7 @@ class Compiler {
       const place = (c: Contour) => ({ closed: c.closed, pts: c.pts.map((v, k) => round(v - origin[k % 2])) });
       const refine = (c: Contour) => (bones ? subdivide(c, 4) : c);
       out.paths = contours.map((c) => place(refine(c)));
-      out.morphs = part.morphs && this.morphNames[i].map((name) => this.morph(part, name, contours!, path).map((c, n) => {
+      out.morphs = part.morphs && this.morphNames[i].map((name) => this.morph(i, name, contours!, path).map((c, n) => {
         const target = place(refine(c));
         return target.pts.map((v, k) => round(v - out.paths![n].pts[k]));
       }));
@@ -295,10 +473,11 @@ class Compiler {
     });
   }
 
-  private morph(part: SourcePart, name: string, base: Contour[], path: Path): Contour[] {
+  private morph(i: number, name: string, base: Contour[], path: Path): Contour[] {
+    const part = this.sources[i];
     const at = [...path, "morphs", name];
     if (PROPS.includes(name) || name === "scale") this.error(at, `"${name}" is already the name of a property`);
-    const target = this.shape(part.morphs![name], at);
+    const target = this.outline(i, part.morphs![name], at);
     const count = (c: Contour[]) => c.map((k) => (k.pts.length - 2) / 6).join("+");
     if (count(target) !== count(base))
       this.stop(at, `has ${count(target)} segments but the shape has ${count(base)}. A morph must use the same path commands in the same order`);
@@ -317,12 +496,25 @@ class Compiler {
     if (isObject(shape) && "ellipse" in shape && numbers(shape.ellipse, [4])) return ellipse(...shape.ellipse);
     if (isObject(shape) && "rect" in shape && numbers(shape.rect, [4, 5]))
       return rect(...(shape.rect as [number, number, number, number, number?]));
-    this.stop(path, 'must be SVG path data, {"ellipse": [cx, cy, rx, ry]} or {"rect": [x, y, width, height, radius]}');
+    if (isAlong(shape)) {
+      this.fields(shape, path, "along");
+      const hose = this.hoses.get(shape.along);
+      if (!hose) this.stop([...path, "along"], `no hose called "${shape.along}"${suggest(shape.along, [...this.hoses.keys()])}`);
+      const { span = [0, 1], width, ends = [1, 1] } = shape;
+      for (const [name, v] of Object.entries({ span, ends })) if (!isVec(v)) this.stop([...path, name], "must be two numbers");
+      const widths = typeof width === "number" ? [width, width] : width;
+      if (widths !== undefined && !isVec(widths)) this.stop([...path, "width"], "must be a number, or two: at the root and at the end");
+      return [along(hose.line, span, widths, ends, shape.open)];
+    }
+    this.stop(path, 'must be SVG path data, {"ellipse": [cx, cy, rx, ry]}, {"rect": [x, y, width, height, radius]} or {"along": a hose, "width": number}');
   }
 
   private paint(paint: SourcePaint, i: number, path: Path): Paint {
     if (typeof paint === "string") return { color: this.color(paint, path) };
-    const local = (p: Vec): Vec => [round(p[0] + this.shifts[i][0] - this.pivots[i][0]), round(p[1] + this.shifts[i][1] - this.pivots[i][1])];
+    const local = ([x, y]: Vec): Vec => {
+      const p = [this.flipped.has(i) ? 2 * this.axis - x : x, y];
+      return [round(p[0] + this.shifts[i][0] - this.pivots[i][0]), round(p[1] + this.shifts[i][1] - this.pivots[i][1])];
+    };
     if (!Array.isArray(paint.stops) || paint.stops.length < 2) this.stop([...path, "stops"], "must list at least two [position, color] pairs");
     const stops = paint.stops.map((stop, k) => {
       if (!Array.isArray(stop) || typeof stop[0] !== "number") this.stop([...path, "stops", k], 'must be a [position, color] pair, such as [0, "#ffffff"]');
@@ -349,56 +541,89 @@ class Compiler {
 
   private checkRig() {
     const { rig } = this.src;
-    if (!rig) return;
+    if (!rig) {
+      const found = (...ids: string[]) => ids.filter((id) => this.index.has(id));
+      const [eyes, feet] = [found("eyes").length ? ["eyes"] : found("eyeL", "eyeR"), found("footL", "footR")];
+      this.rig = { root: found("root")[0], body: found("body")[0], shadow: found("shadow")[0], ...(eyes.length && { eyes }), ...(feet.length && { feet }) };
+      return;
+    }
     this.fields(rig, ["rig"], "rig");
+    this.rig = { ...rig };
     for (const role of ["root", "body", "shadow"] as const) if (rig[role] !== undefined) this.part(rig[role], ["rig", role]);
-    for (const role of ["eyes", "feet"] as const) rig[role]?.forEach((id, i) => this.part(id, ["rig", role, i]));
+    for (const role of ["eyes", "feet"] as const) if (rig[role]) this.rig[role] = rig[role].flatMap((id, i) => this.sides(id, ["rig", role, i]).map((s) => s.id));
   }
 
   // Motion
 
   private motion(id: string, source: NonNullable<Source["motions"]>[string]): Motion {
-    const path: Path = ["motions", id];
+    this.loan = this.loans.get(id);
+    const path: Path = this.loan ? ["use", this.loan.index] : ["motions", id];
     this.fields(source, path, "motion");
     const tracks = new Map<string, Key[]>();
+    const placed = new Set<string>();
     const events: NonNullable<Motion["events"]> = [];
+    const switches = new Map<string, [time: number, look: string][]>();
+    const lags = new Map([...this.hoses.keys()].flatMap((hose) => [...this.trail({ [hose]: HOSE_LAG }, path)]).concat([...this.trail(source.lag, [...path, "lag"])]));
+    const loop = source.loop ?? false;
     let clock = 0;
     let end = 0;
 
-    const legs = this.limbs.filter((l) => this.src.rig?.feet?.includes(this.parts[l.target].id));
-    source.beats?.forEach((beat, i) => {
+    const look = (looks: Record<string, string> | undefined, time: number, at: Path) => {
+      const sides = Object.entries(looks ?? {}).flatMap(([group, name]) => (group.endsWith("*") ? ["L", "R"].map((side) => [group.slice(0, -1) + side, name]) : [[group, name]]));
+      for (const [group, name] of sides) {
+        const options = this.looks.get(group);
+        if (this.loan && !options?.has(name)) continue;
+        if (!options) this.stop([...at, group], `no looks called "${group}"${suggest(group, [...this.looks.keys()])}`);
+        if (!options.has(name)) this.stop([...at, group], `"${group}" has no look called "${name}"${suggest(name, [...options.keys()])} It has ${[...options.keys()].join(", ")}`);
+        const list = switches.get(group) ?? [];
+        switches.set(group, [...list.filter(([t]) => t < time), [time, name]]);
+        end = Math.max(end, time);
+      }
+    };
+    look(source.look, 0, [...path, "look"]);
+
+    const legs = this.limbs.filter((l) => this.rig.feet?.includes(this.parts[l.target].id));
+    const play = (beat: Beat, i: number) => {
       const at: Path = [...path, "beats", i];
       this.fields(beat, at, "beat");
       const verb = beat.do === undefined ? undefined : VERBS[beat.do];
       if (beat.do !== undefined && !verb) this.stop([...at, "do"], `no verb called "${beat.do}"${suggest(beat.do, Object.keys(VERBS))} Verbs: ${Object.keys(VERBS).join(", ")}`);
-      if (!verb && !beat.pose && beat.send === undefined) this.stop(at, 'needs a "do" verb, a "pose", or both');
-      // A beat that only tells the app something takes no time.
+      if (!verb && !beat.pose && beat.send === undefined && !beat.look) this.stop(at, 'needs a "do" verb, a "pose", or both');
+      // A beat that only changes a look or tells the app something takes no time.
       const length = beat.for ?? verb?.for ?? (beat.pose ? 0.3 : 0);
       if (!(length > 0) && (verb || beat.pose)) this.stop([...at, "for"], "must be a number of seconds above 0");
       const start = beat.at ?? clock;
       if (!(start >= 0)) this.stop([...at, "at"], "must be 0 or later");
       clock = start + length;
       if (beat.send !== undefined) events.push({ t: round(start, 5), name: String(beat.send) });
-      for (const part of Object.keys(beat.lag ?? {})) this.part(part, [...at, "lag", part]);
+      look(beat.look, start, [...at, "look"]);
 
-      const to = (prop: string, from: number, until: number, value: number, ease?: SourceEase) => {
-        const lag = beat.lag?.[prop.split(".")[0]] ?? 0;
-        end = Math.max(end, until + lag);
-        this.key(tracks, prop, from + lag, until + lag, value, ease ?? "inOut", at);
+      const own = this.trail(beat.lag, [...at, "lag"]);
+      const to = (name: string, from: number, until: number, value: number, ease?: SourceEase, unit?: number) => {
+        for (const { prop, by } of this.expand(name, at, unit)) {
+          const part = prop.split(".")[0];
+          // Settling brings everything home together, unless the beat itself says otherwise.
+          const lag = own.get(part) ?? (beat.do === "settle" ? 0 : lags.get(part) ?? 0);
+          end = Math.max(end, loop ? until : until + lag);
+          this.key(tracks, prop, from + lag, until + lag, value * by, ease ?? "inOut", at);
+        }
       };
       const pose = () => {
         const reach = verb?.peak?.(start, clock) ?? clock;
-        for (const [prop, value] of Object.entries(beat.pose ?? {})) {
-          if (isColorProp(prop)) {
-            const moved = [...tracks].filter(([p, keys]) => p.startsWith(`${prop}#`) && keys.at(-1)!.v !== 0).map(([p]) => p);
-            const [target] = this.tints(prop, [value], [...at, "pose", prop]);
-            for (const p of moved) if (p !== target?.[0]) to(p, start, reach, 0, beat.ease);
-            if (target) to(target[0], start, reach, 1, beat.ease);
+        for (const [name, value] of Object.entries(beat.pose ?? {})) {
+          const here = [...at, "pose", name];
+          if (isColorProp(name)) {
+            for (const prop of this.painted(name, here)) {
+              const moved = [...tracks].filter(([p, keys]) => p.startsWith(`${prop}#`) && keys.at(-1)!.v !== 0).map(([p]) => p);
+              const target = this.tints(prop, [value], here)[0]?.[0];
+              for (const p of moved) if (p !== target) to(p, start, reach, 0, beat.ease);
+              if (target) to(target, start, reach, 1, beat.ease);
+            }
             continue;
           }
-          const props = this.expand(prop, [...at, "pose", prop]);
-          if (!Number.isFinite(value)) this.stop([...at, "pose", prop], "must be a number");
-          for (const p of props) to(p, start, reach, value as number, beat.ease);
+          this.expand(name, here);
+          if (!Number.isFinite(value)) this.stop(here, "must be a number");
+          to(name, start, reach, value as number, beat.ease);
         }
       };
       // A verb with a peak goes on after its pose is reached, so it has to know about the pose first.
@@ -408,60 +633,169 @@ class Compiler {
           if (beat[field] !== undefined && !(field in verb.options))
             this.warn([...at, field], `"${beat.do}" ignores "${field}"${Object.keys(verb.options).length ? `. It takes ${Object.keys(verb.options).join(", ")}` : ""}`);
         const stage: Stage = {
-          rig: this.src.rig ?? {},
+          rig: this.rig,
           legs: legs.length ? legs.reduce((sum, l) => sum + l.lengths[0] + l.lengths[1], 0) / legs.length : 0,
-          to,
+          // Verbs measure this character themselves, so what they ask for is already in its size.
+          to: (name, from, until, value, ease) => to(name, from, until, value, ease, 1),
+          from: (name, time, value) => {
+            for (const { prop } of this.expand(name, at, 1)) {
+              const keys = tracks.get(prop);
+              if (keys) keys.push(makeKey(Math.max(time, keys.at(-1)!.t + 1e-4), value, "hold"));
+              else tracks.set(prop, [{ t: 0, v: value }]);
+              placed.add(prop);
+            }
+          },
+          now: (name) => {
+            const [{ prop }] = this.expand(name, at, 1);
+            return tracks.get(prop)?.at(-1)!.v ?? this.rest(prop);
+          },
           displaced: () => [...tracks].filter(([p, keys]) => Math.abs(keys.at(-1)!.v - this.rest(p)) > 1e-6).map(([p]) => p),
           rest: (p) => this.rest(p),
         };
-        verb.run(stage, { amount: 0, height: 0, angle: 0, times: 1, ...verb.options, ...defined(beat) }, start, clock, this.targets(beat, verb.needs, at));
+        const options = { amount: 0, height: 0, angle: 0, times: 1, ...verb.options, ...defined(beat) };
+        options.height *= this.loan?.scale ?? 1;
+        for (const { parts, sign } of this.targets(beat, verb.needs, at)) verb.run(stage, { ...options, angle: options.angle * sign }, start, clock, parts);
       }
       if (!verb?.peak) pose();
       if (beat.ease !== undefined) this.checkEase(beat.ease, [...at, "ease"]);
       end = Math.max(end, clock);
-    });
+    };
+    source.beats?.forEach(play);
+    for (const keys of Object.values(source.tracks ?? {})) if (Array.isArray(keys)) for (const [t] of keys) end = Math.max(end, t);
+    const half = source.duration ?? end;
+    if (source.alternate) {
+      clock = half;
+      source.beats?.forEach((beat, i) => play(this.swapped(beat, half), i));
+    }
+    // A loop starts where it ends, so a beat can go from the last pose to the first one.
+    if (loop) for (const [prop, keys] of tracks) if (!placed.has(prop) && !/\.(start|end)$/.test(prop) && !turned(prop, keys)) keys[0].v = keys.at(-1)!.v;
 
-    for (const [prop, keys] of Object.entries(source.tracks ?? {})) {
-      const at = [...path, "tracks", prop];
-      if (!Array.isArray(keys) || !keys.length) this.stop(at, "must be a list of [time, value, ease] keys");
-      const moves: [string, unknown[]][] = isColorProp(prop) ? this.tints(prop, keys.map((k) => k[1]), at) : this.expand(prop, at).map((p) => [p, keys.map((k) => k[1])]);
-      for (const [p, values] of moves) {
-        if (tracks.has(p)) this.stop(at, `a beat in this motion already moves "${p}"`);
-        tracks.set(p, keys.map(([t, , ease], k) => {
-          const v = values[k] as number;
-          if (!Number.isFinite(t) || !Number.isFinite(v)) this.stop([...at, k], "must be [time, value] or [time, value, ease]");
-          if (k && t <= keys[k - 1][0]) this.stop([...at, k], "keys must be in time order");
-          if (ease !== undefined) this.checkEase(ease, [...at, k, 2]);
-          end = Math.max(end, t);
-          return makeKey(t, v, ease ?? "inOut");
-        }));
+    const raw = new Map<string, Key[]>();
+    for (const turn of source.alternate ? [0, half] : [0]) {
+      for (const [name, keys] of Object.entries(source.tracks ?? {})) {
+        const at = [...path, "tracks", name];
+        if (!Array.isArray(keys) || !keys.length) this.stop(at, "must be a list of [time, value, ease] keys");
+        // A track longer than one half already says what happens in both.
+        if (turn && keys.at(-1)![0] > half + 1e-6) continue;
+        const [other, sign] = turn ? this.across(name) : [name, 1];
+        const values = keys.map((k) => k[1]);
+        const moves: [string, unknown[], number][] = isColorProp(name)
+          ? this.painted(other, at).flatMap((prop) => this.tints(prop, values, at).map(([p, weights]): [string, unknown[], number] => [p, weights, 1]))
+          : this.expand(other, at).map(({ prop, by }) => [prop, values, by * sign]);
+        for (const [prop, list, by] of moves) {
+          if (tracks.has(prop)) this.stop(at, `a beat in this motion already moves "${prop}"`);
+          const before = raw.get(prop) ?? (turn ? [{ t: 0, v: this.rest(prop) }] : []);
+          raw.set(prop, before.concat(keys.map(([t, , ease], k) => {
+            const v = list[k] as number;
+            if (!Number.isFinite(t) || !Number.isFinite(v)) this.stop([...at, k], "must be [time, value] or [time, value, ease]");
+            if (k && t <= keys[k - 1][0]) this.stop([...at, k], "keys must be in time order");
+            if (ease !== undefined) this.checkEase(ease, [...at, k, 2]);
+            return makeKey(t + turn, v * by, ease ?? "inOut");
+          }).filter((k) => !before.length || k.t > before.at(-1)!.t + 1e-6)));
+        }
       }
     }
+    for (const [prop, keys] of raw) tracks.set(prop, keys);
+    this.wear(switches, tracks, loop, path);
 
-    const duration = round(source.duration ?? (tracks.size ? Math.max(end, STILL) : end), 5);
+    const duration = round(source.alternate ? 2 * half : source.duration ?? (tracks.size ? Math.max(end, TICK) : end), 5);
     if (!(duration > 0)) this.stop(path, "has no beats or tracks");
     if (duration < end - 1e-4) this.warn([...path, "duration"], `cuts the motion short: it runs for ${round(end)}s`);
-    return {
-      id, duration, loop: source.loop ?? false, ...(events.length && { events }), ...(source.essential && { essential: true }),
+    const motion: Motion = {
+      id, duration, loop, ...(events.length && { events }), ...(source.essential && { essential: true }),
       tracks: [...tracks].map(([prop, keys]) => {
         const slot = this.slot(prop, path);
         const base = this.base(prop);
-        return { slot, keys: keys.map((k) => ({ ...k, t: round(k.t, 5), v: round(k.v - base, 5) })) };
+        return { slot, keys: (loop ? wrap(keys, duration) : keys).map((k) => ({ ...k, t: round(k.t, 5), v: round(k.v - base, 5) })) };
       }),
+    };
+    this.loan = undefined;
+    return motion;
+  }
+
+  /** Turns the looks a motion goes through into keys: what each one shows, and the pose that belongs to it. */
+  private wear(switches: Map<string, [number, string][]>, tracks: Map<string, Key[]>, loop: boolean, path: Path) {
+    for (const [group, list] of switches) {
+      const options = this.looks.get(group)!;
+      if (list[0][0] > 0) list.unshift([0, loop ? list.at(-1)![1] : [...options.keys()][0]]);
+      const set = (prop: string, value: (look: { show: string[]; pose: Pose }) => number) => {
+        const keys = list.map(([t, name]) => makeKey(t, value(options.get(name)!), "hold"));
+        if (keys.some((k) => k.v !== this.rest(prop))) tracks.set(prop, keys);
+      };
+      const looks = [...options.values()];
+      for (const id of new Set(looks.flatMap((l) => l.show))) {
+        if (tracks.has(`${id}.opacity`)) this.stop(path, `"${id}" is shown and hidden by its look, so this motion can't move its opacity too`);
+        set(`${id}.opacity`, (l) => (l.show.includes(id) ? this.full.get(id)! : 0));
+      }
+      for (const name of new Set(looks.flatMap((l) => Object.keys(l.pose)))) {
+        const at = ["looks", group];
+        if (isColorProp(name)) {
+          for (const prop of this.painted(name, at))
+            for (const [p] of this.tints(prop, looks.map((l) => l.pose[name]).filter((c) => c !== undefined), at))
+              set(p, (l) => (l.pose[name] !== undefined && this.tints(prop, [l.pose[name]], at)[0]?.[0] === p ? 1 : 0));
+          continue;
+        }
+        // The motion's own keys for the same property win.
+        for (const { prop, by } of this.expand(name, at))
+          if (!tracks.has(prop)) set(prop, (l) => (l.pose[name] === undefined ? this.rest(prop) : (l.pose[name] as number) * by));
+      }
+    }
+  }
+
+  /** How late each part is, given lags by name. Along a hose the lag grows from nothing at the root, and whatever hangs on its end is as late as the end. */
+  private trail(lag: Record<string, number> | undefined, path: Path): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const [name, seconds] of Object.entries(lag ?? {})) {
+      for (const { id } of this.sides(name, [...path, name])) {
+        const hose = this.hoses.get(id);
+        if (!hose) {
+          out.set(id, seconds);
+          continue;
+        }
+        hose.joints.forEach((joint, k) => out.set(joint, (seconds * k) / hose.joints.length));
+        for (const part of [hose.end, ...this.sources.filter((p) => p.parent === hose.end).map((p) => p.id)]) out.set(part, seconds);
+      }
+    }
+    return out;
+  }
+
+  /** The same name on the other side, and whether its value changes sign there. */
+  private across(name: string): [string, number] {
+    const [id, prop] = name.split(".");
+    if (id.endsWith("*")) return [name, 1];
+    const other = id.replace(/[LR]$/, (s) => (s === "L" ? "R" : "L"));
+    return [`${other !== id && (this.index.has(other) || !this.index.has(id)) ? other : id}${prop === undefined ? "" : `.${prop}`}`, isSided(prop) ? -1 : 1];
+  }
+
+  private swapped(beat: Beat, shift: number): Beat {
+    const turn = beat.angle ?? VERBS[beat.do ?? ""]?.options.angle;
+    return {
+      ...beat,
+      ...(beat.at !== undefined && { at: beat.at + shift }),
+      ...(beat.part !== undefined && { part: this.across(beat.part)[0] }),
+      ...(turn !== undefined && { angle: -turn }),
+      ...(beat.look && { look: Object.fromEntries(Object.entries(beat.look).map(([group, name]) => [this.across(group)[0], name])) }),
+      ...(beat.lag && { lag: Object.fromEntries(Object.entries(beat.lag).map(([name, v]) => [this.across(name)[0], v])) }),
+      ...(beat.pose && { pose: Object.fromEntries(Object.entries(beat.pose).map(([name, v]) => {
+        const [other, sign] = this.across(name);
+        return [other, typeof v === "number" ? v * sign : v];
+      })) }),
     };
   }
 
-  private targets(beat: Beat, needs: (keyof NonNullable<Source["rig"]>)[], path: Path): string[] {
+  private targets(beat: Beat, needs: (keyof Rig)[], path: Path): { parts: string[]; sign: number }[] {
     if (beat.part !== undefined) {
       if (needs.length !== 1) this.stop([...path, "part"], `"${beat.do}" doesn't act on a single part`);
-      this.part(beat.part, [...path, "part"]);
-      return [beat.part];
+      return this.sides(beat.part, [...path, "part"]).map(({ id, sign }) => ({ parts: [id], sign }));
     }
-    return needs.flatMap((role) => {
-      const value = this.src.rig?.[role];
+    const parts: string[] = [];
+    for (const role of needs) {
+      const value = this.rig[role];
+      if (!value?.length && this.loan) return [];
       if (!value?.length) this.stop([...path, "do"], `"${beat.do}" needs "rig": {"${role}": ...} to say which part is the ${role}`);
-      return value;
-    });
+      parts.push(...(typeof value === "string" ? [value] : value));
+    }
+    return [{ parts, sign: 1 }];
   }
 
   private key(tracks: Map<string, Key[]>, prop: string, start: number, end: number, value: number, ease: SourceEase, path: Path) {
@@ -506,10 +840,36 @@ class Compiler {
     return [...new Set(values)].filter((c) => typeof own !== "string" || c !== full(own)).map((c) => [`${prop}${c}`, values.map((v) => (v === c ? 1 : 0))]);
   }
 
-  private expand(prop: string, path: Path): string[] {
-    const props = prop.endsWith(".scale") ? [`${prop}X`, `${prop}Y`] : [prop];
-    for (const p of props) this.slot(p, path);
-    return props;
+  /** The parts a name stands for. "hand*" is both hands. */
+  private sides(name: string, path: Path): { id: string; sign: number }[] {
+    const ids = name.endsWith("*") ? ["L", "R"].map((side) => name.slice(0, -1) + side) : [name];
+    const found = ids.filter((id) => this.index.has(id));
+    if (!found.length && !this.loan) this.part(ids[0], path);
+    return found.map((id) => ({ id, sign: name.endsWith("*") && id.endsWith("R") ? -1 : 1 }));
+  }
+
+  /** Which fills or strokes a name stands for. */
+  private painted(name: string, path: Path): string[] {
+    const [id, of] = name.split(".");
+    return this.sides(id, path).map((s) => `${s.id}.${of}`);
+  }
+
+  /** The properties a name stands for: both sides of "hand*", both scales of "scale", and every joint of a hose. */
+  private expand(name: string, path: Path, unit = this.loan?.scale ?? 1): Move[] {
+    const [part, prop, extra] = String(name).split(".");
+    if (!prop || extra !== undefined) this.stop(path, `"${name}" should look like "part.property", for example "head.rotate"`);
+    return this.sides(part, path).flatMap(({ id, sign }): Move[] => {
+      const by = (isSided(prop) ? sign : 1) * (prop === "x" || prop === "y" ? unit : 1);
+      const hose = this.hoses.get(id);
+      if (hose && prop === "curl") return hose.joints.slice(1).map((joint, k) => ({ prop: `${joint}.rotate`, by: by * hose.share[k] }));
+      if (hose && prop === "stretch")
+        return [...hose.joints.slice(1), hose.end].flatMap((joint, k) => ["x", "y"].map((axis, n) => ({ prop: `${joint}.${axis}`, by: hose.points[k + 1][n] - hose.points[k][n] })));
+      const target = hose && /^(x|y|rotate|scale[XY]?|opacity)$/.test(prop) ? hose.joints[0] : id;
+      if (this.loan && !prop.includes("#") && prop !== "scale" && !PROPS.includes(prop) && !this.morphNames[this.index.get(target)!].includes(prop)) return [];
+      const moves = prop === "scale" ? [{ prop: `${target}.scaleX`, by }, { prop: `${target}.scaleY`, by }] : [{ prop: `${target}.${prop}`, by }];
+      for (const m of moves) this.slot(m.prop, path);
+      return moves;
+    });
   }
 
   private slot(name: string, path: Path): number {
@@ -527,7 +887,7 @@ class Compiler {
       code = MORPH + this.morphNames[part].length + k;
     } else if ((prop === "start" || prop === "end") && !this.sources[part].stroke) this.stop(path, `"${id}" has no stroke, and "${prop}" is about how much of a stroke is drawn`);
     if (code < 0) {
-      const known = [...PROPS, "scale", ...this.morphNames[part]];
+      const known = [...PROPS, "scale", ...(this.hoses.has(id) ? ["curl", "stretch"] : []), ...this.morphNames[part]];
       this.stop(path, `"${id}" has no property "${prop}"${suggest(prop, known)} It has ${known.join(", ")}`);
     }
     const found = this.slots.findIndex((s) => s.part === part && s.prop === code);
@@ -540,8 +900,10 @@ class Compiler {
     const layer = this.src.layers![id];
     const path: Path = ["layers", id];
     this.fields(layer, path, "layer");
-    if (!isObject(layer.states)) this.stop([...path, "states"], "must be an object of states");
-    const names = Object.keys(layer.states);
+    const { start, states } = layer;
+    if (!isObject(states)) this.stop([...path, "states"], "must be an object of states");
+    if (start === undefined) this.stop(path, 'needs a "start": the state to begin in');
+    const names = Object.keys(states);
     const state = (name: string, at: Path) => {
       const i = names.indexOf(name);
       if (i < 0) this.stop(at, `no state called "${name}" in this layer${suggest(name, names)}`);
@@ -555,10 +917,10 @@ class Compiler {
     const motions = Object.keys(this.src.motions ?? {});
     return {
       id,
-      start: state(layer.start, [...path, "start"]),
+      start: state(start, [...path, "start"]),
       on: on(layer.on, [...path, "on"]),
       states: names.map((name) => {
-        const s = layer.states[name];
+        const s = states[name];
         const at = [...path, "states", name];
         this.fields(s, at, "state");
         const motion = s.motion === undefined ? -1 : motions.indexOf(s.motion);
@@ -609,7 +971,7 @@ class Compiler {
   }
 
   private error(path: Path, message: string) {
-    this.problems.push({ level: "error", path, message });
+    this.problems.push({ level: "error", path, message: this.loan ? `in "${this.loan.from}": ${message}` : message });
   }
 
   private warn(path: Path, message: string) {
@@ -627,8 +989,29 @@ function makeKey(t: number, v: number, ease: SourceEase): Key {
   return e ? { t, v, e: e.map((n) => round(n, 5)) } : { t, v };
 }
 
+/** Moves the end of a loop that runs past `duration`, because its part trails behind, to the start of the next round. */
+function wrap(keys: Key[], duration: number): Key[] {
+  const over = keys.findIndex((k) => k.t > duration + 1e-6);
+  if (over < 1) return keys;
+  const STEP = 1 / 60;
+  const from = keys[over - 1].t;
+  const times = Array.from({ length: Math.ceil((keys.at(-1)!.t - from) / STEP) }, (_, k) => from + (k + 1) * STEP).concat(duration, keys.at(-1)!.t).sort((a, b) => a - b);
+  const straight = times.filter((t, k) => t <= keys.at(-1)!.t && (!k || t - times[k - 1] > 1e-6)).map((t): Key => ({ t, v: sample(keys, t) }));
+  const carried = straight.filter((k) => k.t >= duration - 1e-9).map((k) => ({ ...k, t: Math.max(0, k.t - duration) }));
+  return [...carried, ...keys.slice(0, over).filter((k) => k.t > carried.at(-1)!.t + 1e-6), ...straight.filter((k) => k.t <= duration + 1e-9)];
+}
+
+/** Whether a part goes all the way round, and so ends where it began. */
+const turned = (prop: string, keys: Key[]) => {
+  const by = keys.at(-1)!.v - keys[0].v;
+  return prop.endsWith(".rotate") && Math.abs(by) > 1 && Math.abs(by % 360) < 1e-6;
+};
+
+/** Properties that point the other way on the other side of a character. */
+const isSided = (prop: string) => prop === "x" || prop === "rotate" || prop === "curl";
 const defined = <T extends object>(value: T) => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isAlong = (shape: unknown): shape is Along => isObject(shape) && "along" in shape;
 const isColorProp = (prop: string) => /\.(fill|stroke)$/.test(prop);
 const isVec = (v: unknown): v is Vec => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite);
 const round = (v: number, digits = 3) => Number(v.toFixed(digits)) + 0;

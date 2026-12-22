@@ -6,6 +6,10 @@ export interface Stage {
   /** Average leg length, or 0 for a character without legs. */
   legs: number;
   to(prop: string, start: number, end: number, value: number, ease?: SourceEase): void;
+  /** Puts a property at a value from this moment, or from the beginning if nothing has moved it before. */
+  from(prop: string, time: number, value: number): void;
+  /** Where a property is by the end of everything so far. */
+  now(prop: string): number;
   /** Every property this motion has moved away from rest so far. */
   displaced(): string[];
   rest(prop: string): number;
@@ -50,6 +54,9 @@ function squash(stage: Stage, part: string, start: number, end: number, height: 
   stage.to(`${part}.scaleY`, start, end, height, ease);
   stage.to(`${part}.scaleX`, start, end, 1 / Math.sqrt(height), ease);
 }
+
+/** Rest, or for something that has turned right round, the nearest full turn. */
+const home = (stage: Stage, prop: string) => (prop.endsWith(".rotate") ? 360 * Math.round(stage.now(prop) / 360) : stage.rest(prop));
 
 const takeoff = (start: number, end: number) => start + Math.min(0.09, (end - start) * 0.2);
 
@@ -108,7 +115,7 @@ export const VERBS: Record<string, Verb> = {
     run(stage, { times }, start, end) {
       // Only movement wobbles. A mouth or a fade that overshot would turn inside out.
       for (const prop of stage.displaced())
-        stage.to(prop, start, end, stage.rest(prop), /\.(x|y|rotate|scaleX|scaleY)$/.test(prop) ? { spring: times } : "out");
+        stage.to(prop, start, end, home(stage, prop), /\.(x|y|rotate|scaleX|scaleY)$/.test(prop) ? { spring: times } : "out");
     },
   },
   hold: {
@@ -173,6 +180,66 @@ export const VERBS: Record<string, Verb> = {
         stage.to(`${part}.rotate`, start + i * step, start + (i + 1) * step, value, "sine");
       }
       stage.to(`${part}.rotate`, end - step, end, 0, "sine");
+    },
+  },
+  pop: {
+    for: 0.38,
+    options: {},
+    needs: ["body"],
+    help: "Appears: grows from nothing and overshoots a little. Hidden until it starts. Follow with vanish to hide it again.",
+    run(stage, _, start, end, [part]) {
+      for (const prop of ["scaleX", "scaleY"]) {
+        stage.from(`${part}.${prop}`, start, 0);
+        stage.to(`${part}.${prop}`, start, end, 1, "overshoot");
+      }
+      stage.from(`${part}.opacity`, start, 0);
+      stage.to(`${part}.opacity`, start, start + (end - start) * 0.3, stage.rest(`${part}.opacity`), "out");
+    },
+  },
+  vanish: {
+    for: 0.2,
+    options: {},
+    needs: ["body"],
+    help: "Disappears: shrinks to nothing, quicker than it came.",
+    run(stage, _, start, end, [part]) {
+      for (const prop of ["scaleX", "scaleY"]) stage.to(`${part}.${prop}`, start, end, 0, "in");
+      stage.to(`${part}.opacity`, start + (end - start) * 0.5, end, 0, "in");
+    },
+  },
+  draw: {
+    for: 0.4,
+    options: {},
+    needs: ["body"],
+    help: "Draws a stroke from its first point to its last, as a pen would. Hidden until it starts.",
+    run(stage, _, start, end, [part]) {
+      stage.from(`${part}.start`, start, 0);
+      stage.from(`${part}.end`, start, 0);
+      stage.to(`${part}.end`, start, end, 1, "inOut");
+    },
+  },
+  spin: {
+    for: 0.9,
+    options: { angle: 360 },
+    needs: ["body"],
+    help: "Turns at a steady speed. Loops cleanly after full turns. Mark a loader \"essential\" so that it still turns with reduced motion.",
+    run(stage, { angle }, start, end, [part]) {
+      stage.to(`${part}.rotate`, start, end, stage.now(`${part}.rotate`) + angle, "linear");
+    },
+  },
+  pulse: {
+    for: 0.5,
+    options: { amount: 0.08, times: 1 },
+    needs: ["body"],
+    help: "Grows a little and comes back, to draw the eye. Loops cleanly.",
+    run(stage, { amount, times }, start, end, [part]) {
+      const cycle = (end - start) / times;
+      for (let i = 0; i < times; i++) {
+        const t = start + i * cycle;
+        for (const prop of ["scaleX", "scaleY"]) {
+          stage.to(`${part}.${prop}`, t, t + cycle * 0.4, 1 + amount, "out");
+          stage.to(`${part}.${prop}`, t + cycle * 0.4, t + cycle, 1, "sine");
+        }
+      }
     },
   },
 };

@@ -10,6 +10,7 @@ import { EASES, VERBS } from "../verbs.ts";
 interface Remote {
   file: string;
   source: Source | null;
+  libraries: Record<string, Source>;
   problems: (Problem & { line: number })[];
   notes: Note[];
   canUndo: boolean;
@@ -77,7 +78,7 @@ async function refresh() {
 
 /** Rebuilds the character, keeping the last good one if the new source has mistakes. */
 function recompile(next = source) {
-  const result = compile(next);
+  const result = compile(next, remote.libraries);
   if (!result.doc) {
     message = result.problems.find((p) => p.level === "error")!.message;
     return;
@@ -232,13 +233,16 @@ $("#write .cancel").addEventListener("click", () => {
 
 // Timeline
 
+/** The beats of the motion on show. A borrowed motion has them in the file it comes from. */
+const beats = (): Beat[] => (source.motions?.[view] ?? Object.values(remote.libraries).find((l) => l.motions?.[view])?.motions![view])?.beats ?? [];
+
 /** The same start-time rule the compiler uses: each beat follows the one before it unless it says otherwise. */
 function schedule(): { start: number; end: number; lane: number }[] {
   let clock = 0;
   const lanes: number[] = [];
-  return (source.motions?.[view]?.beats ?? []).map((b) => {
+  return beats().map((b) => {
     const start = b.at ?? clock;
-    clock = start + (b.for ?? (b.do ? VERBS[b.do].for : 0.3));
+    clock = start + (b.for ?? (b.do ? VERBS[b.do].for : b.pose ? 0.3 : 0));
     let lane = lanes.findIndex((end) => end <= start + 1e-6);
     if (lane < 0) lane = lanes.length;
     lanes[lane] = clock;
@@ -251,15 +255,15 @@ function renderTimeline() {
   if (view === LIVE) return;
   $("#play").textContent = playing ? "Pause" : "Play";
   const { duration } = motion();
-  const beats = source.motions![view].beats ?? [];
+  const list = beats();
   const lanes: HTMLElement[] = [];
   schedule().forEach(({ start, end, lane }, i) => {
     lanes[lane] ??= el("div", { class: "lane" });
-    const block = el("button", { class: "beat", pressed: i === beat, title: beats[i].do ? VERBS[beats[i].do].help : "Moves to a pose", onclick: () => {
+    const block = el("button", { class: "beat", pressed: i === beat, title: list[i].do ? VERBS[list[i].do].help : "Moves to a pose", onclick: () => {
       beat = beat === i ? -1 : i;
       part = "";
       render();
-    } }, beats[i].do ?? "pose");
+    } }, list[i].do ?? (list[i].pose ? "pose" : list[i].send ?? "look"));
     block.style.left = `${(start / duration) * 100}%`;
     block.style.width = `${(Math.min(end - start, duration - start) / duration) * 100}%`;
     lanes[lane].append(block);
@@ -413,14 +417,22 @@ function beatPanel(): HTMLElement {
   return section;
 }
 
+/** The entry in the file that a part comes from: joints belong to their hose, and a twin to the part it mirrors. */
+function origin(id: string): number {
+  const own = id.split(":")[0];
+  const i = source.parts.findIndex((p) => p.id === own);
+  return i >= 0 ? i : source.parts.findIndex((p) => p.mirror === "twin" && p.id === own.replace(/R$/, "L"));
+}
+
 function partPanel(): HTMLElement {
-  const i = source.parts.findIndex((p) => p.id === part);
+  const i = origin(part);
   const p = source.parts[i];
   const [ox, oy] = p.offset ?? [0, 0];
   const path: Path = ["parts", i, "offset"];
   const parents = [];
   for (let q = source.parts.find((k) => k.id === p.parent); q; q = source.parts.find((k) => k.id === q!.parent)) parents.push(q.id);
   const section = el("section", {}, el("h2", {}, p.id));
+  if (p.mirror === "twin") section.append(el("p", { class: "hint" }, "Its twin on the other side moves with it."));
   if (parents.length) {
     const line = el("p", { class: "hint" }, "Attached to ");
     parents.forEach((id, n) => line.append(n ? ", then " : "", el("button", { class: "link", onclick: () => { part = id; render(); } }, id)));
@@ -437,7 +449,8 @@ function renderPanel() {
   const sections: HTMLElement[] = [];
   if (message) sections.push(el("p", { class: "error", role: "alert" } as never, message));
   if (view !== LIVE) {
-    if (beat >= 0 && source.motions![view].beats?.[beat]) sections.push(beatPanel());
+    if (!source.motions?.[view]) sections.push(el("p", { class: "hint" }, "This motion is borrowed. To change it here, copy it into the file under the same name."));
+    else if (beat >= 0 && source.motions[view].beats?.[beat]) sections.push(beatPanel());
     else if (part) sections.push(partPanel());
     else sections.push(el("p", { class: "hint" }, "Select a beat in the timeline or a part of the character to adjust it."));
   }
@@ -458,7 +471,7 @@ function renderPanel() {
     el("button", { class: "jump", onclick: () => { playing = false; show(n.motion, n.time); } }, n.text, el("small", {}, `${n.motion} at ${n.time.toFixed(2)}s${n.part ? ` on ${n.part}` : ""}`)),
     el("button", { class: "done", onclick: () => send("/done", { id: n.id }) }, "Done")))));
   sections.push(notes);
-  const warnings = remote.problems.filter((p) => p.level === "warning");
+  const warnings = remote.problems.filter((p) => p.level !== "error");
   if (warnings.length) sections.push(el("section", {}, el("h2", {}, "Problems found"), el("ul", {}, ...warnings.map((p) => el("li", { class: p.level }, `${p.path[0] === "motions" ? `${p.path[1]}: ` : ""}${p.message} (line ${p.line})`)))));
   const focused = document.activeElement?.ariaLabel;
   $("#panel").replaceChildren(...sections);

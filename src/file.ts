@@ -1,6 +1,8 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { applyEdits, findNodeAtLocation, modify, parseTree, getNodeValue, printParseErrorCode } from "jsonc-parser";
 import type { Node, ParseError } from "jsonc-parser";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
 import { checkMotion } from "./checks.ts";
 import { compile } from "./compile.ts";
 import type { Doc } from "./doc.ts";
@@ -11,10 +13,34 @@ export interface Loaded {
   source: Source | null;
   doc: Doc | null;
   problems: (Problem & { line: number })[];
+  /** The files its moves are borrowed from, by the names it uses for them. */
+  libraries: Record<string, Source>;
+}
+
+/** The sets of moves that come with this package. */
+const MOVES = fileURLToPath(new URL("../moves/", import.meta.url));
+
+export const builtIn = () => readdirSync(MOVES).map((name) => name.replace(/\.json$/, ""));
+
+export const library = (name: string, folder = ".") =>
+  getNodeValue(parseTree(readFileSync(/[./]/.test(name) ? resolve(folder, name) : `${MOVES}${name}.json`, "utf8"), [], { allowTrailingComma: true })!) as Source;
+
+/** Reads what a file borrows. What can't be found is left out, and the compiler says so at the line that asks for it. */
+function borrowed(source: Source, folder: string): Record<string, Source> {
+  const libraries: Record<string, Source> = {};
+  for (const entry of Array.isArray(source.use) ? source.use : []) {
+    const name = typeof entry === "string" ? entry : String(entry?.from);
+    try {
+      libraries[name] = library(name, folder);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  return libraries;
 }
 
 /** Reads and compiles source text. Comments and trailing commas are allowed. */
-export function load(text: string, motion = false): Loaded {
+export function load(text: string, motion = false, file = "."): Loaded {
   const errors: ParseError[] = [];
   const tree = parseTree(text, errors, { allowTrailingComma: true });
   const lineAt = (offset: number) => text.slice(0, offset).split("\n").length;
@@ -22,12 +48,13 @@ export function load(text: string, motion = false): Loaded {
     const problems = errors.map((e) => ({
       level: "error" as const, path: [], line: lineAt(e.offset), message: `not valid JSON: ${printParseErrorCode(e.error)}`,
     }));
-    return { text, source: null, doc: null, problems };
+    return { text, source: null, doc: null, problems, libraries: {} };
   }
   const source = getNodeValue(tree) as Source;
-  const { doc, problems } = compile(source);
-  if (doc && motion) problems.push(...checkMotion(doc, source.rig?.feet));
-  return { text, source, doc, problems: problems.map((p) => ({ ...p, line: lineAt(locate(tree, p.path).offset) })) };
+  const libraries = borrowed(source, dirname(file));
+  const { doc, problems, rig } = compile(source, libraries);
+  if (doc && motion) problems.push(...checkMotion(doc, rig));
+  return { text, source, doc, libraries, problems: problems.map((p) => ({ ...p, line: lineAt(locate(tree, p.path).offset) })) };
 }
 
 /** The node at a path, or the closest one above it that exists. */
