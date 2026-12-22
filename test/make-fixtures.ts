@@ -82,7 +82,12 @@ export function makeFixtures(): Map<string, string | Buffer> {
 
 export const fixtureFolder = fileURLToPath(new URL("../swift/Tests/LimberTests/Fixtures/", import.meta.url));
 
+/** What both example apps play. */
+export const compiledExample = fileURLToPath(new URL("../examples/gami/gami.compiled.json", import.meta.url));
+
 if (import.meta.main) {
   mkdirSync(fixtureFolder, { recursive: true });
-  for (const [name, content] of makeFixtures()) writeFileSync(fixtureFolder + name, content);
+  const files = makeFixtures();
+  for (const [name, content] of files) writeFileSync(fixtureFolder + name, content);
+  writeFileSync(compiledExample, files.get("gami.json")!);
 }

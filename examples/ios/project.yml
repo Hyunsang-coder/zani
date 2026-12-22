@@ -1,0 +1,19 @@
+name: GamiExample
+options:
+  bundleIdPrefix: dev.limber
+  deploymentTarget: { iOS: "17.0" }
+packages:
+  Limber: { path: ../.. }
+targets:
+  GamiExample:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      - path: ../gami/gami.compiled.json
+        buildPhase: resources
+    dependencies: [{ package: Limber }]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      SWIFT_VERSION: "5.0"

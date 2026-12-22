@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gami on the web</title>
+<style>
+  body { margin: 0; height: 100dvh; display: grid; place-items: center; background: #dfeee6; }
+  canvas { width: min(90vw, 400px); height: min(99vw, 440px); touch-action: manipulation; }
+</style>
+<canvas role="img" aria-label="Gami, a persimmon. Tap to make it hop, or tap a leaf to ruffle it."></canvas>
+<script type="module">
+  // Run `npm run build`, then serve the repository folder and open /examples/web/.
+  import { mount } from "../../dist/web.js";
+
+  const doc = await (await fetch("../gami/gami.compiled.json")).json();
+  const gami = mount(document.querySelector("canvas"), doc);
+  addEventListener("pointermove", (event) => {
+    gami.set("lookX", (event.clientX / innerWidth) * 2 - 1);
+    gami.set("lookY", (event.clientY / innerHeight) * 2 - 1);
+  });
+</script>
+</html>

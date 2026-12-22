@@ -355,7 +355,7 @@ class Compiler {
       const at: Path = [...path, "beats", i];
       this.fields(beat, at, "beat");
       const verb = beat.do === undefined ? undefined : VERBS[beat.do];
-      if (beat.do !== undefined && !verb) this.stop([...at, "do"], `no verb called "${beat.do}"${suggest(beat.do, Object.keys(VERBS))}. Verbs: ${Object.keys(VERBS).join(", ")}`);
+      if (beat.do !== undefined && !verb) this.stop([...at, "do"], `no verb called "${beat.do}"${suggest(beat.do, Object.keys(VERBS))} Verbs: ${Object.keys(VERBS).join(", ")}`);
       if (!verb && !beat.pose) this.stop(at, 'needs a "do" verb, a "pose", or both');
       const length = beat.for ?? verb?.for ?? 0.3;
       if (!(length > 0)) this.stop([...at, "for"], "must be a number of seconds above 0");
@@ -448,7 +448,7 @@ class Compiler {
   }
 
   private checkEase(ease: SourceEase, path: Path) {
-    if (typeof ease === "string" && !(ease in EASES)) this.stop(path, `no ease called "${ease}"${suggest(ease, Object.keys(EASES))}. Eases: ${Object.keys(EASES).join(", ")}`);
+    if (typeof ease === "string" && !(ease in EASES)) this.stop(path, `no ease called "${ease}"${suggest(ease, Object.keys(EASES))} Eases: ${Object.keys(EASES).join(", ")}`);
     if (Array.isArray(ease) && !(ease.length === 4 && ease.every(Number.isFinite) && ease[0] >= 0 && ease[0] <= 1 && ease[2] >= 0 && ease[2] <= 1))
       this.stop(path, "a curve is [x1, y1, x2, y2] with x1 and x2 between 0 and 1");
     if (isObject(ease) && !((ease as { spring: number }).spring > 0)) this.stop(path, 'a spring is {"spring": number of wobbles}, above 0');
@@ -474,7 +474,7 @@ class Compiler {
     const code = morph >= 0 ? MORPH + morph : PROPS.indexOf(prop);
     if (code < 0) {
       const known = [...PROPS, "scale", ...this.morphNames[part]];
-      this.stop(path, `"${id}" has no property "${prop}"${suggest(prop, known)}. It has ${known.join(", ")}`);
+      this.stop(path, `"${id}" has no property "${prop}"${suggest(prop, known)} It has ${known.join(", ")}`);
     }
     const found = this.slots.findIndex((s) => s.part === part && s.prop === code);
     return found >= 0 ? found : this.slots.push({ part, prop: code }) - 1;
@@ -531,7 +531,7 @@ class Compiler {
 
   private input(name: string, path: Path, type?: string) {
     const { inputs = {} } = this.src;
-    if (!(name in inputs)) this.stop(path, `no input called "${name}"${suggest(name, Object.keys(inputs))}. Declare it under "inputs"`);
+    if (!(name in inputs)) this.stop(path, `no input called "${name}"${suggest(name, Object.keys(inputs))} Declare it under "inputs"`);
     if (type === "trigger" && inputs[name] !== "trigger") this.stop(path, `"${name}" must be a trigger to be used here`);
     if (type === "number" && typeof inputs[name] !== "number") this.stop(path, `"${name}" must be a number to be used here`);
   }
@@ -551,7 +551,7 @@ class Compiler {
     if (!isObject(value)) this.stop(path, "must be an object");
     const known = FIELDS[kind].split(" ");
     for (const key of Object.keys(value))
-      if (!known.includes(key)) this.error([...path, key], `unknown field "${key}"${suggest(key, known)}. A ${kind} can have ${known.join(", ")}`);
+      if (!known.includes(key)) this.error([...path, key], `unknown field "${key}"${suggest(key, known)} A ${kind} can have ${known.join(", ")}`);
   }
 
   private error(path: Path, message: string) {
@@ -589,5 +589,5 @@ function suggest(name: string, known: string[]): string {
     return row[b.length];
   };
   const best = known.map((k) => [distance(String(name).toLowerCase(), k.toLowerCase()), k] as const).sort((a, b) => a[0] - b[0])[0];
-  return best && best[0] <= Math.max(2, Math.ceil(String(name).length / 3)) ? `. Did you mean "${best[1]}"?` : "";
+  return best && best[0] <= Math.max(2, Math.ceil(String(name).length / 3)) ? `. Did you mean "${best[1]}"?` : ".";
 }
