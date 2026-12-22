@@ -888,7 +888,7 @@ class Compiler {
       const hose = this.hoses.get(id);
       if (hose && prop === "curl") return hose.joints.slice(1).map((joint, k) => ({ prop: `${joint}.rotate`, by: by * hose.share[k] }));
       if (hose && prop === "stretch")
-        return [...hose.joints.slice(1), hose.end].flatMap((joint, k) => ["x", "y"].map((axis, n) => ({ prop: `${joint}.${axis}`, by: hose.points[k + 1][n] - hose.points[k][n] })));
+        return [...hose.joints.slice(1), hose.end].flatMap((joint, k) => ["x", "y"].map((axis, n) => ({ prop: `${joint}.${axis}`, by: by * (hose.points[k + 1][n] - hose.points[k][n]) })));
       const target = hose && /^(x|y|rotate|scale[XY]?|opacity)$/.test(prop) ? hose.joints[0] : id;
       if (this.loan && !prop.includes("#") && prop !== "scale" && !PROPS.includes(prop) && !this.morphNames[this.index.get(target)!].includes(prop)) return [];
       const moves = prop === "scale" ? [{ prop: `${target}.scaleX`, by }, { prop: `${target}.scaleY`, by }] : [{ prop: `${target}.${prop}`, by }];
