@@ -2,7 +2,7 @@
   "limber": 1,
   "name": "Moves for cats, dogs and other animals that sit facing you",
   "size": [1000, 1060],
-  "parts": [{ "id": "root", "pivot": [500, 1000] }, { "id": "head", "pivot": [500, 736] }, { "id": "armL", "pivot": [424, 784], "tip": [454, 944] }],
+  "parts": [{ "id": "root", "pivot": [500, 1000] }, { "id": "head", "pivot": [500, 736] }, { "id": "armL", "pivot": [424, 784], "tip": [454, 944] }, { "id": "tail", "pivot": [600, 950], "tip": [762, 758] }],
   "inputs": {
     "hello": "trigger", "cheer": "trigger", "surprise": "trigger", "yawn": "trigger", "pet": "trigger", "groom": "trigger",
     "kneading": false, "crying": false, "panicking": false, "thinking": false, "listening": false, "loafing": false,

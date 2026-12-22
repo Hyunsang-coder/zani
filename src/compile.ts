@@ -1,7 +1,7 @@
 import { END, MORPH, OPACITY } from "./doc.ts";
 import type { Condition, Doc, Key, Limb, Motion, Paint, Part, Slot } from "./doc.ts";
-import { borrow, hang } from "./moves.ts";
-import type { Loan } from "./moves.ts";
+import { borrow, turn } from "./moves.ts";
+import type { Line, Loan } from "./moves.ts";
 import { along, bounds, ellipse, join, limbCurve, measure, parsePath, rect, reflect, subdivide } from "./path.ts";
 import type { Contour } from "./path.ts";
 import { TICK, sample } from "./player.ts";
@@ -116,7 +116,7 @@ class Compiler {
     if (src.use) {
       src.use.forEach((u, i) => typeof u === "string" || this.fields(u, ["use", i], "use"));
       const has = (id: string) => (id.endsWith("*") ? this.index.has(`${id.slice(0, -1)}L`) || this.index.has(`${id.slice(0, -1)}R`) : this.index.has(id));
-      ({ source: src, loans: this.loans } = borrow(src, this.libraries, has, this.stature(), this.arm(), (i, message) => this.stop(["use", i], message)));
+      ({ source: src, loans: this.loans } = borrow(src, this.libraries, has, this.stature(), (id) => this.line(id), (i, message) => this.stop(["use", i], message)));
       this.src = src;
     }
     if (this.problems.some((p) => p.level === "error")) throw new Stop();
@@ -338,14 +338,14 @@ class Compiler {
     return root && head && root[1] > head[1] ? root[1] - head[1] : undefined;
   }
 
-  /** How far the left arm stands out from the body at rest, if that can be told. */
-  private arm(): number | undefined {
-    const i = this.index.get("armL");
+  /** Where a limb runs at rest, if that can be told. */
+  private line(id: string): Line | undefined {
+    const i = this.index.get(id);
     if (i === undefined) return undefined;
-    const points = this.hoses.get("armL")?.points;
+    const points = this.hoses.get(id)?.points;
     const { tip } = this.sources[i];
     const [from, to] = points ? [points[0], points.at(-1)!] : [this.pivots[i], tip && ([tip[0] + this.shifts[i][0], tip[1] + this.shifts[i][1]] as Vec)];
-    return to && hang(from, to);
+    return to && [from, to];
   }
 
   /** The hose a part is drawn along, if any. */
@@ -872,7 +872,7 @@ class Compiler {
     const [part, prop, extra] = String(name).split(".");
     if (!prop || extra !== undefined) this.stop(path, `"${name}" should look like "part.property", for example "head.rotate"`);
     return this.sides(part, path).flatMap(({ id, sign }): Move[] => {
-      const by = (isSided(prop) ? sign : 1) * (prop === "x" || prop === "y" ? unit : prop === "rotate" && /^arm[LR]$/.test(id) ? (this.loan?.lift ?? 1) : 1);
+      const by = (isSided(prop) ? sign : 1) * (prop === "x" || prop === "y" ? unit : turn(this.loan, id, prop));
       const hose = this.hoses.get(id);
       if (hose && prop === "curl") return hose.joints.slice(1).map((joint, k) => ({ prop: `${joint}.rotate`, by: by * hose.share[k] }));
       if (hose && prop === "stretch")

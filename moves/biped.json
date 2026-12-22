@@ -2,7 +2,7 @@
   "limber": 1,
   "name": "Moves for people and anything else that stands on two legs",
   "size": [1000, 1060],
-  "parts": [{ "id": "root", "pivot": [500, 1000] }, { "id": "head", "pivot": [500, 652] }, { "id": "armL", "pivot": [446, 702], "tip": [403.2, 833.2] }],
+  "parts": [{ "id": "root", "pivot": [500, 1000] }, { "id": "head", "pivot": [500, 652] }, { "id": "armL", "pivot": [446, 702], "tip": [403.2, 833.2] }, { "id": "tail", "pivot": [560, 860], "tip": [700, 700] }],
   "inputs": {
     "hello": "trigger", "cheer": "trigger", "flip": "trigger", "surprise": "trigger", "dancing": false, "crying": false,
     "panicking": false, "talking": false, "lookX": 0, "lookY": 0
@@ -498,9 +498,55 @@
         },
         { "at": 2.95, "for": 0.17, "pose": { "irises.x": 0, "irises.y": 0, "face.x": 0, "fringe.x": 0, "front.x": 0, "ears.x": 0, "hairBack.x": 0 } }
       ]
+    },
+    "tailSway": {
+      "needs": ["tail"],
+      "loop": true,
+      "beats": [
+        { "for": 1.1, "ease": "sine", "pose": { "tail.rotate": -4, "tail.curl": -26 } },
+        { "for": 1.3, "ease": "sine", "pose": { "tail.rotate": 5, "tail.curl": 30 } }
+      ]
+    },
+    "tailWag": {
+      "needs": ["tail"],
+      "beats": [
+        { "for": 0.16, "ease": "sine", "pose": { "tail.rotate": -10, "tail.curl": -34 } },
+        { "for": 0.2, "ease": "sine", "pose": { "tail.rotate": 12, "tail.curl": 40 } },
+        { "for": 0.2, "ease": "sine", "pose": { "tail.rotate": -10, "tail.curl": -34 } },
+        { "for": 0.2, "ease": "sine", "pose": { "tail.rotate": 12, "tail.curl": 40 } },
+        { "for": 0.2, "ease": "sine", "pose": { "tail.rotate": -10, "tail.curl": -34 } },
+        { "for": 0.2, "ease": "sine", "pose": { "tail.rotate": 12, "tail.curl": 40 } },
+        { "for": 0.3, "ease": "sine", "pose": { "tail.rotate": 0, "tail.curl": 0 } }
+      ]
+    },
+    "tailSwish": {
+      "needs": ["tail"],
+      "loop": true,
+      "beats": [
+        { "for": 0.24, "ease": "sine", "pose": { "tail.rotate": -8, "tail.curl": -30 } },
+        { "for": 0.24, "ease": "sine", "pose": { "tail.rotate": 10, "tail.curl": 36 } }
+      ]
+    },
+    "tailDroop": {
+      "needs": ["tail"],
+      "loop": true,
+      "beats": [
+        { "for": 1.2, "ease": "sine", "pose": { "tail.rotate": 34, "tail.curl": 46 } },
+        { "for": 1.2, "ease": "sine", "pose": { "tail.rotate": 38, "tail.curl": 58 } }
+      ]
     }
   },
   "layers": {
+    "tail": {
+      "start": "sway",
+      "on": { "hello": "wag", "cheer": "wag" },
+      "states": {
+        "sway": { "motion": "tailSway", "fade": 0.4, "when": [{ "input": "dancing", "is": true, "to": "swish" }, { "input": "crying", "is": true, "to": "droop" }] },
+        "wag": { "motion": "tailWag", "then": "sway", "fade": 0.2 },
+        "swish": { "motion": "tailSwish", "fade": 0.2, "when": [{ "input": "dancing", "is": false, "to": "sway" }] },
+        "droop": { "motion": "tailDroop", "fade": 0.5, "when": [{ "input": "crying", "is": false, "to": "sway" }] }
+      }
+    },
     "body": {
       "start": "idle",
       "states": {

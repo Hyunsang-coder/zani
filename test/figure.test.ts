@@ -221,6 +221,23 @@ for (const set of ["biped", "pet"]) test(`a "${set}" motion written out for a ch
   for (const [key, v] of before) assert.ok(Math.abs(after.get(key)! - v) < 0.02, `${key}: ${v} became ${after.get(key)}`);
 });
 
+test("a tail gets its own layer, and moves towards the side it is on", () => {
+  const tailed = (path?: string) => make({
+    parts: [...figure().parts!, ...(path ? [{ id: "tail", parent: "body", hose: { path }, shape: { along: "tail", width: 8 }, fill: "#ffcc99" }] : [])],
+    use: ["biped"], motions: {}, layers: undefined, inputs: {},
+  }, { biped: library("biped") });
+  const droop = (doc: Doc) => {
+    const { tracks } = doc.motions.find((m) => m.id === "tailDroop")!;
+    return tracks.map((t) => Math.sign(t.keys.at(-1)!.v));
+  };
+  const [right, left] = [tailed("M130 160L170 120"), tailed("M70 160L30 120")];
+  assert.ok(right.layers.some((l) => l.id === "tail"));
+  assert.ok(droop(right).every((v) => v === 1), "clockwise takes a tail on the right down");
+  assert.ok(droop(left).every((v) => v === -1));
+  assert.ok(!tailed().layers.some((l) => l.id === "tail"));
+  assert.ok(!tailed().motions.some((m) => m.id.startsWith("tail")));
+});
+
 test("scale makes the moves larger or smaller than they would be, and null takes a tap away", () => {
   const lib = { ...moves, taps: { body: "hello", head: "hello" } } as Source;
   const doc = make({ use: [{ from: "moves", scale: 0.5 }], motions: {}, layers: undefined, inputs: {}, taps: { head: null } }, { moves: lib });
