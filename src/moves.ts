@@ -6,21 +6,31 @@ export interface Loan {
   index: number;
   from: string;
   scale: number;
-  /** What to multiply the angles of its arms by, so that they end up pointing the same way. */
-  lift: number;
+  /** What to multiply the moves of its arms by, so that they end up pointing the same way and stay clear of its head. */
+  arms: { rotate: number; curl: number; stretch: number };
   /** -1 if its tail is on the other side of the picture. */
   tail: number;
 }
 
 /** What to multiply a borrowed angle by. The part can be "arm*" too. */
 export const turn = (loan: Loan | undefined, part: string, prop: string) =>
-  !loan ? 1 : prop === "rotate" && /^arm[LR*]$/.test(part) ? loan.lift : part === "tail" && (prop === "rotate" || prop === "curl") ? loan.tail : 1;
+  !loan ? 1 : /^arm[LR*]$/.test(part) ? (loan.arms[prop as keyof Loan["arms"]] ?? 1) : part === "tail" && (prop === "rotate" || prop === "curl") ? loan.tail : 1;
 
 /** From the root of a limb to its end. */
 export type Line = [Vec, Vec];
 
 /** How far an arm on the left stands out from the body, in degrees: 0 hangs straight down, 180 points straight up. */
 export const hang = ([x, y]: Vec, [tx, ty]: Vec) => (Math.atan2(x - tx, ty - y) * 180) / Math.PI;
+
+/** How far an arm can go up before the hand of a stretched arm is behind the head, on the same scale. */
+function clear([root, end]: Line, behind: (x: number, y: number) => boolean): number {
+  const long = Math.hypot(end[0] - root[0], end[1] - root[1]) * 1.3;
+  for (let angle = Math.ceil(hang(root, end)); angle < 180; angle++) {
+    const turn = (angle * Math.PI) / 180;
+    if (behind(root[0] - Math.sin(turn) * long, root[1] + Math.cos(turn) * long)) return angle;
+  }
+  return 180;
+}
 
 /** Writes a borrowed motion the way this character would have it: its own sizes and angles, and only what it has parts and looks for. */
 export function fit(motion: SourceMotion, loan: Loan, parts: string[], rig: Rig, looks: NonNullable<Source["looks"]> = {}): SourceMotion {
@@ -57,7 +67,8 @@ export function fit(motion: SourceMotion, loan: Loan, parts: string[], rig: Rig,
  * file says itself wins, and whatever this character has no parts for is left out.
  */
 export function borrow(
-  src: Source, libraries: Record<string, Source>, has: (part: string) => boolean, stature: number | undefined, line: (part: string) => Line | undefined, fail: (index: number, message: string) => never,
+  src: Source, libraries: Record<string, Source>, has: (part: string) => boolean, stature: number | undefined, line: (part: string) => Line | undefined,
+  behind: (x: number, y: number) => boolean, fail: (index: number, message: string) => never,
 ): { source: Source; loans: Map<string, Loan> } {
   const loans = new Map<string, Loan>();
   const source: Source = { ...src, motions: { ...src.motions }, inputs: { ...src.inputs }, layers: { ...src.layers }, drives: [...(src.drives ?? [])], taps: { ...src.taps } };
@@ -75,7 +86,15 @@ export function borrow(
     };
     const [arms, tails] = [both("armL"), both("tail")];
     // An arm that stands out further at rest has less of the way to go until it points straight up.
-    const lift = arms ? (180 - hang(...arms[0])) / (180 - hang(...arms[1])) : 1;
+    const upTo = (mine: number, theirs: number) => (arms ? (mine - hang(...arms[0])) / (theirs - hang(...arms[1])) : 1);
+    const skull = lib.parts?.find((p) => p.id === "head")?.shape as { ellipse: number[] } | undefined;
+    // Beside a wider head than the one it was made for, an arm goes up less, and straighter and longer to make up for it.
+    const beside = arms && skull ? upTo(clear(arms[0], behind), clear(arms[1], (x, y) => {
+      const [cx, cy, rx, ry] = skull.ellipse;
+      return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1;
+    })) : Infinity;
+    const less = Math.min(1, beside);
+    const reach = { rotate: Math.min(upTo(180, 180), beside), curl: Math.max(0, 3 * less - 2), stretch: 1 / less };
     const tail = tails && (tails[0][1][0] - tails[0][0][0]) * (tails[1][1][0] - tails[1][0][0]) < 0 ? -1 : 1;
     const starts = new Set(Object.values(lib.layers ?? {}).map((l) => l.states![l.start!].motion));
     for (const name of only ?? []) if (!lib.motions?.[name]) fail(index, `"${from}" has no motion called "${name}". It has ${Object.keys(lib.motions ?? {}).join(", ")}`);
@@ -83,7 +102,7 @@ export function borrow(
       const wanted = !only || only.includes(id) || starts.has(id);
       if (!wanted || motions[id] || !(motion.needs ?? []).every(has)) continue;
       motions[id] = motion;
-      loans.set(id, { index, from, scale: size, lift, tail });
+      loans.set(id, { index, from, scale: size, arms: reach, tail });
     }
 
     for (const [id, theirs] of Object.entries(lib.layers ?? {})) {

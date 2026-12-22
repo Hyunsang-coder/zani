@@ -246,6 +246,20 @@ test("scale makes the moves larger or smaller than they would be, and null takes
   assert.deepEqual(doc.taps.map(([part]) => doc.parts[part].id), ["body"]);
 });
 
+test("borrowed arms stay clear of a head that is wider than the one they were made for", () => {
+  const lib: Source = { ...moves, parts: [{ id: "head", pivot: [200, 160], shape: { ellipse: [200, 110, 60, 56] } }, { id: "armL", pivot: [140, 180], tip: [140, 260] }] };
+  const arms = (rx: number, behind = true) => {
+    const source = figure({ use: ["lib"] });
+    source.parts.find((p) => p.id === "head")!.shape = { ellipse: [100, 55, rx, 28] };
+    if (behind) source.parts.unshift(source.parts.splice(source.parts.findIndex((p) => p.id === "armL"), 1)[0]);
+    return compile(source, { lib }).loans.get("wave")!.arms;
+  };
+  assert.deepEqual(arms(28), { rotate: 1, curl: 1, stretch: 1 });
+  const { rotate, curl, stretch } = arms(60);
+  assert.ok(rotate < 0.95 && curl < rotate && stretch > 1);
+  assert.equal(arms(60, false).rotate, 1, "a head can't hide arms drawn in front of it");
+});
+
 test("a borrowed layer can be changed a little without being written out again", () => {
   const doc = make({ use: ["moves"], motions: {}, inputs: {}, layers: { body: { start: "wave" } } }, { moves });
   const player = new Player(doc);

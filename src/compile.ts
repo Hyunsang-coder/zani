@@ -2,7 +2,7 @@ import { END, MORPH, OPACITY } from "./doc.ts";
 import type { Condition, Doc, Key, Limb, Motion, Paint, Part, Slot } from "./doc.ts";
 import { borrow, turn } from "./moves.ts";
 import type { Line, Loan } from "./moves.ts";
-import { along, bounds, ellipse, join, limbCurve, measure, parsePath, rect, reflect, subdivide } from "./path.ts";
+import { along, bounds, contains, ellipse, join, limbCurve, measure, parsePath, rect, reflect, subdivide } from "./path.ts";
 import type { Contour } from "./path.ts";
 import { TICK, sample } from "./player.ts";
 import type { Along, Beat, Path, Pose, Problem, Rig, Shape, Source, SourceEase, SourcePaint, SourcePart, Vec } from "./source.ts";
@@ -116,7 +116,7 @@ class Compiler {
     if (src.use) {
       src.use.forEach((u, i) => typeof u === "string" || this.fields(u, ["use", i], "use"));
       const has = (id: string) => (id.endsWith("*") ? this.index.has(`${id.slice(0, -1)}L`) || this.index.has(`${id.slice(0, -1)}R`) : this.index.has(id));
-      ({ source: src, loans: this.loans } = borrow(src, this.libraries, has, this.stature(), (id) => this.line(id), (i, message) => this.stop(["use", i], message)));
+      ({ source: src, loans: this.loans } = borrow(src, this.libraries, has, this.stature(), (id) => this.line(id), this.head(), (i, message) => this.stop(["use", i], message)));
       this.src = src;
     }
     if (this.problems.some((p) => p.level === "error")) throw new Stop();
@@ -344,8 +344,20 @@ class Compiler {
     if (i === undefined) return undefined;
     const points = this.hoses.get(id)?.points;
     const { tip } = this.sources[i];
-    const [from, to] = points ? [points[0], points.at(-1)!] : [this.pivots[i], tip && ([tip[0] + this.shifts[i][0], tip[1] + this.shifts[i][1]] as Vec)];
+    const placed = ([x, y]: Vec): Vec => [x + this.shifts[i][0], y + this.shifts[i][1]];
+    const [from, to] = points ? [placed(points[0]), placed(points.at(-1)!)] : [this.pivots[i], tip && placed(tip)];
     return to && [from, to];
+  }
+
+  /** What the head covers of the arms behind it. */
+  private head(): (x: number, y: number) => boolean {
+    const [head, arm] = ["head", "armL"].map((id) => this.index.get(id) ?? -1);
+    const inside = (i: number) => {
+      for (let k = i; k >= 0 && this.parts[k].opacity; k = this.parts[k].parent) if (k === head) return true;
+      return false;
+    };
+    const covers = this.sources.flatMap((p, i) => (p.shape && p.fill && i > arm && inside(i) ? [{ outline: this.outline(i, p.shape, this.paths[i]).map((c) => c.pts), shift: this.shifts[i] }] : []));
+    return (x, y) => covers.some(({ outline, shift }) => contains(outline, x - shift[0], y - shift[1]));
   }
 
   /** The hose a part is drawn along, if any. */
