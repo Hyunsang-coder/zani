@@ -12,6 +12,9 @@ export const TICK = 1 / 120;
 /** (1 + wt)e^(-wt) falls to 1% at wt = 6.64, which is when a fade counts as over. */
 const FADE_RATE = 6.64;
 
+/** A shorter piece of a line would show as nothing but the dots of its round ends. */
+const STUB = 0.005;
+
 export function ease(e: number[] | undefined, u: number): number {
   if (!e) return u;
   if (e.length === 0) return u < 1 ? 0 : 1;
@@ -237,6 +240,7 @@ export class Player {
     const clamp = (v: number) => Math.min(1, Math.max(0, v));
     const [start, end] = [clamp(this.props[i][START]), clamp(1 + this.props[i][END])];
     if (start <= 0 && end >= 1) return null;
+    if (end - start < STUB) return [];
     return trim(this.outline(i).map((pts, c) => ({ closed: this.doc.parts[i].paths![c].closed, pts })), start, end);
   }
 
@@ -294,7 +298,9 @@ export class Player {
   private enter(run: LayerRun, motion: number, state: number, fade: number) {
     const first = this.pose(run, motion, 0);
     const second = this.pose(run, motion, TICK);
-    const blends = run.slots.map((slot) => fade > 0 && !this.doc.slots[slot].snap);
+    // A line that nobody could see has nothing to carry over: it would only leave a dot where it is about to be drawn.
+    const unseen = (slot: number) => { const { part, prop } = this.doc.slots[slot]; return (prop === START || prop === END) && this.alpha[part] <= 0; };
+    const blends = run.slots.map((slot) => fade > 0 && !this.doc.slots[slot].snap && !unseen(slot));
     run.gap = run.out.map((v, k) => (blends[k] ? unwound(v - first[k], this.doc.slots[run.slots[k]].prop) : 0));
     run.gapSpeed = run.out.map((v, k) => (blends[k] ? (v - run.before[k] - (second[k] - first[k])) / TICK : 0));
     run.fadeRate = fade > 0 ? FADE_RATE / fade : 0;

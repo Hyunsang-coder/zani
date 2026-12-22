@@ -1,0 +1,49 @@
+{
+  "limber": 1,
+  "name": "Status",
+  "size": [120, 120],
+  "colors": { "rail": "#d9dce5", "busy": "#3b6cf6", "good": "#1f8f55", "bad": "#d23b3b", "mark": "#ffffff" },
+  "parts": [
+    { "id": "all", "pivot": [60, 60] },
+    { "id": "rail", "parent": "all", "shape": { "ellipse": [60, 60, 42, 42] }, "stroke": { "color": "$rail", "width": 8 } },
+    { "id": "arc", "parent": "all", "shape": { "ellipse": [60, 60, 42, 42] }, "stroke": { "color": "$busy", "width": 8 } },
+    { "id": "good", "parent": "all", "shape": { "ellipse": [60, 60, 46, 46] }, "fill": "$good", "opacity": 0 },
+    { "id": "tick", "parent": "good", "shape": "M41 62L54 75L80 47", "stroke": { "color": "$mark", "width": 9 } },
+    { "id": "bad", "parent": "all", "shape": { "ellipse": [60, 60, 46, 46] }, "fill": "$bad", "opacity": 0 },
+    { "id": "slash1", "parent": "bad", "shape": "M45 45L75 75", "stroke": { "color": "$mark", "width": 9 } },
+    { "id": "slash2", "parent": "bad", "shape": "M75 45L45 75", "stroke": { "color": "$mark", "width": 9 } }
+  ],
+  "motions": {
+    // Essential: it says that something is going on, so it keeps turning with reduced motion.
+    "working": {
+      "loop": true, "essential": true,
+      "beats": [{ "do": "spin", "part": "arc", "for": 1.1 }],
+      "tracks": { "arc.end": [[0, 0.2], [0.55, 0.6, "sine"], [1.1, 0.2, "sine"]] }
+    },
+    "done": {
+      "beats": [
+        { "pose": { "arc.stroke": "$good" }, "for": 0.18, "ease": "out" },
+        { "do": "pop", "part": "good", "for": 0.3, "at": 0.12, "send": "done" },
+        { "do": "draw", "part": "tick", "for": 0.26, "at": 0.26 },
+        { "do": "pulse", "part": "all", "for": 0.36 }
+      ]
+    },
+    "failed": {
+      "beats": [
+        { "pose": { "arc.stroke": "$bad" }, "for": 0.18, "ease": "out" },
+        { "do": "pop", "part": "bad", "for": 0.3, "at": 0.12, "send": "failed" },
+        { "do": "draw", "part": "slash1", "for": 0.16, "at": 0.26 },
+        { "do": "draw", "part": "slash2", "for": 0.16 },
+        { "do": "shake", "part": "all", "for": 0.4, "at": 0.3 }
+      ]
+    }
+  },
+  "inputs": { "work": "trigger", "succeed": "trigger", "fail": "trigger" },
+  "layers": {
+    "status": {
+      "start": "working",
+      "on": { "work": "working", "succeed": "done", "fail": "failed" },
+      "states": { "working": { "motion": "working", "fade": 0.2 }, "done": { "motion": "done", "fade": 0.2 }, "failed": { "motion": "failed", "fade": 0.2 } }
+    }
+  }
+}

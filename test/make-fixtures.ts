@@ -1,6 +1,6 @@
 /** Records what the web player does so the Swift tests can require the same. Run with `npm run fixtures`. */
 import { createCanvas } from "@napi-rs/canvas";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { draw } from "../src/canvas.ts";
 import type { Doc } from "../src/doc.ts";
@@ -113,6 +113,10 @@ const cases: { name: string; doc: Doc; steps: Step[] }[] = [
   {
     name: "graphics", doc: graphics,
     steps: [[20, "look"], [30, "set", "level", 0.7], [40, "fire", "finish"], [50, "look"], [70, "look"], [90, "look"], [140, "look"], [141, "reduce"], [145, "look"]],
+  },
+  {
+    name: "status", doc: load(readFileSync(new URL("../examples/ui/status.limber.json", import.meta.url), "utf8")).doc!,
+    steps: [[36, "fire", "fail"], [58, "look"], [70, "look"], [96, "look"], [120, "fire", "succeed"], [150, "look"], [200, "look"]],
   },
   {
     name: "figure", doc: built(figure()),

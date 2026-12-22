@@ -219,4 +219,6 @@ test("verbs for an app's own graphics", () => {
   assert.deepEqual(keys({ loop: true, beats: [{ do: "spin", for: 1 }] }, "body.rotate", ui), [[0, 0], [1, 360]]);
   assert.deepEqual(keys({ beats: [{ do: "spin", for: 1 }, { do: "settle", for: 0.3 }] }, "body.rotate", ui)!.at(-1), [1.3, 360], "settling doesn't unwind it");
   assert.deepEqual(keys({ beats: [{ do: "pop" }, { do: "vanish" }] }, "body.opacity", ui)!.at(-1), [0.58, -1]);
+  const unseen: Partial<Source> = { ...ui, parts: ui.parts!.map((p) => ({ ...p, opacity: 0 })) };
+  assert.equal(keys({ beats: [{ do: "pop", for: 0.3 }] }, "body.opacity", unseen)!.at(-1)![1], 1, "what starts hidden pops into view");
 });

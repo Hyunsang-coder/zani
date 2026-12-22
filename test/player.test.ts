@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Doc } from "../src/doc.ts";
 import { load } from "../src/file.ts";
@@ -129,6 +130,20 @@ test("reduced motion keeps the colors and the end result, but not the movement",
   assert.ok(hop.tints(1, "fill")[0].weight > 0.1);
   assert.equal(play("slide", 0.01).world[10], 130);
   assert.ok(Math.abs(play("spin", 0.25).world[6]) < 1e-6);
+});
+
+test("a line about to be drawn shows nothing, not even a dot", () => {
+  const { doc } = load(readFileSync(new URL("../examples/ui/status.limber.json", import.meta.url), "utf8"));
+  const player = new Player(doc!), slash = doc!.parts.findIndex((p) => p.id === "slash2");
+  for (let k = 0; k < 36; k++) player.step();
+  player.fire("fail");
+  // slash2 starts 0.42 seconds in.
+  for (let k = 0; k < 50; k++) {
+    player.step();
+    assert.deepEqual(player.trimmed(slash), [], `at tick ${k}`);
+  }
+  for (let k = 0; k < 40; k++) player.step();
+  assert.equal(player.trimmed(slash), null, "all of it is there in the end");
 });
 
 test("conditions and inputs", () => {

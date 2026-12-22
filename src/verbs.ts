@@ -193,7 +193,7 @@ export const VERBS: Record<string, Verb> = {
         stage.to(`${part}.${prop}`, start, end, 1, "overshoot");
       }
       stage.from(`${part}.opacity`, start, 0);
-      stage.to(`${part}.opacity`, start, start + (end - start) * 0.3, stage.rest(`${part}.opacity`), "out");
+      stage.to(`${part}.opacity`, start, start + (end - start) * 0.3, stage.rest(`${part}.opacity`) || 1, "out");
     },
   },
   vanish: {

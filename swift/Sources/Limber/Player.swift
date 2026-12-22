@@ -9,6 +9,8 @@ public final class LimberPlayer {
 
     static let tick = 1.0 / 120
     private static let fadeRate = 6.64
+    /// A shorter piece of a line would show as nothing but the dots of its round ends.
+    private static let stub = 0.005
 
     public let doc: LimberDoc
     /// Hears the names that motions send as they play.
@@ -187,7 +189,8 @@ public final class LimberPlayer {
     /// What to stroke when only some of the line is drawn, or nil for all of it.
     func trimmed(_ i: Int) -> [[Double]]? {
         let (start, end) = (min(1, max(0, props[i][Prop.start])), min(1, max(0, 1 + props[i][Prop.end])))
-        return start <= 0 && end >= 1 ? nil : trim(outline(i), start, end)
+        if start <= 0 && end >= 1 { return nil }
+        return end - start < Self.stub ? [] : trim(outline(i), start, end)
     }
 
     /// How far a fill or stroke has moved towards each of its tints.
@@ -254,7 +257,12 @@ public final class LimberPlayer {
         let next = doc.layers[i].states[state]
         let first = pose(run, next.motion, 0)
         let second = pose(run, next.motion, Self.tick)
-        let blends = run.slots.map { next.fade > 0 && doc.slots[$0].snap != true }
+        // A line that nobody could see has nothing to carry over: it would only leave a dot where it is about to be drawn.
+        let blends = run.slots.map { slot in
+            let (part, prop) = (doc.slots[slot].part, doc.slots[slot].prop)
+            let unseen = (prop == Prop.start || prop == Prop.end) && alpha[part] <= 0
+            return next.fade > 0 && doc.slots[slot].snap != true && !unseen
+        }
         layers[i].gap = first.indices.map { k in
             guard blends[k] else { return 0 }
             let gap = run.out[k] - first[k]

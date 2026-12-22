@@ -1,0 +1,33 @@
+{
+  "limber": 1,
+  "name": "Progress",
+  "size": [120, 120],
+  "colors": { "rail": "#d9dce5", "busy": "#3b6cf6", "good": "#1f8f55" },
+  "parts": [
+    { "id": "all", "pivot": [60, 60] },
+    { "id": "rail", "parent": "all", "shape": { "ellipse": [60, 60, 46, 46] }, "stroke": { "color": "$rail", "width": 12 } },
+    { "id": "bar", "parent": "all", "shape": { "ellipse": [60, 60, 46, 46] }, "stroke": { "color": "$busy", "width": 12 } },
+    { "id": "tick", "parent": "all", "shape": "M43 61L55 73L78 48", "stroke": { "color": "$good", "width": 9 } }
+  ],
+  "motions": {
+    "filling": { "tracks": { "tick.end": [[0, 0]] } },
+    "full": {
+      "beats": [
+        { "pose": { "bar.stroke": "$good" }, "for": 0.2, "send": "full" },
+        { "do": "draw", "part": "tick", "for": 0.28, "at": 0.1 },
+        { "do": "pulse", "part": "all", "for": 0.36, "at": 0.2 }
+      ]
+    }
+  },
+  "inputs": { "progress": 0 },
+  "layers": {
+    "ring": {
+      "start": "filling",
+      "states": {
+        "filling": { "motion": "filling", "when": [{ "input": "progress", "above": 0.999, "to": "full" }] },
+        "full": { "motion": "full", "when": [{ "input": "progress", "below": 0.999, "to": "filling" }] }
+      }
+    }
+  },
+  "drives": [{ "input": "progress", "move": "bar.end", "from": [0, 1], "to": [0, 1], "smooth": 0.12 }]
+}
