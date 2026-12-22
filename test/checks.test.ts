@@ -42,3 +42,14 @@ test("a part that comes off its parent, and an overstretched limb", () => {
   assert.match(moving({ beats: [{ pose: { "ear.y": -20 } }] }, { parts, rig: {} }), /"ear" comes away from "torso"/);
   assert.match(moving({ beats: [{ pose: { "hand.y": -60 } }] }, { parts, rig: {} }), /the limb to "hand" is stretched to 2\d\d%/);
 });
+
+test("a reaction that yanks the character out of the air", () => {
+  const hopping = (fade?: number) => found(box({
+    size: [200, 260],
+    motions: { hop: { beats: [{ do: "anticipate" }, { do: "jump", height: 80 }, { do: "squash" }, { do: "settle" }] } },
+    inputs: { poke: "trigger" },
+    layers: { main: { start: "idle", on: { poke: "hop" }, states: { idle: {}, hop: { motion: "hop", then: "idle", fade } } } },
+  }));
+  assert.match(hopping(), /with "poke" fired [\d.]+s after "poke": "\w+" is yanked back [\d.]+ times faster/);
+  assert.equal(hopping(0.3), "");
+});

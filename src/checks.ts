@@ -26,17 +26,27 @@ export function checkMotion(doc: Doc, feet: string[] = []): Problem[] {
   });
 
   for (const layer of doc.layers) {
-    const triggers = new Set([...layer.on, ...layer.states.flatMap((s) => s.on)].map((o) => o.input));
+    const triggers = [...new Set([...layer.on, ...layer.states.flatMap((s) => s.on)].map((o) => o.input))];
+    const firsts = new Map(triggers.map((t) => [t, watch(new Player(doc), 1.8, [[0.3, t]])]));
+    const usual = doc.parts.map((_, i) => Math.max(...[...firsts.values()].map((run) => fastest(run, i).speed)));
     for (const trigger of triggers) {
-      // Interrupt at an awkward moment as well as from rest.
-      for (const again of [0, 0.17, 0.43]) {
-        const player = new Player(doc);
-        const events: [number, string][] = [[0.3, trigger]];
-        if (again) events.push([0.3 + again, trigger]);
-        const run = watch(player, 1.5, events);
-        const when = again ? `fired again ${again}s later` : "fired from the start state";
-        jumps(doc, run, (message) => problems.push({ level: "warning", path: ["layers", layer.id], message: `with "${trigger}" ${when}: ${message}` }));
+      const report = (when: string) => (message: string) => problems.push({ level: "warning", path: ["layers", layer.id], message: `with "${trigger}" ${when}: ${message}` });
+      const before = problems.length;
+      jumps(doc, firsts.get(trigger)!, report("fired from the start state"));
+      let worst = { ratio: 1.5, part: -1, time: 0, when: "" };
+      // Interrupt every reaction with this one, at several awkward moments.
+      for (const first of triggers) for (const wait of [0.17, 0.43, 0.6]) {
+        const when = `fired ${wait}s after "${first}"`;
+        const run = watch(new Player(doc), 1.8, [[0.3, first], [0.3 + wait, trigger]]);
+        if (problems.length === before) jumps(doc, run, report(when));
+        for (const i of doc.order) {
+          const { speed, time } = fastest(run, i);
+          const ratio = speed / Math.max(usual[i], Math.max(...doc.size) * 0.01);
+          if (ratio > worst.ratio * 1.01) worst = { ratio, part: i, time, when };
+        }
       }
+      if (worst.part >= 0 && problems.length === before)
+        report(worst.when)(`"${doc.parts[worst.part].id}" is yanked back ${worst.ratio.toFixed(1)} times faster than it normally moves, at ${at(worst.time)}. Give the state it goes to a longer "fade" (0.3 suits a jump), or leave the trigger out of states that shouldn't be interrupted`);
     }
   }
   return problems;
@@ -67,6 +77,16 @@ function watch(player: Player, seconds: number, events: Event[] = []): Watched {
     for (let k = 0; k < STEP; k++) player.step();
   }
   return run;
+}
+
+function fastest(run: Watched, part: number): { speed: number; time: number } {
+  let best = { speed: 0, time: 0 };
+  for (let f = 1; f < run.world.length; f++) {
+    const [a, b] = [run.world[f - 1], run.world[f]];
+    const speed = Math.hypot(b[part * 6 + 4] - a[part * 6 + 4], b[part * 6 + 5] - a[part * 6 + 5]);
+    if (speed > best.speed) best = { speed, time: run.times[f] };
+  }
+  return best;
 }
 
 type Report = (message: string) => void;

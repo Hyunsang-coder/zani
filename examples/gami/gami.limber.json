@@ -119,8 +119,8 @@
       "on": { "poke": "hop", "ruffle": "ruffle" },
       "states": {
         "idle": { "motion": "idle", "fade": 0.25 },
-        "hop": { "motion": "hop", "then": "idle" },
-        "ruffle": { "motion": "ruffle", "then": "idle" }
+        "hop": { "motion": "hop", "then": "idle", "fade": 0.3 },
+        "ruffle": { "motion": "ruffle", "then": "idle", "fade": 0.3 }
       }
     },
     "eyes": {

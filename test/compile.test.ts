@@ -61,3 +61,10 @@ test("settle returns everything to rest, opacity included", () => {
   // Stored as an offset from the part's own opacity.
   assert.ok(Math.abs(opacity.keys[1].v + 0.6) < 1e-9 && opacity.keys.at(-1)!.v === 0);
 });
+
+test("a drive can scale, and colors say how to change them instead", () => {
+  const scaled = built(box({ inputs: { size: 0 }, drives: [{ input: "size", move: "body.scale", from: [0, 1], to: [0, 1] }] }));
+  assert.equal(scaled.drives.length, 2);
+  const { problems } = compile(box({ motions: { m: { beats: [{ pose: { "body.fill": "$on" as unknown as number } }] } } }));
+  assert.match(problems[0].message, /colors can't move.*opacity/);
+});

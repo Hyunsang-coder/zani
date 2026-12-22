@@ -35,6 +35,24 @@ const extras = built(box({
   drives: [{ input: "level", move: "ring.rotate", from: [0, 1], to: [0, 45] }, { input: "level", move: "ring.scaleX", from: [0, 1], to: [1, 1.5], smooth: 0 }],
 }));
 
+/** Two resting places, with the fade doing the travelling. */
+const flip = built({
+  limber: 1, name: "Switch", size: [120, 72],
+  parts: [
+    { id: "track", shape: { rect: [12, 13, 96, 46, 23] }, fill: "#c5cad6" },
+    { id: "trackOn", parent: "track", shape: { rect: [12, 13, 96, 46, 23] }, fill: "#34c77b", opacity: 0 },
+    { id: "knob", parent: "track", shape: { ellipse: [35, 36, 19, 19] }, fill: "#ffffff" },
+  ],
+  motions: {
+    on: { tracks: { "knob.x": [[0, 50]], "trackOn.opacity": [[0, 1]] } },
+    off: { tracks: { "knob.x": [[0, 0]], "trackOn.opacity": [[0, 0]] } },
+  },
+  inputs: { tap: "trigger", press: 0 },
+  layers: { switch: { start: "off", states: { off: { motion: "off", fade: 0.22, on: { tap: "on" } }, on: { motion: "on", fade: 0.22, on: { tap: "off" } } } } },
+  drives: [{ input: "press", move: "knob.scale", from: [0, 1], to: [0, -0.2] }],
+  taps: { track: "tap" },
+});
+
 const cases: { name: string; doc: Doc; steps: Step[] }[] = [
   {
     name: "gami", doc: load(gamiText).doc!,
@@ -49,6 +67,10 @@ const cases: { name: string; doc: Doc; steps: Step[] }[] = [
       [30, "look"], [40, "set", "level", 0.8], [60, "look"], [95, "fire", "go"], [100, "look"], [140, "look"],
       [150, "set", "asleep", 1], [150, "set", "level", 0.2], [165, "look"], [260, "look"],
     ],
+  },
+  {
+    name: "switch", doc: flip,
+    steps: [[10, "tap", [35, 36]], [18, "look"], [20, "tap", [90, 36]], [26, "look"], [60, "tap", [60, 36]], [65, "set", "press", 1], [120, "look"]],
   },
 ];
 

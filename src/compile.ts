@@ -8,6 +8,8 @@ import type { Stage } from "./verbs.ts";
 
 const PROPS = ["x", "y", "rotate", "scaleX", "scaleY", "opacity"];
 const DEFAULT_FADE = 0.14;
+/** One tick: how long a motion lasts when it is only a pose to rest in. */
+const STILL = 1 / 120;
 
 const FIELDS = {
   file: "limber name size colors parts rig motions inputs layers drives taps",
@@ -82,13 +84,13 @@ class Compiler {
       return { id, type, value: value === "trigger" ? 0 : Number(value) } as const;
     });
     const layers = Object.keys(src.layers ?? {}).map((id) => this.layer(id));
-    const drives = (src.drives ?? []).map((d, i) => {
+    const drives = (src.drives ?? []).flatMap((d, i) => {
       const path = ["drives", i];
       this.fields(d, path, "drive");
       this.input(d.input, [...path, "input"], "number");
       if (!isVec(d.from) || d.from[0] === d.from[1]) this.stop([...path, "from"], "must be two different numbers: the input range");
       if (!isVec(d.to)) this.stop([...path, "to"], "must be two numbers: the property range");
-      return { input: d.input, slot: this.slot(d.move, [...path, "move"]), from: d.from, to: d.to, smooth: d.smooth ?? 0.2 };
+      return this.expand(String(d.move), [...path, "move"]).map((move) => ({ input: d.input, slot: this.slot(move, [...path, "move"]), from: d.from, to: d.to, smooth: d.smooth ?? 0.2 }));
     });
     const taps = Object.entries(src.taps ?? {}).map(([part, input]): [number, string] => {
       this.input(input, ["taps", part], "trigger");
@@ -372,8 +374,9 @@ class Compiler {
       const pose = () => {
         const reach = verb?.peak?.(start, clock) ?? clock;
         for (const [prop, value] of Object.entries(beat.pose ?? {})) {
+          const props = this.expand(prop, [...at, "pose", prop]);
           if (!Number.isFinite(value)) this.stop([...at, "pose", prop], "must be a number");
-          for (const p of this.expand(prop, [...at, "pose", prop])) to(p, start, reach, value, beat.ease);
+          for (const p of props) to(p, start, reach, value, beat.ease);
         }
       };
       // A verb with a peak goes on after its pose is reached, so it has to know about the pose first.
@@ -411,7 +414,7 @@ class Compiler {
       }
     }
 
-    const duration = round(source.duration ?? end, 5);
+    const duration = round(source.duration ?? (tracks.size ? Math.max(end, STILL) : end), 5);
     if (!(duration > 0)) this.stop(path, "has no beats or tracks");
     if (duration < end - 1e-4) this.warn([...path, "duration"], `cuts the motion short: it runs for ${round(end)}s`);
     return {
@@ -442,7 +445,7 @@ class Compiler {
     tracks.set(prop, keys);
     const last = keys.at(-1)!;
     if (last.t > start + 1e-6 && last.t >= end - 1e-6)
-      this.stop(path, `moves "${prop}" while an earlier beat is still moving it until ${round(last.t)}s. Start this beat later, or shorten the earlier one`);
+      this.stop(path, `moves "${prop}" while an earlier beat is still moving it until ${round(last.t)}s. Start this beat later, or shorten the earlier one. A settle moves everything listed before it, so to time a part yourself, list its beats after the settle and give them an "at"`);
     if (last.t < start - 1e-6) keys.push({ t: start, v: last.v });
     keys.push(makeKey(end, value, ease));
   }
@@ -472,6 +475,7 @@ class Compiler {
     if (this.sources[part].limb) this.stop(path, `"${id}" is a limb and follows its ends. Move "${this.sources[part].limb!.to}" or the limb's parent instead`);
     const morph = this.morphNames[part].indexOf(prop);
     const code = morph >= 0 ? MORPH + morph : PROPS.indexOf(prop);
+    if (prop === "fill" || prop === "stroke") this.stop(path, `colors can't move. Put a second part in the new color on top and move its "opacity"`);
     if (code < 0) {
       const known = [...PROPS, "scale", ...this.morphNames[part]];
       this.stop(path, `"${id}" has no property "${prop}"${suggest(prop, known)} It has ${known.join(", ")}`);
