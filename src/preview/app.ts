@@ -453,8 +453,8 @@ function renderPanel() {
   if (view !== LIVE) {
     const borrowed = !source.motions?.[view];
     if (borrowed) {
-      sections.push(el("section", {}, el("p", { class: "hint" }, "Other characters use this motion too. Give this one its own copy to change it."),
-        el("button", { class: "add", onclick: () => {
+      sections.push(el("section", {}, el("p", { class: "hint" }, "This motion is shared between characters. Give this one its own copy to change it."),
+        el("button", { class: "copy", onclick: () => {
           beat = Math.max(0, beat);
           part = "";
           void send("/adopt", { motion: view });
@@ -492,7 +492,10 @@ function render() {
   document.title = `${source.name}, Limber preview`;
   $("#name").textContent = source.name;
   $<HTMLButtonElement>("#undo").disabled = !remote.canUndo;
-  $("#views").replaceChildren(...[LIVE, ...doc.motions.map((m) => m.id)].map((id) => el("button", { pressed: view === id, onclick: () => show(id) }, id === LIVE ? "Live" : id)));
+  // A motion keeps its place in the row when it gets a copy of its own.
+  const shared = Object.values(remote.libraries).flatMap((l) => Object.keys(l.motions ?? {}));
+  const ids = doc.motions.map((m) => m.id).sort((a, b) => shared.indexOf(a) - shared.indexOf(b));
+  $("#views").replaceChildren(...[LIVE, ...ids].map((id) => el("button", { pressed: view === id, onclick: () => show(id) }, id === LIVE ? "Live" : id)));
   $("#stage").classList.toggle("picking", noting);
   $("#write").hidden = !draft;
   $("#inputs").hidden = view !== LIVE;
