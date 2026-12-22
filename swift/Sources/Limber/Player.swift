@@ -39,7 +39,8 @@ public final class LimberPlayer {
         var fadeTime = 0.0
         var fadeRate = 0.0
         /// Just entered, so events at time 0 are still to come.
-        var fresh = true
+        /// Whoever opened this knows the state it starts in, so what it sends at time 0 is no news.
+        var fresh = false
     }
 
     private struct JiggleRun {
@@ -261,7 +262,7 @@ public final class LimberPlayer {
         let blends = run.slots.map { slot in
             let (part, prop) = (doc.slots[slot].part, doc.slots[slot].prop)
             let unseen = (prop == Prop.start || prop == Prop.end) && alpha[part] <= 0
-            return next.fade > 0 && doc.slots[slot].snap != true && !unseen
+            return next.fade > 0 && doc.slots[slot].snap != true && !unseen && !stills(next.motion, slot)
         }
         layers[i].gap = first.indices.map { k in
             guard blends[k] else { return 0 }
@@ -294,9 +295,17 @@ public final class LimberPlayer {
         let t = m?.loop == true ? time.truncatingRemainder(dividingBy: m!.duration) : time
         return run.slots.map { slot in
             guard let track = m?.tracks.first(where: { $0.slot == slot }) else { return doc.slots[slot].isScale ? 1 : 0 }
-            let still = reduced && m?.essential != true && doc.slots[slot].prop <= Prop.scaleY
-            return sample(track.keys, still ? (m!.loop ? 0 : m!.duration) : t)
+            return sample(track.keys, stills(motion, slot) ? (m!.loop ? 0 : m!.duration) : t)
         }
+    }
+
+    /// Whether someone who asked for less motion should not see this property travel.
+    private func stills(_ motion: Int, _ slot: Int) -> Bool {
+        let m = motion < 0 ? nil : doc.motions[motion]
+        if !reduced || m?.essential == true { return false }
+        let (part, prop) = (doc.slots[slot].part, doc.slots[slot].prop)
+        // One part of a loop can't stop while another goes on: a trail would run ahead without its plane.
+        return m?.loop == true || prop <= Prop.scaleY || (prop >= Prop.morph && prop < Prop.morph + (doc.parts[part].morphs?.count ?? 0))
     }
 
     private func combine() {

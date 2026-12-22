@@ -9,7 +9,7 @@ Check a drawing at any time with `limber art bear.svg --for biped` (people and a
 - Facing the viewer, standing or sitting straight, looking ahead.
 - **Head and body share one point of view.** A turned face on a front-on body looks wrong as soon as it moves.
 - Arms hang free, a little away from the body. Nothing in the hands. Draw a cup or a phone as a part of its own.
-- Leave about half the character's height free above it for jumps, and a third of its width on each side.
+- Leave about half the character's height free above it for jumps, and about half its width on each side for arms and somersaults.
 
 ## The pieces
 
@@ -18,7 +18,7 @@ Every piece that moves on its own is its own shape or group, with these names. *
 | Name | What | Notes |
 |---|---|---|
 | `torso` | The body without arms, legs or head | Complete, also where something covers it |
-| `head` | Everything on the head | A group: the skull, hair, ears and face |
+| `head` | Everything on the head | A group: the skull, hair, ears, nose and face |
 | `armL` `armR` | Shoulder to wrist | An even tube, slightly bent at most. Smooth arms bend best |
 | `handL` `handR` | | Inside the arm's group |
 | `legL` `legR` | Hip to ankle | |
@@ -48,7 +48,7 @@ A face doesn't bend from one expression into another. It is swapped, so draw eac
 - `shocked`: wide eyes, open mouth
 - `sad`: brows up in the middle, mouth turned down
 
-Each is a group with the eyes, brows and mouth of that expression. Blinking needs `lids`: the closed eyes alone. More are welcome, and `limber` can use any name.
+Each is a group with the eyes, brows and mouth of that expression. Blinking needs `lids`: only the closed eyes, as two curved lines, without brows or mouth. More are welcome, and `limber` can use any name.
 
 Leave them all visible when you export from Figma, which drops hidden layers. Files that do keep hidden layers are fine: they are imported out of sight.
 
@@ -70,11 +70,12 @@ Leave them all visible when you export from Figma, which drops hidden layers. Fi
 Fill in the first line. Tools that make SVG as text follow this well. Tools that trace a picture usually merge everything into a few shapes, so check what comes out before going on.
 
 ```
-Draw [a cheerful bear barista in a green apron] as one SVG, viewBox 0 0 1000 1500.
-Front view, head and body facing the viewer, standing straight, feet at y = 1440, top of the head at about y = 540, nothing in the hands.
-Flat colors, one outline color and width, rounded shapes, big head, at most 40 shapes. No filters, masks, text, CSS or clip paths.
-Use groups or shapes with exactly these ids: shadow, legL (containing footL), legR (containing footR), torso, armL (containing handL), armR (containing handR), head.
+Draw [a cheerful bear barista in a green apron] as one SVG, viewBox 0 0 1300 1500.
+Front view, head and body facing the viewer, standing straight, centered on x = 650, feet at y = 1440, the highest point (ears, hair or hat) at about y = 540, nothing in the hands.
+Flat colors, one outline color and width, rounded shapes, big head, at most 50 shapes. No filters, masks, text, CSS or clip paths.
+Use groups or shapes with exactly these ids: shadow, tail (if it has one), legL (containing footL), legR (containing footR), torso, armL (containing handL), armR (containing handR), head.
 L is the left side of the picture. Order them from back to front.
 Each arm and leg is an even tube with round ends that continues under or over the torso by about its own width. Draw the torso complete, also where it is covered.
-Inside head, draw the skull and hair, then five groups in the same place: calm, happy, shocked, sad and lids, each with only the eyes, brows and mouth of that expression. Give all but calm display="none".
+Never put two separate things, such as both eyes, into one path.
+Inside head, draw the skull, hair, ears and nose, then five groups in the same place: calm, happy, shocked and sad, each with only the eyes, brows and mouth of that expression, and lids, with only the closed eyes. Give all but calm display="none".
 ```

@@ -109,7 +109,7 @@ test("events arrive once each, in every round of a loop, and can fire the next t
     if (heard.length === 4) player.fire("go");
   };
   run(player, 2);
-  assert.deepEqual(heard, ["a", "b", "a", "b", "start", "end"]);
+  assert.deepEqual(heard, ["b", "a", "b", "a", "start", "end"]);
 });
 
 test("reduced motion keeps the colors and the end result, but not the movement", () => {
@@ -130,6 +130,45 @@ test("reduced motion keeps the colors and the end result, but not the movement",
   assert.ok(hop.tints(1, "fill")[0].weight > 0.1);
   assert.equal(play("slide", 0.01).world[10], 130);
   assert.ok(Math.abs(play("spin", 0.25).world[6]) < 1e-6);
+});
+
+test("with reduced motion a loop stops as a whole, and nothing glides or bends into place", () => {
+  const doc = built(box({
+    parts: [
+      { id: "plane", shape: "M0 0L10 0L10 10Z", fill: "#000000", morphs: { wide: "M0 0L30 0L30 10Z" } },
+      { id: "trail", shape: "M0 20L100 20", stroke: { color: "#000000", width: 2 } },
+    ],
+    rig: {}, inputs: { land: "trigger" },
+    motions: {
+      fly: { loop: true, tracks: { "plane.x": [[0, 0], [1, 50]], "trail.end": [[0, 0.2], [1, 1]], "plane.opacity": [[0, 1], [1, 0]] } },
+      land: { beats: [{ pose: { "plane.wide": 1, "plane.y": 40, "trail.end": 1 }, for: 0.4 }] },
+    },
+    layers: { main: { start: "fly", states: { fly: { motion: "fly", on: { land: "land" } }, land: { motion: "land", fade: 0.3 } } } },
+  }));
+  const player = new Player(doc);
+  player.reduced = true;
+  run(player, 0.5);
+  assert.deepEqual([player.world[4], player.alpha[0], Math.round(player.trimmed(1)![0].pts.at(-2)!)], [5, 1, 20], "nothing has left its place");
+  player.fire("land");
+  player.step();
+  assert.equal(player.world[5], 45);
+  assert.equal(Math.max(...player.outline(0)[0].filter((_, k) => k % 2 === 0)), 30);
+  assert.ok(player.trimmed(1)![0].pts.at(-2)! < 40, "a line still draws itself");
+});
+
+test("the state it opens in doesn't announce itself", () => {
+  const doc = built(box({
+    inputs: { tap: "trigger" },
+    motions: { off: { beats: [{ do: "hold", for: 0.2, send: "off" }, { send: "later" }] }, on: { beats: [{ do: "hold", send: "on" }] } },
+    layers: { main: { start: "off", states: { off: { motion: "off", on: { tap: "on" } }, on: { motion: "on", on: { tap: "off" } } } } },
+  }));
+  const player = new Player(doc), heard: string[] = [];
+  player.onEvent = (name) => heard.push(name);
+  run(player, 0.1);
+  assert.deepEqual(heard, []);
+  for (let k = 0; k < 2; k++) { player.fire("tap"); run(player, 0.1); }
+  run(player, 0.2);
+  assert.deepEqual(heard, ["on", "off", "later"]);
 });
 
 test("a line about to be drawn shows nothing, not even a dot", () => {

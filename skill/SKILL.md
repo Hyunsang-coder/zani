@@ -68,11 +68,11 @@ Comments are allowed. All coordinates are canvas coordinates in the rest pose, y
 | `parent` | Moves with that part. Drawing order still follows the list |
 | `pivot` | The point it turns and scales around. Default: the centre of its shape |
 | `offset` | Nudges the part and its children without redrawing |
-| `opacity` | 0 to 1. Start hidden parts at 0 |
+| `opacity` | 0 to 1. A parent's passes on to its children. To hide a part, use the same property at rest and at the end of its motions: one that starts at opacity 0 and ends at scale 0 flashes up when both fade back |
 | `evenOdd` | `true` cuts holes where a path overlaps itself |
 | `clip` | Shows only what falls inside another part's shape, such as a tongue in a mouth |
 | `mirror` | For symmetrical drawings, draw only the left half. `"twin"` adds a second part on the other side: `armL` gets an `armR`. `"join"` adds the other half to the same part, for things that always move together. The mirror stands at `axis`, a field beside `size`; default: the middle |
-| `morphs` | Named alternative shapes. They need the same path commands in the same order as `shape` |
+| `morphs` | Named alternative shapes. They need the same path commands in the same order as `shape`. For a smooth change, keep the handles on both sides of each smooth point equally long in both |
 | `limb` | An arm or leg: `{"from": [x, y], "to": "footL", "bend": 1, "slack": 0.05}`. Give the part a `stroke` and no shape. It joins a point on its parent to the pivot of another part and bends by itself, with a knee or elbow |
 | `hose` | An arm, leg or tail that bends in a smooth curve instead. See [characters.md](characters.md) |
 | `jiggle` | `true`, or `{"stiffness": 180, "damping": 9, "amount": 0.5, "limit": 30}`. Swings when its parent moves. Put the `pivot` at the root of the ear, leaf or tail and the `tip` at its end |
@@ -86,12 +86,12 @@ Set up a standing character like this: `root` with its pivot on the floor, `body
 
 A motion is a list of beats that play one after another. A beat has a verb (`do`), a `pose`, or both.
 
-- `pose`: values to reach, as `"part.property": value`. Properties are `x`, `y` (distance from rest), `rotate` (degrees, clockwise), `scaleX`, `scaleY`, `scale` (1 is rest), `opacity`, any morph name (0 to 1), `fill` and `stroke` (a color: `"disc.fill": "$done"`), and `start` and `end`, which cut a stroke short (0 is its first point, 1 its last). Values are measured from rest, not from the previous beat.
+- `pose`: values to reach, as `"part.property": value`. Properties are `x`, `y` (distance from rest), `rotate` (degrees, clockwise), `scaleX`, `scaleY`, `scale` (1 is rest), `opacity`, any morph name (0 to 1), `fill` and `stroke` (a color: `"disc.fill": "$done"`), and `start` and `end`, which cut a stroke short (0 is its first point, 1 its last; an ellipse starts at the top and runs clockwise). There is no dash setting: write the dashes as separate `M…L` pieces of one path, and `start` and `end` run along all of them. Values are measured from rest, not from the previous beat.
 - `*` in a name means both sides: `"arm*.rotate": 20` lifts both arms outwards, because the right side is mirrored.
 - `for`: seconds. `at`: start time, to overlap an earlier beat.
-- `ease`: `inOut` (default), `in`, `out`, `sine`, `overshoot`, `linear`, `hold`, a curve `[x1, y1, x2, y2]`, or `{"spring": 2}` for two wobbles.
+- `ease`: `inOut` (default), `in`, `out`, `sine`, `sineIn`, `sineOut`, `overshoot`, `linear`, `rise` and `fall` (the two halves of a throw), `hold` (stays, then switches at the end), a curve `[x1, y1, x2, y2]`, or `{"spring": 2}` for two wobbles.
 - `lag`: `{"armL": 0.05}` makes that part trail behind. Small lags of 0.02 to 0.08 on arms, heads and faces remove stiffness.
-- `send`: a name the app hears when the beat starts, to time a sound or a haptic by.
+- `send`: a name the app hears when the beat starts, to time a sound or a haptic by. The state a layer opens in keeps quiet about what it sends at time 0, so a switch doesn't report "off" when the screen appears.
 
 Beside `beats`, a motion can have:
 
@@ -128,9 +128,9 @@ Every verb except `jump`, `settle` and `hold` takes `"part": "name"` to act on s
 - `layers` run at the same time and add up, so keep blinking in its own layer and it carries on through a jump. Each has a `start` state and `states`.
 - A state plays a `motion`, moves on to `then` when it ends, and leaves early by `on: {"trigger": "state"}` or `when: [{"input": "happy", "is": true, "to": "smile"}]` (`above` and `below` work for numbers). `on` beside `states` works from any state.
 - A motion that has ended holds its last pose until the state changes. A state without a `motion` does nothing but wait.
-- `fade`: seconds to blend into a state, 0.14 by default. Interruptions keep their speed, so nothing pops, but a short fade yanks a character out of the air. Use about 0.3 for reactions that can interrupt a jump or a raised arm. It costs nothing when starting from rest.
+- `fade`: seconds to blend into a state, 0.14 by default. Interruptions keep their speed, so nothing pops, and a steady growth that is left at full speed overshoots by itself. But a short fade yanks a character out of the air. Use about 0.3 for reactions that can interrupt a jump or a raised arm. It costs nothing when starting from rest.
 - `drives` is a list beside `layers`. Each lets a number move a property or morph directly: `{"input": "lookX", "move": "face.x", "from": [-1, 1], "to": [-10, 10], "smooth": 0.2}`. Use it for gazes, moods, progress and gauges. The input is held within `from`. Drives on the same property add up, so when the two halves of a -1 to 1 input differ, write one drive from `[-1, 0]` and one from `[0, 1]`.
-- `taps`: which trigger a tap on a part fires. Children count as their parent unless they have their own.
+- `taps`: which trigger a tap on a part fires. Children count as their parent unless they have their own. The hollow inside a line can't be tapped, nor a part with opacity 0: for a larger target, add a shape filled with `#ffffff00`. Try it with `--play "0.3:@60/40"`, which taps that point.
 
 A switch with two resting states, which can be flipped back at any moment, lets `fade` do the travelling. Each motion is just the place to be:
 
@@ -147,7 +147,7 @@ A switch with two resting states, which can be flipped back at any moment, lets 
 
 ### Reduced motion
 
-People can ask their device for less motion, and both players listen. Motions then skip to where they end up, and loops hold their first pose. Colors, fades, looks and drawn lines still play, so don't use opacity for half of a movement: a tear that fades in but can't fall is a dot. Give a motion `"essential": true` if standing still would hide what it means: a loader has to turn, a dancing mascot doesn't. Check with `limber film --reduced`.
+People can ask their device for less motion, and both players listen. Motions and state changes then skip to where they end up, and a loop stops at its first pose, all of it. In motions that don't loop, colors, opacity, looks and drawn lines still play, so don't use opacity for half of a movement: a tear that fades in but can't fall is a dot. Give a motion `"essential": true` if standing still would hide what it means: a loader has to turn, a dancing mascot doesn't. Check with `limber film --reduced`.
 
 ## What good motion looks like
 

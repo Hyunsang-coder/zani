@@ -9,7 +9,7 @@ import type { Along, Beat, Path, Pose, Problem, Rig, Shape, Source, SourceEase, 
 import { EASES, VERBS, resolveEase } from "./verbs.ts";
 import type { Stage } from "./verbs.ts";
 
-const PROPS = ["x", "y", "rotate", "scaleX", "scaleY", "opacity", "start", "end"];
+export const PROPS = ["x", "y", "rotate", "scaleX", "scaleY", "opacity", "start", "end"];
 const DEFAULT_FADE = 0.14;
 const JOINTS = 4;
 /** How far the end of a hose trails behind its root, in seconds. */
@@ -812,7 +812,7 @@ class Compiler {
   }
 
   private checkEase(ease: SourceEase, path: Path) {
-    if (typeof ease === "string" && !(ease in EASES)) this.stop(path, `no ease called "${ease}"${suggest(ease, Object.keys(EASES))} Eases: ${Object.keys(EASES).join(", ")}`);
+    if (typeof ease === "string" && !(ease in EASES)) this.stop(path, `no ease called "${ease}"${suggest(ease, Object.keys(EASES))} Eases: ${Object.keys(EASES).join(", ")}, a curve [x1, y1, x2, y2] or {"spring": 2}`);
     if (Array.isArray(ease) && !(ease.length === 4 && ease.every(Number.isFinite) && ease[0] >= 0 && ease[0] <= 1 && ease[2] >= 0 && ease[2] <= 1))
       this.stop(path, "a curve is [x1, y1, x2, y2] with x1 and x2 between 0 and 1");
     if (isObject(ease) && !((ease as { spring: number }).spring > 0)) this.stop(path, 'a spring is {"spring": number of wobbles}, above 0');
@@ -890,7 +890,7 @@ class Compiler {
       code = MORPH + this.morphNames[part].length + k;
     } else if ((prop === "start" || prop === "end") && !this.sources[part].stroke) this.stop(path, `"${id}" has no stroke, and "${prop}" is about how much of a stroke is drawn`);
     if (code < 0) {
-      const known = [...PROPS, "scale", ...(this.hoses.has(id) ? ["curl", "stretch"] : []), ...this.morphNames[part]];
+      const known = [...PROPS, "scale", ...(["fill", "stroke"] as const).filter((of) => this.sources[part][of]), ...(this.hoses.has(id) ? ["curl", "stretch"] : []), ...this.morphNames[part]];
       this.stop(path, `"${id}" has no property "${prop}"${suggest(prop, known)} It has ${known.join(", ")}`);
     }
     const found = this.slots.findIndex((s) => s.part === part && s.prop === code);

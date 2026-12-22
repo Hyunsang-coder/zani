@@ -37,7 +37,7 @@ test("SVG import keeps names, nesting, transforms and gradients", () => {
     </svg>`, "art");
   const { doc, problems, source: parsed } = load(source);
   assert.deepEqual(problems, []);
-  assert.deepEqual(doc!.parts.map((p) => p.id), ["arm-left", "rect", "circle"]);
+  assert.deepEqual(doc!.parts.map((p) => p.id), ["arm-left", "arm-left-1", "arm-left-2"], "shapes without a name take their group's");
   const [group, rect, circle] = parsed!.parts;
   assert.equal(group.opacity, 0.5);
   assert.deepEqual([rect.parent, rect.fill, rect.shape], ["arm-left", "#aabbcc", "M0 20L20 20L20 30L0 30Z"]);

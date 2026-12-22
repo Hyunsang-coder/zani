@@ -61,3 +61,9 @@ test("hidden layers are kept, out of sight, and can be used as looks", () => {
   const happy = doc!.slots.findIndex((s) => doc!.parts[s.part].id === "happy" && s.prop === 5);
   assert.equal(doc!.motions[0].tracks.find((t) => t.slot === happy)!.keys[0].v, 1);
 });
+
+test("shapes in a named group don't need a name of their own", () => {
+  const nameless = (id: string) => advice(`<svg viewBox="0 0 100 100"><g id="${id}"><path d="M0 0H9V9Z"/><path d="M20 0H29V9Z"/></g></svg>`);
+  assert.deepEqual(nameless("cup"), []);
+  assert.match(nameless("Group 7").join(), /2 of 2 shapes have no real name: Group-7-1, Group-7-2/);
+});

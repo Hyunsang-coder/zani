@@ -9,13 +9,15 @@ export interface FilmOptions {
   to: number;
   frames: number;
   /** Inputs to send, in time order. A value sets an input. No value fires a trigger. */
-  events: Event[];
+  events: (Event | [at: number, tap: [x: number, y: number]])[];
   /** Parts whose path is drawn as dots, one per 1/60 s: spacing shows speed. */
   trail: string[];
   /** Width of one frame in pixels. */
   width: number;
   /** Shows what people who ask for reduced motion get. */
   reduced?: boolean;
+  /** What to say on the first frame. */
+  opening?: string[];
 }
 
 const INK = "#1d2433";
@@ -28,13 +30,16 @@ export function film(doc: Doc, options: FilmOptions): Buffer {
   player.reduced = options.reduced ?? false;
   const events = [...options.events];
   // Named on the first frame after they were sent.
-  let sent: string[] = [];
-  player.onEvent = (name) => sent.push(`${name} at ${(player.ticks * TICK).toFixed(2)}s`);
+  let sent = [...(options.opening ?? [])];
+  player.onEvent = (name) => sent.push(`sends ${name} at ${(player.ticks * TICK).toFixed(2)}s`);
   const run = (until: number, visit?: () => void) => {
     while (player.ticks * TICK < until - TICK / 2) {
       while (events.length && events[0][0] <= player.ticks * TICK + 1e-9) {
         const [, name, value] = events.shift()!;
-        if (value === undefined) player.fire(name);
+        if (typeof name !== "string") {
+          const hit = player.partAt(...name);
+          sent.push(`tap on ${hit < 0 ? "nothing" : `"${doc.parts[hit].id}"${player.tap(...name) ? "" : ", which has no tap"}`}`);
+        } else if (value === undefined) player.fire(name);
         else player.set(name, value);
       }
       player.step();
@@ -71,10 +76,10 @@ export function film(doc: Doc, options: FilmOptions): Buffer {
     ctx.font = "600 13px Helvetica, Arial, sans-serif";
     ctx.fillText(`${time.toFixed(2)}s`, x + 7, y + 17);
     ctx.font = "12px Helvetica, Arial, sans-serif";
-    ctx.fillText(player.states.join(" · "), x + 52, y + 17);
+    ctx.fillText(player.states.map((state, i) => (doc.layers.length > 1 ? `${doc.layers[i].id}: ${state}` : state)).join(" · "), x + 52, y + 17, cellW - 58);
     if (sent.length) {
       ctx.fillStyle = "#b3261e";
-      ctx.fillText(`sends ${sent.join(", ")}`, x + 7, y + 34);
+      ctx.fillText(sent.join(", "), x + 7, y + 34, cellW - 14);
       sent = [];
     }
     ctx.translate(x, y + 26);

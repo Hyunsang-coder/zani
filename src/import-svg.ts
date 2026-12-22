@@ -28,10 +28,10 @@ export function importSvg(svg: string, name: string): { source: string; warnings
   const box = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).map(Number);
   const [x0, y0, w, h] = box.length === 4 ? box : [0, 0, parseFloat(root.getAttribute("width") ?? "400"), parseFloat(root.getAttribute("height") ?? "400")];
 
-  const unique = (el: Element) => {
-    const base = (el.getAttribute("id") || el.localName!).trim().replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "") || "part";
+  const unique = (el: Element, parent?: string) => {
+    const base = (el.getAttribute("id") || (parent ? `${parent}-1` : el.localName!)).trim().replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "") || "part";
     let id = base;
-    for (let n = 2; used.has(id); n++) id = `${base}${n}`;
+    for (let n = 2; used.has(id); n++) id = base.endsWith("-1") ? base.replace(/1$/, String(n)) : `${base}${n}`;
     used.add(id);
     return id;
   };
@@ -49,7 +49,7 @@ export function importSvg(svg: string, name: string): { source: string; warnings
     if (el.localName === "g" || el === root) {
       let id = parent;
       if (el !== root) {
-        id = unique(el);
+        id = unique(el, parent);
         parts.push({ id, parent, ...(opacity < 1 && { opacity }) });
         if (hidden) unseen.push(id);
       }
@@ -73,7 +73,7 @@ export function importSvg(svg: string, name: string): { source: string; warnings
     }
     const placed = contours.map((c) => ({ closed: c.closed, pts: apply(m, c.pts) }));
     const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
-    const part: SourcePart = { id: unique(el), parent, shape: write(placed) };
+    const part: SourcePart = { id: unique(el, parent), parent, shape: write(placed) };
     const fill = style.fill ?? "#000000";
     if (fill !== "none") part.fill = paint(fill, Number(style["fill-opacity"] ?? 1), m, placed, byId, warnings);
     if (style.stroke && style.stroke !== "none") {

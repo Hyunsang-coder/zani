@@ -6,6 +6,7 @@ import type { Event } from "./checks.ts";
 import { builtIn, library, load, readNotes, writeNotes } from "./file.ts";
 import type { Loaded } from "./file.ts";
 import { film } from "./film.ts";
+import type { FilmOptions } from "./film.ts";
 import { checkArt } from "./art.ts";
 import { importSvg } from "./import-svg.ts";
 import { solo } from "./player.ts";
@@ -19,7 +20,7 @@ const HELP = `limber: character animation that agents can write, see and fix
   limber check <file> [--json]                    Validate, then play every motion looking for mistakes
   limber film <file> [options] [-o film.png]      Draw frames of the motion into one image
       --motion <name>        Play one motion alone. Default: the live state machine
-      --play "0.3:poke,1:lookX=0.8"   Fire triggers and set inputs at given times
+      --play "0.3:poke,1:lookX=0.8"   Fire triggers and set inputs at given times. "0.3:@60/40" taps that point
       --from, --to <seconds>    Default: the whole motion, or 2 seconds
       --frames <n>           Default 12
       --trail <part,part>    Dot the path of these parts. Spacing shows speed
@@ -143,9 +144,11 @@ if (values.help || !command) {
   if (motion >= 0 && values.play) fail("--motion plays one motion alone, so --play has nothing to act on. Use one or the other");
   const trail = values.trail?.split(",") ?? [];
   for (const id of trail) if (!doc.parts.some((p) => p.id === id)) fail(`No part called "${id}"`);
-  const events = (values.play?.split(",") ?? []).map((item): Event => {
+  const events = (values.play?.split(",") ?? []).map((item): FilmOptions["events"][number] => {
+    const tap = /^([\d.]+):@([\d.]+)\/([\d.]+)$/.exec(item.trim());
+    if (tap) return [Number(tap[1]), [Number(tap[2]), Number(tap[3])]];
     const match = /^([\d.]+):([\w-]+)(?:=(.+))?$/.exec(item.trim());
-    if (!match) return fail(`Can't read "${item}" in --play. Use time:trigger or time:input=value`);
+    if (!match) return fail(`Can't read "${item}" in --play. Use time:trigger, time:input=value or time:@x/y for a tap`);
     const input = doc.inputs.find((i) => i.id === match[2]);
     if (!input) return fail(`No input called "${match[2]}". It has: ${doc.inputs.map((i) => i.id).join(", ")}`);
     if ((input.type === "trigger") !== (match[3] === undefined)) return fail(`"${input.id}" is a ${input.type}, so write ${input.type === "trigger" ? `time:${input.id}` : `time:${input.id}=value`}`);
@@ -157,6 +160,7 @@ if (values.help || !command) {
   const image = film(motion >= 0 ? solo(doc, motion) : still, {
     from, to: number("to", motion >= 0 ? doc.motions[motion].duration : from + 2), frames: Math.max(1, Math.round(number("frames", values.rest ? 1 : 12))),
     events: events.sort((a, b) => a[0] - b[0]), trail, width: number("width", 240), reduced: values.reduced,
+    opening: motion < 0 ? [] : doc.motions[motion].events?.filter((e) => e.t === 0).map((e) => `sends ${e.name} at 0.00s`),
   });
   writeFileSync(out, image);
   console.log(`Wrote ${resolve(out)}`);

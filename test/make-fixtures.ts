@@ -62,7 +62,7 @@ const graphics = built({
     { id: "ring", parent: "disc", shape: { ellipse: [60, 60, 48, 48] }, stroke: { color: "$idle", width: 8 } },
     { id: "tick", parent: "disc", shape: "M42 62L55 75L80 47", stroke: { color: "#ffffff", width: 9, cap: "butt" } },
   ],
-  inputs: { finish: "trigger", level: 0 },
+  inputs: { finish: "trigger", again: "trigger", level: 0 },
   motions: {
     wait: { loop: true, essential: true, tracks: { "ring.rotate": [[0, 0], [1, 360, "linear"]], "tick.end": [[0, 0]] } },
     finish: { beats: [
@@ -71,8 +71,9 @@ const graphics = built({
       { pose: { "tick.end": 1, "disc.x": 6 }, for: 0.3, send: "tick" },
       { pose: { "ring.stroke": "#112233", "tick.start": 0.4 }, for: 0.2 },
     ] },
+    rest: { loop: true, tracks: { "disc.x": [[0, 12], [0.4, -12], [0.8, 12]], "tick.end": [[0, 0.5], [0.4, 1], [0.8, 0.5]] } },
   },
-  layers: { main: { start: "wait", states: { wait: { motion: "wait", on: { finish: "finish" } }, finish: { motion: "finish", fade: 0.2 } } } },
+  layers: { main: { start: "wait", states: { wait: { motion: "wait", on: { finish: "finish" } }, finish: { motion: "finish", fade: 0.2, on: { again: "rest" } }, rest: { motion: "rest", fade: 0.2 } } } },
   drives: [{ input: "level", move: "ring.end", from: [0, 1], to: [0.4, 1] }],
 });
 
@@ -112,7 +113,7 @@ const cases: { name: string; doc: Doc; steps: Step[] }[] = [
   },
   {
     name: "graphics", doc: graphics,
-    steps: [[20, "look"], [30, "set", "level", 0.7], [40, "fire", "finish"], [50, "look"], [70, "look"], [90, "look"], [140, "look"], [141, "reduce"], [145, "look"]],
+    steps: [[20, "look"], [30, "set", "level", 0.7], [40, "fire", "finish"], [50, "look"], [70, "look"], [90, "look"], [140, "look"], [141, "reduce"], [145, "look"], [150, "fire", "again"], [153, "look"], [170, "look"]],
   },
   {
     name: "status", doc: load(readFileSync(new URL("../examples/ui/status.limber.json", import.meta.url), "utf8")).doc!,

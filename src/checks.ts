@@ -1,3 +1,4 @@
+import { PROPS } from "./compile.ts";
 import type { Doc } from "./doc.ts";
 import { bounds, contains } from "./path.ts";
 import { Player, TICK, solo } from "./player.ts";
@@ -34,7 +35,11 @@ export function checkMotion(doc: Doc, rig: Rig = {}): Problem[] {
     const firsts = new Map(triggers.map((t) => [t, watch(new Player(doc), 1.8, [[0.3, t]])]));
     const usual = doc.parts.map((_, i) => Math.max(...[...firsts.values()].map((run) => fastest(run, i).speed)));
     for (const trigger of triggers) {
-      const report = (when: string) => (message: string) => problems.push({ level: "warning", path: ["layers", layer.id], message: `with "${trigger}" ${when}: ${message}` });
+      const report = (when: string) => (text: string) => {
+        const message = `with "${trigger}" ${when}: ${text}`;
+        // Every layer plays along, so a second one that hears the same trigger would find the same thing.
+        if (!problems.some((p) => p.message === message)) problems.push({ level: "warning", path: ["layers", layer.id], message });
+      };
       const before = problems.length;
       jumps(doc, firsts.get(trigger)!, report("fired from the start state"));
       let worst = { ratio: 1.5, part: -1, time: 0, when: "" };
@@ -191,6 +196,7 @@ function loops(doc: Doc, m: number, report: Report) {
   const empty = (part: number, which: 0 | -1) => value(part, 6, which) >= 1 + value(part, 7, which);
   /** What nobody sees may jump back to where it began. */
   const hidden = (part: number, which: 0 | -1) => doc.parts[part].opacity + value(part, 5, which) <= 0;
+  const open = new Map<number, string[]>();
   for (const { slot, keys } of tracks) {
     const [first, last] = [keys[0].v, keys.at(-1)!.v];
     const { part, prop } = doc.slots[slot];
@@ -198,8 +204,9 @@ function loops(doc: Doc, m: number, report: Report) {
     if ((prop === 6 || prop === 7) && empty(part, 0) && empty(part, -1)) continue;
     if (prop !== 5 && hidden(part, 0) && hidden(part, -1)) continue;
     const size = prop <= 1 ? 1 : prop === 2 ? 0.5 : 0.01;
-    if (Math.abs(first - last) > size) report(`doesn't loop cleanly: "${doc.parts[part].id}" ends away from where it starts. Finish with a settle or a matching pose`);
+    if (Math.abs(first - last) > size) open.set(part, [...(open.get(part) ?? []), PROPS[prop] ?? "shape or color"]);
   }
+  for (const [part, props] of open) report(`doesn't loop cleanly: ${props.map((prop) => `"${doc.parts[part].id}" ${prop}`).join(" and ")} ends away from where it starts. Finish with a settle or a matching pose`);
 }
 
 /** A leap that comes from nowhere: the body rises fast, and nothing sank first. */

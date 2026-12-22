@@ -84,7 +84,7 @@ export class Player {
   ticks = 0;
   /** Hears the names that motions send as they play. */
   onEvent?: (name: string) => void;
-  /** Holds still what would move, for people who ask for less motion. Fades, colors and faces still change. */
+  /** Holds still what would move, for people who ask for less motion. Loops stop, the rest skips to its end. Fades, colors and faces still change. */
   reduced = false;
 
   private inputs = new Map<string, number>();
@@ -119,7 +119,9 @@ export class Player {
       const list = [...slots].sort((a, b) => a - b);
       const run: LayerRun = {
         state: layer.start, time: 0, slots: list, out: [], before: [],
-        gap: list.map(() => 0), gapSpeed: list.map(() => 0), fadeTime: 0, fadeRate: 0, fresh: true,
+        gap: list.map(() => 0), gapSpeed: list.map(() => 0), fadeTime: 0, fadeRate: 0,
+        // Whoever opened this knows the state it starts in, so what it sends at time 0 is no news.
+        fresh: false,
       };
       run.out = this.pose(run, layer.states[layer.start].motion, 0);
       run.before = run.out;
@@ -300,7 +302,7 @@ export class Player {
     const second = this.pose(run, motion, TICK);
     // A line that nobody could see has nothing to carry over: it would only leave a dot where it is about to be drawn.
     const unseen = (slot: number) => { const { part, prop } = this.doc.slots[slot]; return (prop === START || prop === END) && this.alpha[part] <= 0; };
-    const blends = run.slots.map((slot) => fade > 0 && !this.doc.slots[slot].snap && !unseen(slot));
+    const blends = run.slots.map((slot) => fade > 0 && !this.doc.slots[slot].snap && !unseen(slot) && !this.stills(motion, slot));
     run.gap = run.out.map((v, k) => (blends[k] ? unwound(v - first[k], this.doc.slots[run.slots[k]].prop) : 0));
     run.gapSpeed = run.out.map((v, k) => (blends[k] ? (v - run.before[k] - (second[k] - first[k])) / TICK : 0));
     run.fadeRate = fade > 0 ? FADE_RATE / fade : 0;
@@ -325,8 +327,17 @@ export class Player {
       const { prop } = this.doc.slots[slot];
       const track = m?.tracks.find((k) => k.slot === slot);
       if (!track) return isScale(prop) ? 1 : 0;
-      return sample(track.keys, this.reduced && !m.essential && prop <= SCALE_Y ? (m.loop ? 0 : m.duration) : t);
+      return sample(track.keys, this.stills(motion, slot) ? (m.loop ? 0 : m.duration) : t);
     });
+  }
+
+  /** Whether someone who asked for less motion should not see this property travel. */
+  private stills(motion: number, slot: number): boolean {
+    const m: Motion | undefined = this.doc.motions[motion];
+    if (!this.reduced || m?.essential) return false;
+    const { part, prop } = this.doc.slots[slot];
+    // One part of a loop can't stop while another goes on: a trail would run ahead without its plane.
+    return m?.loop || prop <= SCALE_Y || (prop >= MORPH && prop < MORPH + (this.doc.parts[part].morphs?.length ?? 0));
   }
 
   private combine() {

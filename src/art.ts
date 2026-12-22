@@ -9,7 +9,7 @@ import type { Source } from "./source.ts";
 export type Kind = "biped" | "pet";
 
 /** Names that drawing tools make up. */
-const UNNAMED = /^(path|g|group|rect|rectangle|circle|ellipse|line|polygon|polyline|vector|layer|frame|union|subtract|intersect|exclude|clip-path-group|compound-path)[-_]*\d*$/i;
+const UNNAMED = /^(path|g|group|rect|rectangle|circle|ellipse|line|polygon|polyline|vector|layer|frame|union|subtract|intersect|exclude|clip-path-group|compound-path)[-_\d]*$/i;
 
 /** What a character should be cut into, and what it can't do otherwise. */
 const PIECES: { names: string[]; lost: string; only?: Kind }[] = [
