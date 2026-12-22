@@ -25,6 +25,7 @@ const spacing = $<HTMLCanvasElement>("#spacing");
 
 let remote: Remote;
 let loaded = "";
+let checking: ReturnType<typeof setTimeout>;
 let source: Source;
 let doc: Doc;
 let player: Player;
@@ -62,6 +63,14 @@ async function refresh() {
   if (remote.source) recompile(remote.source);
   const error = remote.problems.find((p) => p.level === "error");
   message = error ? `Line ${error.line}: ${error.message}` : "";
+  // Watching every motion for mistakes takes seconds on a big character, so it waits until the editing pauses.
+  clearTimeout(checking);
+  checking = setTimeout(async () => {
+    const problems = await (await fetch("/problems")).json();
+    if (loaded !== text || dragging || !doc) return;
+    remote.problems = problems;
+    render();
+  }, 1000);
   if (doc) render();
   else $("#panel").replaceChildren(el("p", { class: "error" }, `${remote.file} can't be shown until this is fixed. ${message}`));
 }

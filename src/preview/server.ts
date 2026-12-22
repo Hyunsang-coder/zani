@@ -64,9 +64,10 @@ export function serve(file: string, port: number) {
     }
     if (pathname === "/") return send(200, "text/html", readFileSync(root + "preview/index.html", "utf8"));
     if (pathname === "/state") {
-      const { source, problems } = load(read(), true);
+      const { source, problems } = load(read());
       return send(200, "application/json", JSON.stringify({ file: basename(file), source, problems, notes: readNotes(file).filter((n) => !n.done), canUndo: undo.length > 0 }));
     }
+    if (pathname === "/problems") return send(200, "application/json", JSON.stringify(load(read(), true).problems));
     if (pathname === "/events") {
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
       listeners.add(response);

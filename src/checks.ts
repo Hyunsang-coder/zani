@@ -57,14 +57,16 @@ interface Watched {
   /** [frame][part] = pivot x, pivot y, and the matrix's x axis. */
   world: Float64Array[];
   stretch: number[][];
-  /** [frame][part] = outline, for visible parts. */
+  /** [frame][part] = whether the part itself is drawn. */
+  shown: boolean[][];
+  /** [frame][part] = outline, for visible parts. Slow to work out, so only for a motion on its own. */
   outlines: number[][][][];
 }
 
 export type Event = [time: number, trigger: string, value?: number];
 
 function watch(player: Player, seconds: number, events: Event[] = []): Watched {
-  const run: Watched = { times: [], world: [], stretch: [], outlines: [] };
+  const run: Watched = { times: [], world: [], stretch: [], shown: [], outlines: [] };
   const queue = [...events];
   const count = Math.round(seconds / FRAME);
   for (let f = 0; f <= count; f++) {
@@ -72,7 +74,9 @@ function watch(player: Player, seconds: number, events: Event[] = []): Watched {
     run.times.push(time);
     run.world.push(player.world.slice());
     run.stretch.push([...player.stretch]);
-    run.outlines.push(player.doc.parts.map((_, i) => (player.alpha[i] > 0.01 ? player.outline(i) : [])));
+    const shown = player.doc.parts.map((part, i) => !!part.paths && player.alpha[i] > 0.01);
+    run.shown.push(shown);
+    if (!events.length) run.outlines.push(shown.map((s, i) => (s ? player.outline(i) : [])));
     while (queue.length && queue[0][0] <= time + 1e-9) player.fire(queue.shift()![1]);
     for (let k = 0; k < STEP; k++) player.step();
   }
@@ -114,7 +118,7 @@ function jumps(doc: Doc, run: Watched, report: Report) {
     const [a, b] = [run.world[f - 1], run.world[f]];
     return Math.hypot(b[o + 4] - a[o + 4], b[o + 5] - a[o + 5]) + 40 * Math.hypot(b[o] - a[o], b[o + 1] - a[o + 1]);
   };
-  const visible = (f: number, i: number) => run.outlines[f].some((outline, k) => outline.length > 0 && (k === i || isUnder(doc, k, i)));
+  const visible = (f: number, i: number) => run.shown[f].some((shown, k) => shown && (k === i || isUnder(doc, k, i)));
   const seen = new Set<number>();
   for (let f = 2; f < run.world.length - 1; f++) {
     for (const i of doc.order) {
