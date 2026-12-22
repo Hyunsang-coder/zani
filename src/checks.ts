@@ -182,16 +182,17 @@ function gaps(doc: Doc, run: Watched, report: Report) {
 
 function loops(doc: Doc, m: number, report: Report) {
   const { tracks } = doc.motions[m];
+  const value = (part: number, code: number, which: 0 | -1) => tracks.find((t) => doc.slots[t.slot].part === part && doc.slots[t.slot].prop === code)?.keys.at(which)!.v ?? 0;
   /** A line with nothing drawn looks the same wherever it starts. */
-  const empty = (part: number, which: 0 | -1) => {
-    const value = (code: number) => tracks.find((t) => doc.slots[t.slot].part === part && doc.slots[t.slot].prop === code)?.keys.at(which)!.v ?? 0;
-    return value(6) >= 1 + value(7);
-  };
+  const empty = (part: number, which: 0 | -1) => value(part, 6, which) >= 1 + value(part, 7, which);
+  /** What nobody sees may jump back to where it began. */
+  const hidden = (part: number, which: 0 | -1) => doc.parts[part].opacity + value(part, 5, which) <= 0;
   for (const { slot, keys } of tracks) {
     const [first, last] = [keys[0].v, keys.at(-1)!.v];
     const { part, prop } = doc.slots[slot];
     if (prop === 2 && Math.abs((last - first) % 360) < 0.5) continue;
     if ((prop === 6 || prop === 7) && empty(part, 0) && empty(part, -1)) continue;
+    if (prop !== 5 && hidden(part, 0) && hidden(part, -1)) continue;
     const size = prop <= 1 ? 1 : prop === 2 ? 0.5 : 0.01;
     if (Math.abs(first - last) > size) report(`doesn't loop cleanly: "${doc.parts[part].id}" ends away from where it starts. Finish with a settle or a matching pose`);
   }

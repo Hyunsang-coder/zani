@@ -27,6 +27,8 @@ test("leaving the canvas", () => {
 
 test("a loop that doesn't close", () => {
   assert.match(moving({ loop: true, tracks: { "body.rotate": [[0, 0], [0.3, 20]] } }), /doesn't loop cleanly/);
+  const faded = { "body.opacity": [[0, 0], [0.1, 1], [0.2, 1], [0.3, 0]] } satisfies SourceMotion["tracks"];
+  assert.equal(moving({ loop: true, tracks: { "body.rotate": [[0, 0], [0.3, 20]], ...faded } }), "", "nobody sees it jump back");
 });
 
 test("sliding and sinking feet", () => {

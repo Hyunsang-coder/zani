@@ -149,9 +149,10 @@ class Compiler {
     });
     const taps = Object.entries(src.taps ?? {}).flatMap(([part, input]) => {
       this.input(input, ["taps", part], "trigger");
-      return this.sides(part, ["taps", part]).map(({ id }): [number, string] => [this.part(id, ["taps", part]), input]);
+      // Everything drawn along a hose or hanging on it belongs to its first joint.
+      return this.sides(part, ["taps", part]).map(({ id }): [number, string] => [this.part(this.hoses.get(id)?.joints[0] ?? id, ["taps", part]), input]);
     });
-    this.snapLooks();
+    this.snapLooks(motions);
     return {
       limber: 1, name: src.name, size: src.size, parts: this.parts, order: this.order, limbs: this.limbs,
       slots: this.slots, motions, inputs, layers, drives, taps,
@@ -267,7 +268,7 @@ class Compiler {
   }
 
   /** What only shows in some looks appears and disappears with them at once: blending two drawings shows both. */
-  private snapLooks() {
+  private snapLooks(motions: Motion[]) {
     const posed = new Set<string>();
     const hidden = new Set<string>();
     for (const options of this.looks.values()) {
@@ -278,9 +279,12 @@ class Compiler {
       }
     }
     const isHidden = (i: number): boolean => i >= 0 && (hidden.has(this.parts[i].id) || isHidden(this.parts[i].parent));
-    for (const slot of this.slots) {
+    // A look that nudges a part which motions also move has to leave the blending on, or cutting a motion short would jerk it.
+    const moved = new Set(motions.flatMap((m) => m.tracks.filter((t) => t.keys.some((k, n) => n && k.v !== t.keys[n - 1].v && k.e?.length !== 0)).map((t) => t.slot)));
+    for (const [n, slot] of this.slots.entries()) {
       const { id } = this.parts[slot.part];
-      if ((slot.prop === OPACITY && this.full.has(id)) || isHidden(slot.part) || posed.has(`${id}.${PROPS[slot.prop] ?? this.morphNames[slot.part][slot.prop - MORPH]}`)) slot.snap = true;
+      if ((slot.prop === OPACITY && this.full.has(id)) || isHidden(slot.part)) slot.snap = true;
+      else if (!(slot.prop < OPACITY && moved.has(n)) && posed.has(`${id}.${PROPS[slot.prop] ?? this.morphNames[slot.part][slot.prop - MORPH]}`)) slot.snap = true;
     }
   }
 

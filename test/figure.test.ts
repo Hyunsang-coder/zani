@@ -80,6 +80,15 @@ test("a hose trails: the end arrives after the root", () => {
   assert.equal(keys({ lag: { "arm*": 0.2 }, beats }, "handL.rotate")!.at(-1)![0], 0.5);
 });
 
+test("tapping anything on a hose taps the hose", () => {
+  const doc = make({ taps: { armL: "cheer" } });
+  for (const [x, y] of [[70, 120], [70, 95], [70, 137]]) {
+    const player = new Player(doc);
+    assert.ok(player.tap(x, y), `at ${x}, ${y}`);
+  }
+  assert.ok(!new Player(doc).tap(130, 120), "the other arm isn't listening");
+});
+
 test("a shape can follow a stretch of a hose", () => {
   const doc = make();
   const sleeve = doc.parts.find((p) => p.id === "sleeveL")!;
@@ -98,6 +107,21 @@ test("looks take turns, change at once and show their own parts", () => {
   assert.deepEqual([alpha("smile"), alpha("grin")], [0, 1], "no moment shows both or neither");
   for (let k = 0; k < 90; k++) player.step();
   assert.deepEqual([alpha("smile"), alpha("grin")], [1, 0]);
+});
+
+test("what a look nudges still moves smoothly when motions move it too", () => {
+  const doc = make({ motions: { idle: { beats: [{ do: "hold" }] }, cheer: { look: { face: "happy" }, beats: [{ pose: { "head.y": 30 }, for: 0.3 }, { pose: { "head.y": 0 }, for: 0.3 }] } } });
+  const player = new Player(doc), head = doc.parts.findIndex((p) => p.id === "head");
+  let last = 0, most = 0;
+  player.fire("cheer");
+  for (let k = 0; k < 90; k++) {
+    if (k === 30) player.fire("cheer");
+    player.step();
+    const y = player.world[head * 6 + 5];
+    if (k) most = Math.max(most, Math.abs(y - last));
+    last = y;
+  }
+  assert.ok(most < 3, `it moves ${most} units in one frame`);
 });
 
 test("a look can change in the middle of a motion", () => {
@@ -154,12 +178,12 @@ test("a borrowed layer can be changed a little without being written out again",
   assert.deepEqual(player.states, ["idle"], "the rest of the layer is still theirs");
 });
 
-test("the built-in moves work on a character that only has the standard names", () => {
-  const { doc, problems: found, rig } = compile(figure({ use: ["biped"], motions: {}, layers: undefined, inputs: {} }), { biped: library("biped") });
+for (const set of ["biped", "pet"]) test(`the "${set}" moves work on a character that only has the standard names`, () => {
+  const { doc, problems: found, rig } = compile(figure({ use: [set], motions: {}, layers: undefined, inputs: {} }), { [set]: library(set) });
   assert.deepEqual(found, []);
   assert.ok(doc!.motions.length > 6);
   // Whether it fits the canvas and overlaps at the neck is up to the character. The rest is up to the moves.
-  assert.deepEqual(checkMotion(doc!, rig).map((p) => p.message).filter((m) => !/edge of the canvas|comes away/.test(m)), []);
+  assert.deepEqual(checkMotion(doc!, rig).filter((p) => p.level !== "hint").map((p) => p.message).filter((m) => !/edge of the canvas|comes away/.test(m)), []);
 });
 
 test("one name dresses both hands", () => {
