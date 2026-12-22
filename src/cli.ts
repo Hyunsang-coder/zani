@@ -3,14 +3,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Event } from "./checks.ts";
-import { builtIn, library, load, readNotes, writeNotes } from "./file.ts";
+import { builtIn, fitted, library, load, readNotes, writeMotion, writeNotes } from "./file.ts";
 import type { Loaded } from "./file.ts";
 import { film } from "./film.ts";
 import type { FilmOptions } from "./film.ts";
 import { checkArt } from "./art.ts";
 import { importSvg } from "./import-svg.ts";
 import { rigArt } from "./rig.ts";
-import { fit } from "./moves.ts";
 import { solo } from "./player.ts";
 import { serve } from "./preview/server.ts";
 import { VERBS } from "./verbs.ts";
@@ -93,13 +92,15 @@ if (values.help || !command) {
       if (!motions[detail]) fail(`"${name}" has no motion called "${detail}". It has: ${Object.keys(motions).join(", ")}`);
       let motion = motions[detail];
       if (values.fit) {
-        const { doc, source, loans, rig, problems } = load(readFileSync(values.fit, "utf8"), false, values.fit);
-        if (!doc) fail(`${values.fit} has errors: ${problems[0].message}`);
-        const loan = loans.get(detail);
-        if (loan?.from !== name) fail(source!.motions?.[detail] ? `${values.fit} already has its own "${detail}"` : `${values.fit} doesn't borrow "${detail}". Add "use": ["${name}"]`);
-        motion = fit(motion, loan, doc.parts.map((p) => p.id), rig, source!.looks);
+        const own = load(readFileSync(values.fit, "utf8"), false, values.fit);
+        if (!own.doc) fail(`${values.fit} has errors: ${own.problems[0].message}`);
+        try {
+          motion = fitted(own, detail);
+        } catch (error) {
+          fail((error as Error).message);
+        }
       } else console.log(`// As it was made. --fit <your file> writes it in your character's own sizes.`);
-      console.log(`"${detail}": ${JSON.stringify(motion, null, 2)}`);
+      console.log(`"${detail}": ${writeMotion(motion)}`);
       continue;
     }
     console.log(`"use": ["${name}"]\n  motions  ${Object.entries(motions).map(([id, m]) => `${id}${m.loop ? " (loop)" : ""}`).join(", ")}\n  inputs   ${Object.entries(inputs).map(([id, v]) => `${id} (${typeof v === "number" ? "number" : v === "trigger" ? v : "boolean"})`).join(", ")}`);

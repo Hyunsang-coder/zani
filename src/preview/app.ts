@@ -451,10 +451,18 @@ function renderPanel() {
   const sections: HTMLElement[] = [];
   if (message) sections.push(el("p", { class: "error", role: "alert" } as never, message));
   if (view !== LIVE) {
-    if (!source.motions?.[view]) sections.push(el("p", { class: "hint" }, "This motion is borrowed. To change it here, copy it into the file under the same name."));
-    else if (beat >= 0 && source.motions[view].beats?.[beat]) sections.push(beatPanel());
+    const borrowed = !source.motions?.[view];
+    if (borrowed) {
+      sections.push(el("section", {}, el("p", { class: "hint" }, "Other characters use this motion too. Give this one its own copy to change it."),
+        el("button", { class: "add", onclick: () => {
+          beat = Math.max(0, beat);
+          part = "";
+          void send("/adopt", { motion: view });
+        } }, "Adjust for this character")));
+    }
+    if (!borrowed && beat >= 0 && source.motions![view].beats?.[beat]) sections.push(beatPanel());
     else if (part) sections.push(partPanel());
-    else sections.push(el("p", { class: "hint" }, "Select a beat in the timeline or a part of the character to adjust it."));
+    else if (!borrowed) sections.push(el("p", { class: "hint" }, "Select a beat in the timeline or a part of the character to adjust it."));
   }
   if (source.colors) {
     sections.push(el("section", {}, el("h2", {}, "Colors"), el("div", { class: "colors" }, ...Object.entries(source.colors).map(([name, value]) => {

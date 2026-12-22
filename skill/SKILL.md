@@ -17,7 +17,7 @@ You can't feel motion from numbers. Never call an animation finished until you h
 4. **Check**: `limber check a.limber.json`. Errors stop the build. Warnings name a motion, a time and a part: go and look at that moment. Hints are a matter of taste, so look and decide.
 5. **Look**: `limber film a.limber.json --motion hop --frames 16 --width 220 -o hop.png`, then open the image. Zoom in on anything fast with `--from 0.3 --to 0.5`.
 6. **Look at it live**: `limber film a.limber.json --play "0.3:poke,0.6:poke" --to 1.6`. This runs the state machine, including interruptions, and marks what is sent to the app.
-7. **Hand over**: `limber preview a.limber.json` opens a page where a person can play, tweak and leave notes. `limber notes a.limber.json` lists the notes. Fix each one, then mark it with `--done 1`.
+7. **Hand over**: `limber preview a.limber.json` opens a page where a person can play, tweak and leave notes. For a borrowed motion the page offers to copy it into the file first, so expect motions there that you didn't write. `limber notes a.limber.json` lists the notes. Fix each one, then mark it with `--done 1`.
 8. **Ship**: `limber build a.limber.json`.
 
 [examples/ui](../examples/ui) has a toggle, a loader with success and failure, and a progress ring. Start from the nearest one.

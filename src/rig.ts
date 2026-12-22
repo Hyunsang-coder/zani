@@ -2,8 +2,7 @@ import { paint } from "./art.ts";
 import type { Kind } from "./art.ts";
 import { reach } from "./checks.ts";
 import type { Doc } from "./doc.ts";
-import { load } from "./file.ts";
-import { formatPart } from "./import-svg.ts";
+import { inline, load } from "./file.ts";
 import { Player } from "./player.ts";
 import type { Source, SourcePart, Vec } from "./source.ts";
 
@@ -219,15 +218,14 @@ export function rigArt(source: Source, doc: Doc, kind: Kind): { source: string; 
     if (part.id === "head") out.push(...groups.values());
   }
 
-  const write = (list: SourcePart[]) => list.map(formatPart).join(",\n");
-  const say = (value: unknown) => JSON.stringify(value).replaceAll(",", ", ").replaceAll(":", ": ");
+  const write = (list: SourcePart[]) => list.map((p) => `    ${inline(p)}`).join(",\n");
   const file = ([left, up, right, down]: number[]) => {
     const all = [...handles, ...out].map((p) => (p.parent || !(left || up) ? p : { ...p, offset: [left, up] as Vec }));
     const fields = [
-      `"limber": 1`, `"name": ${JSON.stringify(source.name)}`, `"size": ${say([width + left + right, height + up + down])}`, `"use": ["${kind}"]`,
-      ...(source.colors ? [`"colors": ${say(source.colors)}`] : []),
-      ...(eyes.length ? [`"rig": ${say({ eyes })}`] : []),
-      ...(Object.keys(looks).length ? [`"looks": {\n${Object.entries(looks).map(([name, l]) => `    "${name}": ${say(l)}`).join(",\n")}\n  }`] : []),
+      `"limber": 1`, `"name": ${JSON.stringify(source.name)}`, `"size": ${inline([width + left + right, height + up + down])}`, `"use": ["${kind}"]`,
+      ...(source.colors ? [`"colors": ${inline(source.colors)}`] : []),
+      ...(eyes.length ? [`"rig": ${inline({ eyes })}`] : []),
+      ...(Object.keys(looks).length ? [`"looks": {\n${Object.entries(looks).map(([name, l]) => `    "${name}": ${inline(l)}`).join(",\n")}\n  }`] : []),
       `"parts": [\n    // What it turns and bends around. None of these is drawn.\n${write(all.slice(0, handles.length))},\n\n    // The drawing, from back to front.\n${write(all.slice(handles.length))}\n  ]`,
     ];
     return `{\n  ${fields.join(",\n  ")}\n}\n`;

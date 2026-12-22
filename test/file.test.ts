@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { edit, load } from "../src/file.ts";
+import { readFileSync } from "node:fs";
+import { adopt, edit, load } from "../src/file.ts";
 import { importSvg } from "../src/import-svg.ts";
 import { gamiText } from "./helpers.ts";
 
@@ -23,6 +24,26 @@ test("an edit changes one value and nothing else", () => {
   assert.ok(added.includes('    { "id": "root", "pivot": [200, 408], "offset": [4,0] },'));
   assert.ok(added.includes('          "ease": "out"'));
   assert.equal(load(edit(gamiText, ["parts", 1, "offset"], [4, 0])).source!.parts[1].offset![0], 4);
+});
+
+test("a borrowed motion copied into the file moves the character just as before", () => {
+  const text = readFileSync(new URL("../examples/fox/fox.limber.json", import.meta.url), "utf8");
+  const once = adopt(load(text), "wave");
+  const twice = adopt(load(once), "cheer");
+  assert.ok(twice.startsWith(text.slice(0, text.lastIndexOf("]"))), "what was there stays as it was written");
+  assert.match(twice, /\n    "cheer": \{\n      "look": \{ "face": "happy" \},/);
+  const [before, after] = [load(text), load(twice)];
+  assert.deepEqual(after.problems, []);
+  assert.deepEqual(Object.keys(after.source!.motions!), ["wave", "cheer"]);
+  const values = (l: typeof before, id: string) => Object.fromEntries(l.doc!.motions.find((m) => m.id === id)!.tracks.map((t) => {
+    const { part, prop } = l.doc!.slots[t.slot];
+    return [`${l.doc!.parts[part].id} ${prop}`, t.keys.map((k) => k.v)];
+  }));
+  for (const id of ["wave", "cheer"]) {
+    const [was, is] = [values(before, id), values(after, id)];
+    for (const [slot, keys] of Object.entries(was)) keys.forEach((v, k) => assert.ok(Math.abs(v - is[slot][k]) < 0.05, `${id} ${slot}: ${v} became ${is[slot][k]}`));
+  }
+  assert.throws(() => adopt(load(once), "wave"), /already has its own/);
 });
 
 test("SVG import keeps names, nesting, transforms and gradients", () => {

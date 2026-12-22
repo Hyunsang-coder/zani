@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { stripTypeScriptTypes } from "node:module";
 import { basename, dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { edit, load, notesPath, readNotes, writeNotes } from "../file.ts";
+import { adopt, edit, load, notesPath, readNotes, writeNotes } from "../file.ts";
 import type { Note } from "../file.ts";
 import type { Path } from "../source.ts";
 
@@ -20,15 +20,18 @@ export function serve(file: string, port: number) {
   const theirs = Object.keys(load(read(), false, file).libraries).filter((name) => /[./]/.test(name)).map((name) => resolve(dirname(file), name));
   for (const path of [file, notesPath(file), ...theirs]) watchFile(path, { interval: 200 }, announce);
 
+  const change = (how: (before: string) => string) => {
+    const before = read();
+    const after = how(before);
+    const problem = load(after, false, file).problems.find((p) => p.level === "error");
+    if (problem) return problem.message;
+    writeFileSync(file, after);
+    undo.push({ before, after });
+  };
+
   const post: Record<string, (body: never) => string | void> = {
-    "/edit"({ path, value }: { path: Path; value: unknown }) {
-      const before = read();
-      const after = edit(before, path, value);
-      const problem = load(after, false, file).problems.find((p) => p.level === "error");
-      if (problem) return problem.message;
-      writeFileSync(file, after);
-      undo.push({ before, after });
-    },
+    "/edit": ({ path, value }: { path: Path; value: unknown }) => change((before) => edit(before, path, value)),
+    "/adopt": ({ motion }: { motion: string }) => change((before) => adopt(load(before, false, file), motion)),
     "/undo"() {
       const last = undo.pop();
       if (!last) return "Nothing to undo";

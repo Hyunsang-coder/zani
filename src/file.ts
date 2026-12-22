@@ -6,8 +6,9 @@ import { dirname, resolve } from "node:path";
 import { checkMotion } from "./checks.ts";
 import { compile } from "./compile.ts";
 import type { Doc } from "./doc.ts";
+import { fit } from "./moves.ts";
 import type { Loan } from "./moves.ts";
-import type { Path, Problem, Rig, Source } from "./source.ts";
+import type { Path, Problem, Rig, Source, SourceMotion } from "./source.ts";
 
 export interface Loaded {
   text: string;
@@ -78,6 +79,40 @@ export function edit(text: string, path: Path, value: unknown): string {
     const shared = /^\s*[{[]/.test(line) || !/^\s/.test(line);
     return { ...e, content: `,${shared ? " " : `\n${/^\s*/.exec(line)![0]}`}${e.content.slice(1)}` };
   }));
+}
+
+/** A value on one line, spaced to be read. */
+export const inline = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(inline).join(", ")}]`;
+  if (!value || typeof value !== "object") return JSON.stringify(value);
+  const fields = Object.entries(value).filter(([, v]) => v !== undefined).map(([key, v]) => `${JSON.stringify(key)}: ${inline(v)}`);
+  return fields.length ? `{ ${fields.join(", ")} }` : "{}";
+};
+
+/** A motion the way people write one: a line for each beat and each track. */
+export function writeMotion(motion: SourceMotion, indent = ""): string {
+  const fields = Object.entries(motion).map(([key, value]) => {
+    const lines = key === "beats" ? (value as unknown[]).map(inline) : key === "tracks" ? Object.entries(value as object).map(([name, keys]) => `"${name}": ${inline(keys)}`) : undefined;
+    const [open, close] = key === "beats" ? "[]" : "{}";
+    return `${indent}  "${key}": ${lines ? `${open}\n${lines.map((l) => `${indent}    ${l}`).join(",\n")}\n${indent}  ${close}` : inline(value)}`;
+  });
+  return `{\n${fields.join(",\n")}\n${indent}}`;
+}
+
+/** A borrowed motion in this character's own sizes. */
+export function fitted({ source, doc, libraries, loans, rig }: Loaded, id: string): SourceMotion {
+  const loan = loans.get(id);
+  if (!loan) throw new Error(source!.motions?.[id] ? `The file already has its own "${id}"` : `The file doesn't borrow "${id}"`);
+  return fit(libraries[loan.from].motions![id], loan, doc!.parts.map((p) => p.id), rig, source!.looks);
+}
+
+/** Copies a borrowed motion into the file, to change it there for this character alone. */
+export function adopt(loaded: Loaded, id: string): string {
+  const { text, source } = loaded;
+  const motion = writeMotion(fitted(loaded, id), "    ");
+  const first = !Object.keys(source!.motions ?? {}).length;
+  const spot = "\u0000";
+  return edit(text, first ? ["motions"] : ["motions", id], spot).replace(JSON.stringify(spot), () => (first ? `{\n    "${id}": ${motion}\n  }` : motion));
 }
 
 export interface Note {
