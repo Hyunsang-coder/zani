@@ -18,6 +18,7 @@ test("mistakes are located and explained", () => {
     [{ parts: [{ id: "a", parent: "b" }, { id: "b", parent: "a" }] }, /is its own ancestor/],
     [{ parts: [{ id: "a", shape: "M0 0L9 9", fill: "$skin" }] }, /no color called "skin"/],
     [{ parts: [{ id: "a", shape: "M0 0L9 9" }] }, /would be invisible/],
+    [{ parts: [{ id: "a", shape: "M0 0L9 9", fill: { linear: { from: [0, 0], to: [9, 9] }, stops: [{ at: 0, color: "#000000" }, [1, "#ffffff"]] as never } }] }, /parts\.0\.fill\.stops\.0: must be a \[position, color\] pair/],
     [{ parts: [{ id: "a", shape: "M0 0L9 9L0 9Z", fill: "#000000", morphs: { big: "M0 0L9 9Z" } }] }, /has 1 segments but the shape has 2/],
   ];
   for (const [extra, expected] of cases) assert.match(message(box(extra)), expected);

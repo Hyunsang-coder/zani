@@ -315,7 +315,10 @@ class Compiler {
     if (typeof paint === "string") return { color: this.color(paint, path) };
     const local = (p: Vec): Vec => [round(p[0] + this.shifts[i][0] - this.pivots[i][0]), round(p[1] + this.shifts[i][1] - this.pivots[i][1])];
     if (!Array.isArray(paint.stops) || paint.stops.length < 2) this.stop([...path, "stops"], "must list at least two [position, color] pairs");
-    const stops = paint.stops.map(([at, color], k) => ({ at, color: this.color(color, [...path, "stops", k]) }));
+    const stops = paint.stops.map((stop, k) => {
+      if (!Array.isArray(stop) || typeof stop[0] !== "number") this.stop([...path, "stops", k], 'must be a [position, color] pair, such as [0, "#ffffff"]');
+      return { at: stop[0], color: this.color(stop[1], [...path, "stops", k]) };
+    });
     if ("linear" in paint && isVec(paint.linear.from) && isVec(paint.linear.to))
       return { linear: { from: local(paint.linear.from), to: local(paint.linear.to) }, stops };
     if ("radial" in paint && isVec(paint.radial.center) && paint.radial.radius > 0)
