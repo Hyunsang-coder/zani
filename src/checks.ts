@@ -1,0 +1,165 @@
+import type { Doc } from "./doc.ts";
+import { bounds, contains } from "./path.ts";
+import { Player, TICK, solo } from "./player.ts";
+import type { Problem } from "./source.ts";
+
+const STEP = 2;
+const FRAME = STEP * TICK;
+
+/**
+ * Plays every motion, and every trigger through the live state machine, looking
+ * for mistakes that are hard to see in still frames.
+ */
+export function checkMotion(doc: Doc, feet: string[] = []): Problem[] {
+  const problems: Problem[] = [];
+  const planted = feet.map((id) => doc.parts.findIndex((p) => p.id === id));
+
+  doc.motions.forEach((motion, m) => {
+    const report = (message: string) => problems.push({ level: "warning", path: ["motions", motion.id], message });
+    const run = watch(new Player(solo(doc, m)), motion.duration);
+    offCanvas(doc, run, report);
+    jumps(doc, run, report);
+    slides(doc, run, planted, report);
+    stretches(doc, run, report);
+    gaps(doc, run, report);
+    if (motion.loop) loops(doc, m, report);
+  });
+
+  for (const layer of doc.layers) {
+    const triggers = new Set([...layer.on, ...layer.states.flatMap((s) => s.on)].map((o) => o.input));
+    for (const trigger of triggers) {
+      // Interrupt at an awkward moment as well as from rest.
+      for (const again of [0, 0.17, 0.43]) {
+        const player = new Player(doc);
+        const events: [number, string][] = [[0.3, trigger]];
+        if (again) events.push([0.3 + again, trigger]);
+        const run = watch(player, 1.5, events);
+        const when = again ? `fired again ${again}s later` : "fired from the start state";
+        jumps(doc, run, (message) => problems.push({ level: "warning", path: ["layers", layer.id], message: `with "${trigger}" ${when}: ${message}` }));
+      }
+    }
+  }
+  return problems;
+}
+
+interface Watched {
+  times: number[];
+  /** [frame][part] = pivot x, pivot y, and the matrix's x axis. */
+  world: Float64Array[];
+  stretch: number[][];
+  /** [frame][part] = outline, for visible parts. */
+  outlines: number[][][][];
+}
+
+export type Event = [time: number, trigger: string, value?: number];
+
+function watch(player: Player, seconds: number, events: Event[] = []): Watched {
+  const run: Watched = { times: [], world: [], stretch: [], outlines: [] };
+  const queue = [...events];
+  const count = Math.round(seconds / FRAME);
+  for (let f = 0; f <= count; f++) {
+    const time = f * FRAME;
+    run.times.push(time);
+    run.world.push(player.world.slice());
+    run.stretch.push([...player.stretch]);
+    run.outlines.push(player.doc.parts.map((_, i) => (player.alpha[i] > 0.01 ? player.outline(i) : [])));
+    while (queue.length && queue[0][0] <= time + 1e-9) player.fire(queue.shift()![1]);
+    for (let k = 0; k < STEP; k++) player.step();
+  }
+  return run;
+}
+
+type Report = (message: string) => void;
+const at = (t: number) => `${t.toFixed(2)}s`;
+
+function offCanvas(doc: Doc, run: Watched, report: Report) {
+  const [w, h] = doc.size;
+  const worst = new Map<string, { by: number; part: string; time: number }>();
+  run.outlines.forEach((parts, f) =>
+    parts.forEach((outline, i) => {
+      if (!outline.length || doc.parts[i].clip !== undefined) return;
+      const box = bounds(outline);
+      const over = { left: -box.minX, top: -box.minY, right: box.maxX - w, bottom: box.maxY - h };
+      for (const [side, by] of Object.entries(over))
+        if (by > 1 && by > (worst.get(side)?.by ?? 0)) worst.set(side, { by, part: doc.parts[i].id, time: run.times[f] });
+    }),
+  );
+  for (const [side, { by, part, time }] of worst) report(`"${part}" goes ${Math.round(by)} units past the ${side} edge of the canvas at ${at(time)}`);
+}
+
+/** A jump is one frame of large movement with little on either side. */
+function jumps(doc: Doc, run: Watched, report: Report) {
+  const limit = Math.max(...doc.size) * 0.03;
+  const moved = (f: number, o: number) => {
+    const [a, b] = [run.world[f - 1], run.world[f]];
+    return Math.hypot(b[o + 4] - a[o + 4], b[o + 5] - a[o + 5]) + 40 * Math.hypot(b[o] - a[o], b[o + 1] - a[o + 1]);
+  };
+  const seen = new Set<number>();
+  for (let f = 2; f < run.world.length - 1; f++) {
+    for (const i of doc.order) {
+      if (seen.has(i)) continue;
+      const step = moved(f, i * 6);
+      if (step < limit || moved(f - 1, i * 6) > step / 4 || moved(f + 1, i * 6) > step / 4) continue;
+      // A child carried by a jumping parent is not a second problem.
+      if (![...seen].some((s) => isUnder(doc, i, s))) report(`"${doc.parts[i].id}" jumps in a single frame at ${at(run.times[f])}. Give it time to get there, or add an ease`);
+      seen.add(i);
+    }
+  }
+}
+
+function slides(doc: Doc, run: Watched, planted: number[], report: Report) {
+  for (const i of planted) {
+    const o = i * 6;
+    const ground = run.world[0][o + 5];
+    let slide = 0;
+    let from = 0;
+    let sunk = 0;
+    for (let f = 1; f < run.world.length; f++) {
+      const [x, y, px] = [run.world[f][o + 4], run.world[f][o + 5], run.world[f - 1][o + 4]];
+      sunk = Math.max(sunk, y - ground);
+      if (Math.abs(y - ground) < 1 && Math.abs(x - px) > 0.2) {
+        if (!slide) from = run.times[f - 1];
+        slide += Math.abs(x - px);
+      }
+    }
+    if (slide > 3) report(`"${doc.parts[i].id}" slides ${Math.round(slide)} units along the ground from ${at(from)}. Lift it to move it, or keep it still`);
+    if (sunk > 2) report(`"${doc.parts[i].id}" sinks ${Math.round(sunk)} units below the ground`);
+  }
+}
+
+function stretches(doc: Doc, run: Watched, report: Report) {
+  doc.limbs.forEach((limb, n) => {
+    const worst = run.stretch.reduce((best, s, f) => (s[n] > run.stretch[best][n] ? f : best), 0);
+    const by = run.stretch[worst][n];
+    if (by > 1.35) report(`the limb to "${doc.parts[limb.target].id}" is stretched to ${Math.round(by * 100)}% of its length at ${at(run.times[worst])}. Move its two ends closer together`);
+  });
+}
+
+/** A part whose pivot starts inside its parent's shape should stay there. */
+function gaps(doc: Doc, run: Watched, report: Report) {
+  doc.parts.forEach((part, i) => {
+    const parent = part.parent;
+    if (parent < 0 || !part.paths || !doc.parts[parent].fill || part.skin || part.limb !== undefined) return;
+    const inside = (f: number) => {
+      const outline = run.outlines[f][parent];
+      return !outline.length || contains(outline, run.world[f][i * 6 + 4], run.world[f][i * 6 + 5]);
+    };
+    if (!inside(0)) return;
+    const f = run.times.findIndex((_, k) => !inside(k));
+    if (f > 0) report(`"${part.id}" comes away from "${doc.parts[parent].id}" at ${at(run.times[f])}`);
+  });
+}
+
+function loops(doc: Doc, m: number, report: Report) {
+  for (const { slot, keys } of doc.motions[m].tracks) {
+    const [first, last] = [keys[0].v, keys.at(-1)!.v];
+    const { part, prop } = doc.slots[slot];
+    const size = prop <= 1 ? 1 : prop === 2 ? 0.5 : 0.01;
+    if (Math.abs(first - last) > size) report(`doesn't loop cleanly: "${doc.parts[part].id}" ends away from where it starts. Finish with a settle or a matching pose`);
+  }
+}
+
+function isUnder(doc: Doc, i: number, ancestor: number): boolean {
+  for (let p = doc.parts[i].parent; p >= 0; p = doc.parts[p].parent) if (p === ancestor) return true;
+  return false;
+}

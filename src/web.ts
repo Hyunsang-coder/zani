@@ -1,0 +1,59 @@
+import { draw } from "./canvas.ts";
+import type { Doc } from "./doc.ts";
+import { Player } from "./player.ts";
+
+export { draw, Player };
+export type { Doc };
+
+export interface Mounted {
+  player: Player;
+  fire(trigger: string): void;
+  set(input: string, value: number | boolean): void;
+  unmount(): void;
+}
+
+/**
+ * Plays a compiled document in a canvas, centred and scaled to fit, and sends
+ * taps on its parts to the triggers named in the file.
+ */
+export function mount(canvas: HTMLCanvasElement, doc: Doc): Mounted {
+  const ctx = canvas.getContext("2d")!;
+  const player = new Player(doc);
+  let last = performance.now();
+  let frame = 0;
+
+  const fit = () => {
+    const { width, height } = canvas.getBoundingClientRect();
+    const scale = Math.min(width / doc.size[0], height / doc.size[1]);
+    return { width, height, scale, x: (width - doc.size[0] * scale) / 2, y: (height - doc.size[1] * scale) / 2 };
+  };
+  const render = (now: number) => {
+    player.advance((now - last) / 1000);
+    last = now;
+    const { width, height, scale, x, y } = fit();
+    const ratio = devicePixelRatio;
+    const [w, h] = [Math.round(width * ratio), Math.round(height * ratio)];
+    if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.setTransform(scale * ratio, 0, 0, scale * ratio, x * ratio, y * ratio);
+    draw(ctx, player);
+    frame = requestAnimationFrame(render);
+  };
+  const press = (event: PointerEvent) => {
+    const box = canvas.getBoundingClientRect();
+    const { scale, x, y } = fit();
+    player.tap((event.clientX - box.left - x) / scale, (event.clientY - box.top - y) / scale);
+  };
+  canvas.addEventListener("pointerdown", press);
+  frame = requestAnimationFrame(render);
+  return {
+    player,
+    fire: (trigger) => player.fire(trigger),
+    set: (input, value) => player.set(input, value),
+    unmount() {
+      cancelAnimationFrame(frame);
+      canvas.removeEventListener("pointerdown", press);
+    },
+  };
+}

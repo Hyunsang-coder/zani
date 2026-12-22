@@ -1,0 +1,83 @@
+import { createCanvas } from "@napi-rs/canvas";
+import { draw } from "./canvas.ts";
+import type { Event } from "./checks.ts";
+import type { Doc } from "./doc.ts";
+import { Player, TICK } from "./player.ts";
+
+export interface FilmOptions {
+  from: number;
+  to: number;
+  frames: number;
+  /** Inputs to send, in time order. A value sets an input. No value fires a trigger. */
+  events: Event[];
+  /** Parts whose path is drawn as dots, one per 1/60 s: spacing shows speed. */
+  trail: string[];
+  /** Width of one frame in pixels. */
+  width: number;
+}
+
+const INK = "#1d2433";
+const TRAILS = ["#e0245e", "#1a6dff", "#0b8f57", "#b35c00"];
+
+/** Renders evenly spaced frames into one labelled sheet, so that motion can be judged from a single image. */
+export function film(doc: Doc, options: FilmOptions): Buffer {
+  const { from, to, frames, trail, width } = options;
+  const player = new Player(doc);
+  const events = [...options.events];
+  const run = (until: number, visit?: () => void) => {
+    while (player.ticks * TICK < until - TICK / 2) {
+      while (events.length && events[0][0] <= player.ticks * TICK + 1e-9) {
+        const [, name, value] = events.shift()!;
+        if (value === undefined) player.fire(name);
+        else player.set(name, value);
+      }
+      player.step();
+      visit?.();
+    }
+  };
+
+  const tracked = trail.map((id) => doc.parts.findIndex((p) => p.id === id));
+  const dots: number[][] = tracked.map(() => []);
+  const scale = width / doc.size[0];
+  const [cellW, cellH] = [width, Math.round(doc.size[1] * scale) + 26];
+  const columns = Math.min(frames, 6);
+  const gap = 6;
+  const sheet = createCanvas(columns * (cellW + gap) + gap, Math.ceil(frames / columns) * (cellH + gap) + gap);
+  const ctx = sheet.getContext("2d") as unknown as CanvasRenderingContext2D;
+  ctx.fillStyle = "#c9ced8";
+  ctx.fillRect(0, 0, sheet.width, sheet.height);
+
+  run(from);
+  for (let n = 0; n < frames; n++) {
+    const time = frames === 1 ? from : from + ((to - from) * n) / (frames - 1);
+    run(time, () => {
+      if (player.ticks % 2 === 0) tracked.forEach((i, t) => dots[t].push(player.world[i * 6 + 4], player.world[i * 6 + 5]));
+    });
+    const x = gap + (n % columns) * (cellW + gap);
+    const y = gap + Math.floor(n / columns) * (cellH + gap);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, cellW, cellH);
+    ctx.clip();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x, y, cellW, cellH);
+    ctx.fillStyle = INK;
+    ctx.font = "600 13px Helvetica, Arial, sans-serif";
+    ctx.fillText(`${time.toFixed(2)}s`, x + 7, y + 17);
+    ctx.font = "12px Helvetica, Arial, sans-serif";
+    ctx.fillText(player.states.join(" · "), x + 52, y + 17);
+    ctx.translate(x, y + 26);
+    ctx.scale(scale, scale);
+    draw(ctx, player);
+    dots.forEach((path, t) => {
+      ctx.fillStyle = TRAILS[t % TRAILS.length];
+      for (let k = 0; k < path.length; k += 2) {
+        ctx.beginPath();
+        ctx.arc(path[k], path[k + 1], 1.6 / scale, 0, 7);
+        ctx.fill();
+      }
+    });
+    ctx.restore();
+  }
+  return sheet.toBuffer("image/png");
+}

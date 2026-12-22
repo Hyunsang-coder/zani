@@ -1,0 +1,140 @@
+{
+  "limber": 1,
+  "name": "Gami",
+  "size": [400, 440],
+  "colors": {
+    "skin": "#f57f35",
+    "skinLight": "#ffa861",
+    "skinDark": "#dd5a1f",
+    "leaf": "#5a9a55",
+    "leafDark": "#3f7c46",
+    "stem": "#7a5a34",
+    "limb": "#8c3f1c",
+    "ink": "#38211a",
+    "blush": "#f0482e66",
+    "tongue": "#f58a7c"
+  },
+  "parts": [
+    { "id": "shadow", "shape": { "ellipse": [200, 408, 84, 9] }, "fill": "#5a2c1426" },
+    { "id": "root", "pivot": [200, 408] },
+
+    { "id": "legL", "parent": "body", "limb": { "from": [170, 312], "to": "footL", "bend": -1 }, "stroke": { "color": "$limb", "width": 13 } },
+    { "id": "legR", "parent": "body", "limb": { "from": [230, 312], "to": "footR", "bend": 1 }, "stroke": { "color": "$limb", "width": 13 } },
+    { "id": "footL", "parent": "root", "pivot": [166, 392], "shape": "M178 407 L142 407 C132 407 132 391 148 388 C158 386 178 384 180 396 C181 402 181 407 178 407 Z", "fill": "$limb" },
+    { "id": "footR", "parent": "root", "pivot": [234, 392], "shape": "M222 407 L258 407 C268 407 268 391 252 388 C242 386 222 384 220 396 C219 402 219 407 222 407 Z", "fill": "$limb" },
+
+    { "id": "armL", "parent": "body", "pivot": [108, 250] },
+    { "id": "armR", "parent": "body", "pivot": [292, 250] },
+    { "id": "sleeveL", "parent": "body", "limb": { "from": [108, 250], "to": "handL", "bend": 1, "slack": 0.08 }, "stroke": { "color": "$limb", "width": 12 } },
+    { "id": "sleeveR", "parent": "body", "limb": { "from": [292, 250], "to": "handR", "bend": -1, "slack": 0.08 }, "stroke": { "color": "$limb", "width": 12 } },
+    { "id": "handL", "parent": "armL", "shape": { "ellipse": [66, 302, 11, 11] }, "fill": "$limb" },
+    { "id": "handR", "parent": "armR", "shape": { "ellipse": [334, 302, 11, 11] }, "fill": "$limb" },
+
+    {
+      "id": "body",
+      "parent": "root",
+      "pivot": [200, 326],
+      "shape": "M200 156 C226 146 268 148 294 172 C322 198 322 258 298 292 C276 322 236 330 200 326 C164 330 124 322 102 292 C78 258 78 198 106 172 C132 148 174 146 200 156 Z",
+      "fill": { "radial": { "center": [164, 200], "radius": 190 }, "stops": [[0, "$skinLight"], [0.45, "$skin"], [1, "$skinDark"]] }
+    },
+    { "id": "creaseL", "parent": "body", "shape": "M172 166 C142 186 126 214 124 246", "stroke": { "color": "#ffd0a040", "width": 7 } },
+    { "id": "shine", "parent": "body", "shape": "M110 214 C110 200 116 188 126 181 C132 177 137 184 132 190 C125 198 121 206 120 216 C119 224 110 223 110 214 Z", "fill": "#fff3e0b3" },
+
+    { "id": "face", "parent": "body", "pivot": [200, 244] },
+    { "id": "cheekL", "parent": "face", "shape": { "ellipse": [136, 262, 17, 10] }, "fill": "$blush" },
+    { "id": "cheekR", "parent": "face", "shape": { "ellipse": [264, 262, 17, 10] }, "fill": "$blush" },
+    { "id": "eyeL", "parent": "face", "shape": { "ellipse": [160, 238, 10.5, 15] }, "fill": "$ink" },
+    { "id": "glintL", "parent": "eyeL", "shape": { "ellipse": [164, 231, 3.8, 4.4] }, "fill": "#ffffff" },
+    { "id": "eyeR", "parent": "face", "shape": { "ellipse": [240, 238, 10.5, 15] }, "fill": "$ink" },
+    { "id": "glintR", "parent": "eyeR", "shape": { "ellipse": [244, 231, 3.8, 4.4] }, "fill": "#ffffff" },
+    {
+      "id": "mouth",
+      "parent": "face",
+      "pivot": [200, 258],
+      "shape": "M184 256 C190 266 210 266 216 256 C210 268 190 268 184 256 Z",
+      "fill": "$ink",
+      "stroke": { "color": "$ink", "width": 4 },
+      "morphs": {
+        "open": "M180 254 C190 258 210 258 220 254 C220 288 180 288 180 254 Z",
+        "oh": "M191 264 C191 254 209 254 209 264 C209 277 191 277 191 264 Z"
+      }
+    },
+    { "id": "tongue", "parent": "face", "shape": { "ellipse": [200, 280, 13, 9] }, "fill": "$tongue", "clip": "mouth" },
+
+    { "id": "leafL", "parent": "body", "pivot": [200, 160], "tip": [112, 172], "shape": "M202 166 C184 138 140 134 108 172 C136 176 178 184 202 166 Z", "fill": "$leafDark", "jiggle": true },
+    { "id": "leafR", "parent": "body", "pivot": [200, 160], "tip": [288, 172], "shape": "M198 166 C216 138 260 134 292 172 C264 176 222 184 198 166 Z", "fill": "$leafDark", "jiggle": true },
+    { "id": "stem", "parent": "body", "pivot": [200, 160], "tip": [205, 124], "shape": "M193 164 C194 150 194 140 197 128 C199 122 209 121 210 127 C208 140 208 150 209 164 Z", "fill": "$stem", "jiggle": { "stiffness": 320, "amount": 0.35 } },
+    { "id": "leafFL", "parent": "body", "pivot": [198, 158], "tip": [160, 202], "shape": "M206 158 C184 150 156 168 156 206 C182 202 206 186 206 158 Z", "fill": "$leaf", "jiggle": { "stiffness": 210 } },
+    { "id": "leafFR", "parent": "body", "pivot": [202, 158], "tip": [240, 202], "shape": "M194 158 C216 150 244 168 244 206 C218 202 194 186 194 158 Z", "fill": "$leaf", "jiggle": { "stiffness": 210 } }
+  ],
+
+  "rig": { "root": "root", "body": "body", "eyes": ["eyeL", "eyeR"], "feet": ["footL", "footR"], "shadow": "shadow" },
+
+  "motions": {
+    "idle": {
+      "loop": true,
+      "beats": [
+        { "do": "breathe", "for": 2.8, "amount": 0.022 },
+        { "do": "sway", "for": 2.8, "angle": 1.4, "at": 0 },
+        { "pose": { "armL.rotate": 5, "armR.rotate": -5 }, "at": 0.15, "for": 1.3, "ease": "sine" },
+        { "pose": { "armL.rotate": 0, "armR.rotate": 0 }, "for": 1.3, "ease": "sine" }
+      ]
+    },
+    "blink": {
+      "loop": true,
+      "duration": 4.6,
+      "beats": [
+        { "do": "blink", "at": 1.3 },
+        { "do": "blink", "at": 3.2 },
+        { "do": "blink", "at": 3.44 }
+      ]
+    },
+    "hop": {
+      "beats": [
+        { "do": "anticipate", "amount": 0.18, "pose": { "armL.rotate": -22, "armR.rotate": 22, "face.y": 5 } },
+        {
+          "do": "jump",
+          "height": 86,
+          "pose": { "armL.rotate": 98, "armR.rotate": -98, "face.y": -5, "mouth.open": 1, "footL.rotate": -24, "footR.rotate": 24 },
+          "lag": { "face": 0.02 }
+        },
+        { "do": "squash", "pose": { "armL.rotate": 62, "armR.rotate": -62, "face.y": 6, "footL.rotate": 0, "footR.rotate": 0 }, "lag": { "armL": 0.05, "armR": 0.05, "face": 0.02 } },
+        { "do": "settle", "for": 0.7 }
+      ]
+    },
+    "ruffle": {
+      "beats": [
+        { "pose": { "body.scaleY": 0.94, "body.scaleX": 1.06, "mouth.oh": 1, "armL.rotate": 34, "armR.rotate": -34 }, "for": 0.12, "ease": "out" },
+        { "do": "shake", "angle": 9, "times": 3, "for": 0.6, "at": 0.04 },
+        { "do": "settle", "for": 0.5 }
+      ]
+    }
+  },
+
+  "inputs": { "poke": "trigger", "ruffle": "trigger", "lookX": 0, "lookY": 0 },
+
+  "layers": {
+    "body": {
+      "start": "idle",
+      "on": { "poke": "hop", "ruffle": "ruffle" },
+      "states": {
+        "idle": { "motion": "idle", "fade": 0.25 },
+        "hop": { "motion": "hop", "then": "idle" },
+        "ruffle": { "motion": "ruffle", "then": "idle" }
+      }
+    },
+    "eyes": {
+      "start": "blink",
+      "states": { "blink": { "motion": "blink" } }
+    }
+  },
+
+  "drives": [
+    { "input": "lookX", "move": "face.x", "from": [-1, 1], "to": [-11, 11] },
+    { "input": "lookY", "move": "face.y", "from": [-1, 1], "to": [-7, 7] },
+    { "input": "lookX", "move": "eyeL.x", "from": [-1, 1], "to": [-3, 3], "smooth": 0.12 },
+    { "input": "lookX", "move": "eyeR.x", "from": [-1, 1], "to": [-3, 3], "smooth": 0.12 }
+  ],
+
+  "taps": { "body": "poke", "leafL": "ruffle", "leafR": "ruffle", "leafFL": "ruffle", "leafFR": "ruffle", "stem": "ruffle" }
+}

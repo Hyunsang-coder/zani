@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checkMotion } from "../src/checks.ts";
+import type { Source, SourceMotion } from "../src/source.ts";
+import { load } from "../src/file.ts";
+import { box, built, gamiText } from "./helpers.ts";
+
+const found = (source: Source) => checkMotion(built(source), source.rig?.feet).map((p) => p.message).join("\n");
+const moving = (motion: SourceMotion, extra: Partial<Source> = {}) => found(box({ motions: { m: motion }, ...extra }));
+
+test("the example has nothing to report", () => {
+  assert.deepEqual(load(gamiText, true).problems, []);
+});
+
+test("a one-frame jump", () => {
+  assert.match(moving({ tracks: { "body.x": [[0, 0], [0.3, 0], [0.301, 40], [0.6, 40]] } }), /"body" jumps in a single frame at 0\.3/);
+  assert.equal(moving({ tracks: { "body.x": [[0, 0], [0.3, 40], [0.6, 40]] } }), "");
+});
+
+test("leaving the canvas", () => {
+  assert.match(moving({ beats: [{ do: "jump", height: 150 }] }), /"body" goes \d+ units past the top edge/);
+});
+
+test("a loop that doesn't close", () => {
+  assert.match(moving({ loop: true, beats: [{ pose: { "body.rotate": 20 } }] }), /doesn't loop cleanly/);
+});
+
+test("sliding and sinking feet", () => {
+  const extra: Partial<Source> = { rig: { feet: ["foot"] }, parts: [{ id: "foot", shape: { rect: [90, 170, 20, 10] }, fill: "#000000" }] };
+  assert.match(moving({ beats: [{ pose: { "foot.x": 30 } }] }, extra), /"foot" slides 30 units/);
+  assert.match(moving({ beats: [{ pose: { "foot.y": 8 } }] }, extra), /"foot" sinks 8 units/);
+  assert.equal(moving({ beats: [{ pose: { "foot.x": 30, "foot.y": -12 } }] }, extra), "");
+});
+
+test("a part that comes off its parent, and an overstretched limb", () => {
+  const parts: Source["parts"] = [
+    { id: "torso", shape: { rect: [70, 70, 60, 60] }, fill: "#000000" },
+    { id: "ear", parent: "torso", pivot: [100, 75], shape: { rect: [95, 50, 10, 25] }, fill: "#000000" },
+    { id: "hand", parent: "torso", shape: { ellipse: [150, 100, 5, 5] }, fill: "#000000" },
+    { id: "arm", parent: "torso", limb: { from: [120, 100], to: "hand" }, stroke: { color: "#000000", width: 4 } },
+  ];
+  assert.match(moving({ beats: [{ pose: { "ear.y": -20 } }] }, { parts, rig: {} }), /"ear" comes away from "torso"/);
+  assert.match(moving({ beats: [{ pose: { "hand.y": -60 } }] }, { parts, rig: {} }), /the limb to "hand" is stretched to 2\d\d%/);
+});

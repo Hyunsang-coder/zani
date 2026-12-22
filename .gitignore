@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj/
+film*.png
+.DS_Store

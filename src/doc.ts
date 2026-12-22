@@ -1,0 +1,128 @@
+/**
+ * The compiled document that players read. `compile.ts` writes it and
+ * `swift/Sources/Limber/Doc.swift` mirrors it, so change both together.
+ */
+export interface Doc {
+  limber: 1;
+  name: string;
+  size: [number, number];
+  /** In draw order, back to front. */
+  parts: Part[];
+  /** Part indices with every parent before its children. */
+  order: number[];
+  limbs: Limb[];
+  /** Animated properties. Tracks and drives refer to these by index. */
+  slots: Slot[];
+  motions: Motion[];
+  inputs: Input[];
+  layers: Layer[];
+  drives: Drive[];
+  /** [part index, trigger name] */
+  taps: [number, string][];
+}
+
+export interface Part {
+  id: string;
+  parent: number;
+  /** Rest position of the pivot, relative to the parent's pivot. */
+  x: number;
+  y: number;
+  opacity: number;
+  /** Relative to the pivot, or in canvas space when `skin` is set. */
+  paths?: { closed: boolean; pts: number[] }[];
+  /** Per morph, per contour: offsets added to `pts`. */
+  morphs?: number[][][];
+  skin?: { bones: number[]; weights: number[][] };
+  /** Index of the limb this part draws as a rounded line. Its outline comes from the joints, not from `paths`. */
+  limb?: number;
+  evenOdd?: boolean;
+  fill?: Paint;
+  stroke?: { color: string; width: number; cap: "round" | "butt"; join: "round" | "miter" };
+  clip?: number;
+  jiggle?: { stiffness: number; damping: number; amount: number; limit: number; length: number; angle: number };
+}
+
+export interface Paint {
+  color?: string;
+  linear?: { from: [number, number]; to: [number, number] };
+  radial?: { center: [number, number]; radius: number };
+  stops?: { at: number; color: string }[];
+}
+
+/** Two bones bent so that the end of `lower` always reaches `target`. */
+export interface Limb {
+  upper: number;
+  lower: number;
+  target: number;
+  lengths: [number, number];
+  angles: [number, number];
+  bend: 1 | -1;
+}
+
+export const X = 0;
+export const Y = 1;
+export const ROTATE = 2;
+export const SCALE_X = 3;
+export const SCALE_Y = 4;
+export const OPACITY = 5;
+/** Properties from here up are morph weights: `prop - MORPH` is the morph index. */
+export const MORPH = 6;
+
+export interface Slot {
+  part: number;
+  prop: number;
+}
+
+/** Scales combine across layers by multiplying from 1. Everything else adds from 0. */
+export const isScale = (prop: number) => prop === SCALE_X || prop === SCALE_Y;
+
+export interface Key {
+  t: number;
+  v: number;
+  /** Easing into this key: absent = linear, [] = hold, 2 numbers = spring, 4 = cubic Bézier. */
+  e?: number[];
+}
+
+export interface Motion {
+  id: string;
+  duration: number;
+  loop: boolean;
+  tracks: { slot: number; keys: Key[] }[];
+}
+
+export interface Input {
+  id: string;
+  type: "trigger" | "boolean" | "number";
+  value: number;
+}
+
+export interface Condition {
+  input: string;
+  op: "is" | "above" | "below";
+  value: number;
+  to: number;
+}
+
+export interface State {
+  id: string;
+  motion: number;
+  then: number;
+  fade: number;
+  on: { input: string; to: number }[];
+  when: Condition[];
+}
+
+export interface Layer {
+  id: string;
+  start: number;
+  on: { input: string; to: number }[];
+  states: State[];
+}
+
+export interface Drive {
+  input: string;
+  slot: number;
+  from: [number, number];
+  to: [number, number];
+  smooth: number;
+}

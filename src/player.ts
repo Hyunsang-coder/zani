@@ -1,0 +1,370 @@
+import { isScale, MORPH, OPACITY, ROTATE, SCALE_X, SCALE_Y, X, Y } from "./doc.ts";
+import type { Doc, Key, Motion } from "./doc.ts";
+import { contains, limbCurve } from "./path.ts";
+
+/**
+ * Everything advances in fixed steps, so the same inputs at the same ticks give
+ * the same picture at any frame rate and on both players.
+ */
+export const TICK = 1 / 120;
+
+/** (1 + wt)e^(-wt) falls to 1% at wt = 6.64, which is when a fade counts as over. */
+const FADE_RATE = 6.64;
+
+export function ease(e: number[] | undefined, u: number): number {
+  if (!e) return u;
+  if (e.length === 0) return u < 1 ? 0 : 1;
+  if (e.length === 2) {
+    const response = (t: number) =>
+      1 - Math.exp(-e[1] * t) * (Math.cos(e[0] * t) + (e[1] / e[0]) * Math.sin(e[0] * t));
+    return response(u) / response(1);
+  }
+  const bezier = (a: number, b: number, s: number) => 3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s;
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 26; i++) {
+    const mid = (lo + hi) / 2;
+    if (bezier(e[0], e[2], mid) < u) lo = mid;
+    else hi = mid;
+  }
+  return bezier(e[1], e[3], (lo + hi) / 2);
+}
+
+export function sample(keys: Key[], t: number): number {
+  if (t <= keys[0].t) return keys[0].v;
+  for (let i = 1; i < keys.length; i++) {
+    if (t < keys[i].t) {
+      const [a, b] = [keys[i - 1], keys[i]];
+      return a.v + (b.v - a.v) * ease(b.e, (t - a.t) / (b.t - a.t));
+    }
+  }
+  return keys[keys.length - 1].v;
+}
+
+interface LayerRun {
+  state: number;
+  time: number;
+  /** Slots any motion in this layer touches, with matching arrays below. */
+  slots: number[];
+  out: number[];
+  before: number[];
+  /** What is left over from the state we came from, decaying to zero. */
+  gap: number[];
+  gapSpeed: number[];
+  fadeTime: number;
+  fadeRate: number;
+}
+
+interface JiggleRun {
+  part: number;
+  angle: number;
+  speed: number;
+  x: number[];
+  y: number[];
+  turn: number;
+  turnStep: number;
+}
+
+export class Player {
+  readonly doc: Doc;
+  /** Six numbers per part (a b c d tx ty): x' = ax + cy + tx, y' = bx + dy + ty. */
+  readonly world: Float64Array;
+  readonly alpha: Float64Array;
+  /** How far each limb is pulled past its natural length. 1 = not stretched. */
+  readonly stretch: number[];
+  ticks = 0;
+
+  private inputs = new Map<string, number>();
+  private fired = new Set<string>();
+  private layers: LayerRun[];
+  private jiggles: JiggleRun[] = [];
+  private drives: { value: number; speed: number }[];
+  private values: number[];
+  /** Per part: x, y, rotate, scaleX, scaleY, opacity, then morph weights. */
+  private props: number[][];
+  private restX: number[] = [];
+  private restY: number[] = [];
+  private debt = 0;
+
+  constructor(doc: Doc) {
+    this.doc = doc;
+    this.world = new Float64Array(doc.parts.length * 6);
+    this.alpha = new Float64Array(doc.parts.length);
+    this.stretch = doc.limbs.map(() => 1);
+    this.values = doc.slots.map(() => 0);
+    this.props = doc.parts.map((p) => [0, 0, 0, 1, 1, 0, ...(p.morphs ?? []).map(() => 0)]);
+    for (const input of doc.inputs) this.inputs.set(input.id, input.value);
+    for (const i of doc.order) {
+      const part = doc.parts[i];
+      this.restX[i] = part.x + (part.parent < 0 ? 0 : this.restX[part.parent]);
+      this.restY[i] = part.y + (part.parent < 0 ? 0 : this.restY[part.parent]);
+      if (part.jiggle) this.jiggles.push({ part: i, angle: 0, speed: 0, x: [], y: [], turn: 0, turnStep: 0 });
+    }
+    this.layers = doc.layers.map((layer) => {
+      const slots = new Set<number>();
+      for (const s of layer.states) if (s.motion >= 0) for (const t of doc.motions[s.motion].tracks) slots.add(t.slot);
+      const list = [...slots].sort((a, b) => a - b);
+      const run: LayerRun = {
+        state: layer.start, time: 0, slots: list, out: [], before: [],
+        gap: list.map(() => 0), gapSpeed: list.map(() => 0), fadeTime: 0, fadeRate: 0,
+      };
+      run.out = this.pose(run, layer.states[layer.start].motion, 0);
+      run.before = run.out;
+      return run;
+    });
+    this.drives = doc.drives.map((d) => ({ value: this.driveTarget(d), speed: 0 }));
+    this.combine();
+    this.solve();
+  }
+
+  fire(trigger: string) {
+    this.fired.add(trigger);
+  }
+
+  set(input: string, value: number | boolean) {
+    this.inputs.set(input, Number(value));
+  }
+
+  get(input: string): number {
+    return this.inputs.get(input) ?? 0;
+  }
+
+  /** The current state's id in each layer. */
+  get states(): string[] {
+    return this.layers.map((run, i) => this.doc.layers[i].states[run.state].id);
+  }
+
+  advance(seconds: number) {
+    this.debt = Math.min(this.debt + seconds, 0.25);
+    while (this.debt >= TICK - 1e-9) {
+      this.step();
+      this.debt -= TICK;
+    }
+  }
+
+  step() {
+    this.ticks++;
+    this.doc.layers.forEach((layer, i) => {
+      const run = this.layers[i];
+      const next = this.nextState(i);
+      if (next >= 0) this.enter(run, layer.states[next].motion, next, layer.states[next].fade);
+      run.time += TICK;
+      run.fadeTime += TICK;
+      const target = this.pose(run, layer.states[run.state].motion, run.time);
+      const decay = run.fadeRate ? Math.exp(-run.fadeRate * run.fadeTime) : 0;
+      run.before = run.out;
+      run.out = target.map(
+        (v, k) => v + (run.gap[k] + (run.gapSpeed[k] + run.fadeRate * run.gap[k]) * run.fadeTime) * decay,
+      );
+    });
+    this.fired.clear();
+    this.doc.drives.forEach((drive, i) => {
+      const run = this.drives[i];
+      if (drive.smooth <= 0) {
+        run.value = this.driveTarget(drive);
+        return;
+      }
+      const w = 4 / drive.smooth;
+      run.speed += (w * w * (this.driveTarget(drive) - run.value) - 2 * w * run.speed) * TICK;
+      run.value += run.speed * TICK;
+    });
+    this.combine();
+    this.solve();
+  }
+
+  /** World-space contours of a part after morphing and skinning. */
+  outline(i: number): number[][] {
+    const part = this.doc.parts[i];
+    if (!part.paths) return [];
+    if (part.limb !== undefined) {
+      const { upper, lower, target } = this.doc.limbs[part.limb];
+      const joint = (p: number): [number, number] => [this.world[p * 6 + 4], this.world[p * 6 + 5]];
+      return [limbCurve(joint(upper), joint(lower), joint(target))];
+    }
+    const weights = this.props[i];
+    return part.paths.map((contour, c) => {
+      const pts = contour.pts.slice();
+      part.morphs?.forEach((morph, m) => {
+        const w = weights[MORPH + m];
+        if (w) for (let k = 0; k < pts.length; k++) pts[k] += morph[c][k] * w;
+      });
+      for (let k = 0; k < pts.length; k += 2) {
+        const [px, py] = [pts[k], pts[k + 1]];
+        if (part.skin) {
+          let [sx, sy] = [0, 0];
+          const { bones } = part.skin;
+          for (let b = 0; b < bones.length; b++) {
+            const w = part.skin.weights[c][(k / 2) * bones.length + b];
+            const [lx, ly, o] = [px - this.restX[bones[b]], py - this.restY[bones[b]], bones[b] * 6];
+            sx += w * (this.world[o] * lx + this.world[o + 2] * ly + this.world[o + 4]);
+            sy += w * (this.world[o + 1] * lx + this.world[o + 3] * ly + this.world[o + 5]);
+          }
+          [pts[k], pts[k + 1]] = [sx, sy];
+        } else {
+          const o = i * 6;
+          pts[k] = this.world[o] * px + this.world[o + 2] * py + this.world[o + 4];
+          pts[k + 1] = this.world[o + 1] * px + this.world[o + 3] * py + this.world[o + 5];
+        }
+      }
+      return pts;
+    });
+  }
+
+  /** The topmost visible filled part under a point, or -1. */
+  partAt(x: number, y: number): number {
+    for (let i = this.doc.parts.length - 1; i >= 0; i--) {
+      if (this.doc.parts[i].fill && this.alpha[i] > 0.01 && contains(this.outline(i), x, y)) return i;
+    }
+    return -1;
+  }
+
+  /** Fires the trigger for the part under a point, or for its nearest ancestor that has one. */
+  tap(x: number, y: number): boolean {
+    for (let i = this.partAt(x, y); i >= 0; i = this.doc.parts[i].parent) {
+      const hit = this.doc.taps.find(([part]) => part === i);
+      if (hit) {
+        this.fire(hit[1]);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private driveTarget(drive: Doc["drives"][number]): number {
+    const u = (this.get(drive.input) - drive.from[0]) / (drive.from[1] - drive.from[0]);
+    return drive.to[0] + (drive.to[1] - drive.to[0]) * Math.min(1, Math.max(0, u));
+  }
+
+  private nextState(i: number): number {
+    const layer = this.doc.layers[i];
+    const run = this.layers[i];
+    const state = layer.states[run.state];
+    for (const { input, to } of state.on) if (this.fired.has(input)) return to;
+    for (const { input, to } of layer.on) if (this.fired.has(input)) return to;
+    for (const { input, op, value, to } of state.when) {
+      const now = this.get(input);
+      if (op === "is" ? now === value : op === "above" ? now > value : now < value) return to;
+    }
+    const duration = state.motion < 0 ? 0 : this.doc.motions[state.motion].duration;
+    return state.then >= 0 && run.time >= duration - 1e-9 ? state.then : -1;
+  }
+
+  /**
+   * Switches state at once and keeps the difference in position and speed as a
+   * gap that decays, so an interruption at any moment stays smooth.
+   */
+  private enter(run: LayerRun, motion: number, state: number, fade: number) {
+    const first = this.pose(run, motion, 0);
+    const second = this.pose(run, motion, TICK);
+    run.gap = run.out.map((v, k) => (fade > 0 ? v - first[k] : 0));
+    run.gapSpeed = run.out.map((v, k) => (fade > 0 ? (v - run.before[k] - (second[k] - first[k])) / TICK : 0));
+    run.fadeRate = fade > 0 ? FADE_RATE / fade : 0;
+    run.fadeTime = 0;
+    run.state = state;
+    run.time = 0;
+  }
+
+  private pose(run: LayerRun, motion: number, time: number): number[] {
+    const m: Motion | undefined = this.doc.motions[motion];
+    const t = m?.loop ? time % m.duration : time;
+    return run.slots.map((slot) => {
+      const track = m?.tracks.find((k) => k.slot === slot);
+      return track ? sample(track.keys, t) : isScale(this.doc.slots[slot].prop) ? 1 : 0;
+    });
+  }
+
+  private combine() {
+    const { slots } = this.doc;
+    slots.forEach((s, i) => (this.values[i] = isScale(s.prop) ? 1 : 0));
+    for (const run of this.layers) {
+      run.slots.forEach((slot, k) => {
+        if (isScale(slots[slot].prop)) this.values[slot] *= run.out[k];
+        else this.values[slot] += run.out[k];
+      });
+    }
+    this.doc.drives.forEach((drive, i) => {
+      if (isScale(slots[drive.slot].prop)) this.values[drive.slot] *= this.drives[i].value;
+      else this.values[drive.slot] += this.drives[i].value;
+    });
+    slots.forEach((s, i) => (this.props[s.part][s.prop] = this.values[i]));
+  }
+
+  private solve() {
+    const { world, alpha, doc } = this;
+    let jiggle = 0;
+    for (const i of doc.order) {
+      const part = doc.parts[i];
+      const p = this.props[i];
+      const o = i * 6;
+      let [a, b, c, d, tx, ty, fade] = [1, 0, 0, 1, 0, 0, 1];
+      if (part.parent >= 0) {
+        const q = part.parent * 6;
+        [a, b, c, d, tx, ty] = [world[q], world[q + 1], world[q + 2], world[q + 3], world[q + 4], world[q + 5]];
+        fade = alpha[part.parent];
+      }
+      const [lx, ly] = [part.x + p[X], part.y + p[Y]];
+      const [px, py] = [a * lx + c * ly + tx, b * lx + d * ly + ty];
+      let turn = (p[ROTATE] * Math.PI) / 180;
+      if (part.jiggle) turn += this.swing(this.jiggles[jiggle++], px, py, Math.atan2(b, a), turn);
+      const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+      world[o] = (a * cos + c * sin) * p[SCALE_X];
+      world[o + 1] = (b * cos + d * sin) * p[SCALE_X];
+      world[o + 2] = (c * cos - a * sin) * p[SCALE_Y];
+      world[o + 3] = (d * cos - b * sin) * p[SCALE_Y];
+      world[o + 4] = px;
+      world[o + 5] = py;
+      alpha[i] = fade * Math.min(1, Math.max(0, part.opacity + p[OPACITY]));
+    }
+    doc.limbs.forEach((limb, i) => {
+      const [u, t] = [limb.upper * 6, limb.target * 6];
+      const [sx, sy, ex, ey] = [world[u + 4], world[u + 5], world[t + 4], world[t + 5]];
+      const distance = Math.hypot(ex - sx, ey - sy);
+      const k = Math.max(1, distance / (limb.lengths[0] + limb.lengths[1]));
+      this.stretch[i] = k;
+      const [l1, l2] = [limb.lengths[0] * k, limb.lengths[1] * k];
+      const reach = Math.max(distance, Math.abs(l1 - l2) + 1e-6);
+      const cosine = (l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach);
+      const first = Math.atan2(ey - sy, ex - sx) - limb.bend * Math.acos(Math.min(1, Math.max(-1, cosine)));
+      const [kx, ky] = [sx + l1 * Math.cos(first), sy + l1 * Math.sin(first)];
+      this.bone(limb.upper, sx, sy, first, limb.angles[0], k);
+      this.bone(limb.lower, kx, ky, Math.atan2(ey - ky, ex - kx), limb.angles[1], k);
+    });
+  }
+
+  /** Points a bone from its rest angle to `angle`, stretched `k` times along its own length. */
+  private bone(part: number, x: number, y: number, angle: number, rest: number, k: number) {
+    const [ca, sa, cr, sr] = [Math.cos(angle), Math.sin(angle), Math.cos(rest), Math.sin(rest)];
+    this.world.set([ca * k * cr + sa * sr, sa * k * cr - ca * sr, ca * k * sr - sa * cr, sa * k * sr + ca * cr, x, y], part * 6);
+  }
+
+  /** A damped pendulum hung from the part's pivot, pushed around by how the pivot moves. */
+  private swing(run: JiggleRun, x: number, y: number, parentTurn: number, ownTurn: number): number {
+    const j = this.doc.parts[run.part].jiggle!;
+    const step = Math.atan2(Math.sin(parentTurn - run.turn), Math.cos(parentTurn - run.turn));
+    if (run.x.length === 2) {
+      const ax = (x - 2 * run.x[1] + run.x[0]) / (TICK * TICK);
+      const ay = (y - 2 * run.y[1] + run.y[0]) / (TICK * TICK);
+      const direction = parentTurn + ownTurn + run.angle + j.angle;
+      const push = (ay * Math.cos(direction) - ax * Math.sin(direction)) / j.length + (step - run.turnStep) / (TICK * TICK);
+      run.speed += (-j.stiffness * run.angle - j.damping * run.speed - j.amount * push) * TICK;
+      run.angle += run.speed * TICK;
+      run.x.shift();
+      run.y.shift();
+    }
+    run.turnStep = run.x.length === 0 ? 0 : step;
+    run.turn = parentTurn;
+    run.x.push(x);
+    run.y.push(y);
+    const limit = (j.limit * Math.PI) / 180;
+    return limit * Math.tanh(run.angle / limit);
+  }
+}
+
+/** The same character playing one motion by itself, for scrubbing, filmstrips and checks. */
+export function solo(doc: Doc, motion: number): Doc {
+  return {
+    ...doc,
+    drives: [],
+    layers: [{ id: "solo", start: 0, on: [], states: [{ id: doc.motions[motion].id, motion, then: -1, fade: 0, on: [], when: [] }] }],
+  };
+}
