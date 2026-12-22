@@ -1,6 +1,6 @@
 import { END, MORPH, OPACITY } from "./doc.ts";
 import type { Condition, Doc, Key, Limb, Motion, Paint, Part, Slot } from "./doc.ts";
-import { borrow } from "./moves.ts";
+import { borrow, hang } from "./moves.ts";
 import type { Loan } from "./moves.ts";
 import { along, bounds, ellipse, join, limbCurve, measure, parsePath, rect, reflect, subdivide } from "./path.ts";
 import type { Contour } from "./path.ts";
@@ -41,7 +41,7 @@ class Stop extends Error {}
  * Turns a source file into the document players read. Every mistake is reported
  * with its place in the file, and `doc` is null if any of them is an error.
  */
-export function compile(source: unknown, libraries: Record<string, Source> = {}): { doc: Doc | null; problems: Problem[]; rig: Rig } {
+export function compile(source: unknown, libraries: Record<string, Source> = {}): { doc: Doc | null; problems: Problem[]; rig: Rig; loans: Map<string, Loan> } {
   const compiler = new Compiler(source as Source, libraries);
   let doc: Doc | null = null;
   try {
@@ -49,8 +49,8 @@ export function compile(source: unknown, libraries: Record<string, Source> = {})
   } catch (error) {
     if (!(error instanceof Stop)) throw error;
   }
-  const { problems, rig } = compiler;
-  return { doc: problems.some((p) => p.level === "error") ? null : doc, problems, rig };
+  const { problems, rig, loans } = compiler;
+  return { doc: problems.some((p) => p.level === "error") ? null : doc, problems, rig, loans };
 }
 
 interface HoseRig {
@@ -82,7 +82,7 @@ class Compiler {
   private looks = new Map<string, Map<string, { show: string[]; pose: Pose }>>();
   /** Opacity of the parts that looks take turns showing, for when they are shown. */
   private full = new Map<string, number>();
-  private loans = new Map<string, Loan>();
+  loans = new Map<string, Loan>();
   /** While compiling a borrowed motion: what this character lacks is skipped instead of being a mistake. */
   private loan: Loan | undefined;
   private index = new Map<string, number>();
@@ -116,7 +116,7 @@ class Compiler {
     if (src.use) {
       src.use.forEach((u, i) => typeof u === "string" || this.fields(u, ["use", i], "use"));
       const has = (id: string) => (id.endsWith("*") ? this.index.has(`${id.slice(0, -1)}L`) || this.index.has(`${id.slice(0, -1)}R`) : this.index.has(id));
-      ({ source: src, loans: this.loans } = borrow(src, this.libraries, has, this.stature(), (i, message) => this.stop(["use", i], message)));
+      ({ source: src, loans: this.loans } = borrow(src, this.libraries, has, this.stature(), this.arm(), (i, message) => this.stop(["use", i], message)));
       this.src = src;
     }
     if (this.problems.some((p) => p.level === "error")) throw new Stop();
@@ -336,6 +336,16 @@ class Compiler {
   private stature(): number | undefined {
     const [root, head] = ["root", "head"].map((id) => this.pivots[this.index.get(id) ?? -1]);
     return root && head && root[1] > head[1] ? root[1] - head[1] : undefined;
+  }
+
+  /** How far the left arm stands out from the body at rest, if that can be told. */
+  private arm(): number | undefined {
+    const i = this.index.get("armL");
+    if (i === undefined) return undefined;
+    const points = this.hoses.get("armL")?.points;
+    const { tip } = this.sources[i];
+    const [from, to] = points ? [points[0], points.at(-1)!] : [this.pivots[i], tip && ([tip[0] + this.shifts[i][0], tip[1] + this.shifts[i][1]] as Vec)];
+    return to && hang(from, to);
   }
 
   /** The hose a part is drawn along, if any. */
@@ -862,7 +872,7 @@ class Compiler {
     const [part, prop, extra] = String(name).split(".");
     if (!prop || extra !== undefined) this.stop(path, `"${name}" should look like "part.property", for example "head.rotate"`);
     return this.sides(part, path).flatMap(({ id, sign }): Move[] => {
-      const by = (isSided(prop) ? sign : 1) * (prop === "x" || prop === "y" ? unit : 1);
+      const by = (isSided(prop) ? sign : 1) * (prop === "x" || prop === "y" ? unit : prop === "rotate" && /^arm[LR]$/.test(id) ? (this.loan?.lift ?? 1) : 1);
       const hose = this.hoses.get(id);
       if (hose && prop === "curl") return hose.joints.slice(1).map((joint, k) => ({ prop: `${joint}.rotate`, by: by * hose.share[k] }));
       if (hose && prop === "stretch")

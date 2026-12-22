@@ -6,7 +6,8 @@ import { dirname, resolve } from "node:path";
 import { checkMotion } from "./checks.ts";
 import { compile } from "./compile.ts";
 import type { Doc } from "./doc.ts";
-import type { Path, Problem, Source } from "./source.ts";
+import type { Loan } from "./moves.ts";
+import type { Path, Problem, Rig, Source } from "./source.ts";
 
 export interface Loaded {
   text: string;
@@ -15,6 +16,8 @@ export interface Loaded {
   problems: (Problem & { line: number })[];
   /** The files its moves are borrowed from, by the names it uses for them. */
   libraries: Record<string, Source>;
+  loans: Map<string, Loan>;
+  rig: Rig;
 }
 
 /** The sets of moves that come with this package. */
@@ -48,13 +51,13 @@ export function load(text: string, motion = false, file = "."): Loaded {
     const problems = errors.map((e) => ({
       level: "error" as const, path: [], line: lineAt(e.offset), message: `not valid JSON: ${printParseErrorCode(e.error)}`,
     }));
-    return { text, source: null, doc: null, problems, libraries: {} };
+    return { text, source: null, doc: null, problems, libraries: {}, loans: new Map(), rig: {} };
   }
   const source = getNodeValue(tree) as Source;
   const libraries = borrowed(source, dirname(file));
-  const { doc, problems, rig } = compile(source, libraries);
+  const { doc, problems, rig, loans } = compile(source, libraries);
   if (doc && motion) problems.push(...checkMotion(doc, rig));
-  return { text, source, doc, libraries, problems: problems.map((p) => ({ ...p, line: lineAt(locate(tree, p.path).offset) })) };
+  return { text, source, doc, libraries, loans, rig, problems: problems.map((p) => ({ ...p, line: lineAt(locate(tree, p.path).offset) })) };
 }
 
 /** The node at a path, or the closest one above it that exists. */

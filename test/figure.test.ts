@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkMotion } from "../src/checks.ts";
 import { compile } from "../src/compile.ts";
+import type { Doc } from "../src/doc.ts";
 import { library } from "../src/file.ts";
+import { fit } from "../src/moves.ts";
 import { Player, solo } from "../src/player.ts";
 import type { Source, SourceMotion } from "../src/source.ts";
 import { figure, moves } from "./helpers.ts";
@@ -190,6 +192,33 @@ test("moves fit the skeleton, not the canvas around it", () => {
   const doc = make({ use: ["moves"], motions: {}, layers: undefined, inputs: {} }, { moves: lib });
   const wave = doc.motions[1].tracks.find((t) => doc.parts[doc.slots[t.slot].part].id === "body")!;
   assert.equal(wave.keys.at(-1)!.v, -40, "this head is 100 above the root, theirs is 50");
+});
+
+test("a raised arm points the same way, however far it stands out at rest", () => {
+  const lib = { ...moves, parts: [{ id: "root", pivot: [100, 180] }, { id: "head", pivot: [100, 80] }, { id: "armL", pivot: [80, 90], tip: [80, 130] }], motions: { ...moves.motions, wave: { beats: [{ pose: { "arm*.rotate": 120 }, for: 0.2 }] } } } as Source;
+  const raised = (path: string) => {
+    const parts = figure().parts!.map((p) => (p.id === "armL" ? { ...p, hose: { path, width: 10 } } : p));
+    const doc = make({ parts, use: ["moves"], motions: {}, layers: undefined, inputs: {} }, { moves: lib });
+    const last = (id: string) => doc.motions.find((m) => m.id === "wave")!.tracks.find((t) => doc.parts[doc.slots[t.slot].part].id === id)!.keys.at(-1)!.v;
+    return [last("armL:1"), last("armR:1")];
+  };
+  assert.deepEqual(raised("M70 90L70 130"), [120, -120]);
+  assert.deepEqual(raised("M70 90L30 90"), [60, -60], "straight out to begin with, so half the way to the top is left");
+});
+
+for (const set of ["biped", "pet"]) test(`a "${set}" motion written out for a character moves it just as the borrowed one did`, () => {
+  const character = figure({ use: [set], motions: {}, layers: undefined, inputs: {} });
+  const lib = library(set);
+  const borrowed = compile(character, { [set]: lib });
+  const parts = borrowed.doc!.parts.map((p) => p.id);
+  const motions = Object.fromEntries([...borrowed.loans].map(([id, loan]) => [id, fit(lib.motions![id], loan, parts, borrowed.rig, character.looks)]));
+  const own = compile({ ...character, motions }, { [set]: lib });
+  assert.deepEqual(own.problems, []);
+  assert.equal(own.loans.size, 0);
+  const all = (doc: Doc) => new Map(doc.motions.flatMap((m) => m.tracks.flatMap(({ slot, keys }) => keys.map((k, n) => [`${m.id} ${doc.parts[doc.slots[slot].part].id} ${doc.slots[slot].prop} ${n} at ${k.t}`, k.v]))));
+  const [before, after] = [all(borrowed.doc!), all(own.doc!)];
+  assert.deepEqual([...after.keys()].sort(), [...before.keys()].sort());
+  for (const [key, v] of before) assert.ok(Math.abs(after.get(key)! - v) < 0.02, `${key}: ${v} became ${after.get(key)}`);
 });
 
 test("scale makes the moves larger or smaller than they would be, and null takes a tap away", () => {

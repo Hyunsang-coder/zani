@@ -9,7 +9,7 @@ A character that uses the usual part names gets a full set of moves for free. Yo
 
 `limber moves biped` lists what a set brings: motions, inputs, the part names it moves, layers, taps, and what it sends to the app. Look at it before adding your own, or you may end up with two layers that blink. The motions, `inputs`, `layers`, `drives` and `taps` all come along. Anything your character doesn't have is skipped, so start with few parts and add more as you need them. Distances scale to your character's height.
 
-Write a motion, input, tap or state with the same name in your own file to replace the borrowed one, or a drive with the same `input` and `move`. `"taps": { "head": null }` takes a tap away. To adjust a motion, print it with `limber moves biped cheer`, copy it in, and change what you need. To borrow less, or make the distances smaller than usual: `{ "from": "biped", "only": ["idle", "wave", "blink"], "scale": 0.8 }`. Your own characters can share moves in the same way through a file: `"use": ["./moves.json"]`.
+Write a motion, input, tap or state with the same name in your own file to replace the borrowed one, or a drive with the same `input` and `move`. `"taps": { "head": null }` takes a tap away. To adjust a motion, write it out in your character's own sizes with `limber moves biped cheer --fit fox.limber.json`, copy it in, and change what you need. To borrow less, or make the distances smaller than usual: `{ "from": "biped", "only": ["idle", "wave", "blink"], "scale": 0.8 }`. Your own characters can share moves in the same way through a file: `"use": ["./moves.json"]`.
 
 ## The usual names
 
@@ -66,7 +66,7 @@ A motion or a beat picks one: `"look": { "face": "laugh", "handL": "open" }`. It
 | `mouth` | `rest`, `talk`. Swaps while the `talking` input is on. The mouth it shows is a part called `talk` |
 | `fur` | `smooth`, `puffed` (pet) |
 
-A look you leave out falls back to the one at rest. `calm`, `happy`, `shocked` and `sad` are worth drawing first. Parts called `eyesWide`, `gasp`, `wail`, `tears`, `talk` and `yawn` also move while they show, each around its own pivot.
+A look you leave out falls back to the one at rest. `calm`, `happy`, `shocked` and `sad` are worth drawing first. Make `lids` a child of the open eyes, or a blink draws closed eyes over a face that has them closed already. Parts called `eyesWide`, `gasp`, `wail`, `tears`, `talk` and `yawn` also move while they show, each around its own pivot.
 
 ## Arms and tails that bend: hose
 
@@ -98,7 +98,8 @@ A look you leave out falls back to the one at rest. `calm`, `happy`, `shocked` a
 ## What makes it good
 
 - **Room to move.** A jump needs about half the character's height above its head. `limber art` says how to change the `viewBox` before importing.
-- **Arms behind a big head disappear when they go up.** Stop at about 100 degrees and add some `stretch`, or draw the arms in front.
+- **Arms go behind the body** in a front view: earlier in the list than the torso. Then no shoulder line crosses the chest when they move. Only an arm that crosses the body, to clap or hold something, belongs in front.
+- **Raised arms disappear behind a big head.** Borrowed moves allow for how far your arms stand out, not for how wide the head is. If a hand hides, print the motion, lower the arm's `rotate` and `curl`, and add some `stretch`.
 - **Head and body share one point of view.** A front view shows expressions best. For walking across the screen, turn the head and body together.
 - **Simple drawings move better.** Fewer parts, big head, clear outline. Leave out folds and props that tie the arms down.
 - **Animals move like animals.** A cat kneads, stretches and flicks its tail. It doesn't wave or dance.

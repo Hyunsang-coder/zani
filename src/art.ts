@@ -69,6 +69,11 @@ export function checkArt(doc: Doc, source: Source, kind?: Kind, viewBox?: number
     if (l !== null && r !== null && l > r) out.push(`${id}L is on the right of the picture. L means the left as you look at it, so swap the names`);
   }
 
+  const torso = drawn.filter((i) => within(doc, i, ["torso", "body"]) && !within(doc, i, ["head", "armL", "armR", "legL", "legR", "tail"]));
+  const before = source.parts.filter((p) => /^arm[LR]$/.test(p.id) && !p.hose).flatMap(({ id }) => drawn.filter((i) => within(doc, i, [id]))).filter((i) => torso.some((t) => t < i));
+  if (kind === "biped" && before.length)
+    out.push("The arms are drawn over the body, so a shoulder line crosses the chest when they move. In a front view, put them behind it in the order of the layers, unless one has to cross the body");
+
   // Drawn small, a pixel is about 1/300 of the character.
   const scale = 300 / Math.max(box.maxX - box.minX, box.maxY - box.minY);
   const isNamed = (i: number) => PIECES.some(({ names }) => names.includes(parts[i].id));
@@ -99,6 +104,11 @@ export function checkArt(doc: Doc, source: Source, kind?: Kind, viewBox?: number
   const missing = FACES.filter((f) => !faces.includes(f));
   if (missing.length) out.push(`No face for ${missing.join(", ")}. The character keeps the same expression through those reactions`);
   return out;
+}
+
+function within(doc: Doc, i: number, ids: string[]): boolean {
+  for (let k = i; k >= 0; k = doc.parts[k].parent) if (ids.includes(doc.parts[k].id)) return true;
+  return false;
 }
 
 /** How many shapes an outline holds that lie apart. A hole belongs to the shape round it. */

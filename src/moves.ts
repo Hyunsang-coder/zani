@@ -1,10 +1,46 @@
-import type { Source, SourceLayer, SourceState, Vec } from "./source.ts";
+import { VERBS } from "./verbs.ts";
+import type { Beat, Rig, Source, SourceLayer, SourceMotion, SourceState, Vec } from "./source.ts";
 
 /** Where a borrowed motion came from, and how much larger this character is than the one it was made for. */
 export interface Loan {
   index: number;
   from: string;
   scale: number;
+  /** What to multiply the angles of its arms by, so that they end up pointing the same way. */
+  lift: number;
+}
+
+/** How far an arm on the left stands out from the body, in degrees: 0 hangs straight down, 180 points straight up. */
+export const hang = ([x, y]: Vec, [tx, ty]: Vec) => (Math.atan2(x - tx, ty - y) * 180) / Math.PI;
+
+/** Writes a borrowed motion the way this character would have it: its own sizes and angles, and only what it has parts and looks for. */
+export function fit(motion: SourceMotion, loan: Loan, parts: string[], rig: Rig, looks: NonNullable<Source["looks"]> = {}): SourceMotion {
+  const round = (v: number) => Math.round(v * 1000) / 1000;
+  const sides = (name: string) => (name.endsWith("*") ? ["*", "L", "R"].map((side) => name.slice(0, -1) + side) : [name]);
+  const has = (part: string) => sides(part).some((id) => parts.includes(id) || parts.includes(`${id}:1`));
+  const group = (name: string) => looks[[...sides(name), name.replace(/[LR]$/, "*")].find((id) => looks[id])!];
+  const dressed = (look?: Record<string, string>) => only(look, (name) => !!group(name), (name, id) => (group(name)[id] ? id : Object.keys(group(name))[0]));
+  const by = (name: string) => {
+    const [part, prop] = name.split(".");
+    return prop === "x" || prop === "y" ? loan.scale : prop === "rotate" && /^arm[LR*]$/.test(part) ? loan.lift : 1;
+  };
+  const only = <T>(from: Record<string, T> | undefined, keep: (name: string) => boolean, change = (_: string, v: T) => v) => {
+    const kept = Object.entries(from ?? {}).filter(([name]) => keep(name)).map(([name, v]) => [name, change(name, v)]);
+    return kept.length ? (Object.fromEntries(kept) as Record<string, T>) : undefined;
+  };
+  const moves = (name: string) => has(name.split(".")[0]);
+  const scaled = <T>(name: string, v: T) => (typeof v === "number" && by(name) !== 1 ? round(v * by(name)) : v) as T;
+  const { needs, ...rest } = motion;
+  return JSON.parse(JSON.stringify({
+    ...rest, look: dressed(motion.look), lag: only(motion.lag, has),
+    beats: motion.beats?.map((b): Beat => {
+      const [pose, look] = [only(b.pose, moves, scaled), dressed(b.look)];
+      // A beat with nothing left to do still takes its time.
+      const idle = (b.part !== undefined && !has(b.part)) || (b.do && !b.part && VERBS[b.do].needs.some((role) => !rig[role]?.length)) || !(b.do || pose || look || b.send);
+      return { ...b, ...(idle && { do: "hold", part: undefined, for: b.for ?? (b.do ? VERBS[b.do].for : undefined) }), look, lag: only(b.lag, has), pose, height: b.height && round(b.height * loan.scale) };
+    }),
+    tracks: only(motion.tracks, moves, (name, keys) => keys.map(([t, v, ...ease]) => [t, scaled(name, v), ...ease] as (typeof keys)[number])),
+  }));
 }
 
 /**
@@ -12,7 +48,7 @@ export interface Loan {
  * file says itself wins, and whatever this character has no parts for is left out.
  */
 export function borrow(
-  src: Source, libraries: Record<string, Source>, has: (part: string) => boolean, stature: number | undefined, fail: (index: number, message: string) => never,
+  src: Source, libraries: Record<string, Source>, has: (part: string) => boolean, stature: number | undefined, arm: number | undefined, fail: (index: number, message: string) => never,
 ): { source: Source; loans: Map<string, Loan> } {
   const loans = new Map<string, Loan>();
   const source: Source = { ...src, motions: { ...src.motions }, inputs: { ...src.inputs }, layers: { ...src.layers }, drives: [...(src.drives ?? [])], taps: { ...src.taps } };
@@ -24,13 +60,16 @@ export function borrow(
     if (!lib) fail(index, `can't find moves called "${from}". \`limber moves\` lists the built-in ones, and a file is written "./name.json"`);
     const [root, head] = ["root", "head"].map((id) => lib.parts?.find((p) => p.id === id)?.pivot?.[1]);
     const size = (scale ?? 1) * (stature !== undefined && root !== undefined && head !== undefined ? stature / (root - head) : src.size[1] / lib.size[1]);
+    const theirs = lib.parts?.find((p) => p.id === "armL");
+    // An arm that stands out further at rest has less of the way to go until it points straight up.
+    const lift = arm !== undefined && theirs?.pivot && theirs.tip ? (180 - arm) / (180 - hang(theirs.pivot, theirs.tip)) : 1;
     const starts = new Set(Object.values(lib.layers ?? {}).map((l) => l.states![l.start!].motion));
     for (const name of only ?? []) if (!lib.motions?.[name]) fail(index, `"${from}" has no motion called "${name}". It has ${Object.keys(lib.motions ?? {}).join(", ")}`);
     for (const [id, motion] of Object.entries(lib.motions ?? {})) {
       const wanted = !only || only.includes(id) || starts.has(id);
       if (!wanted || motions[id] || !(motion.needs ?? []).every(has)) continue;
       motions[id] = motion;
-      loans.set(id, { index, from, scale: size });
+      loans.set(id, { index, from, scale: size, lift });
     }
 
     for (const [id, theirs] of Object.entries(lib.layers ?? {})) {

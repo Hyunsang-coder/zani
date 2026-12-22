@@ -8,7 +8,7 @@ Check a drawing at any time with `limber art bear.svg --for biped` (people and a
 
 - Facing the viewer, standing or sitting straight, looking ahead.
 - **Head and body share one point of view.** A turned face on a front-on body looks wrong as soon as it moves.
-- Arms hang free, a little away from the body. Nothing in the hands. Draw a cup or a phone as a part of its own.
+- Arms hang free, a little away from the body, and are long enough for a raised hand to show beside the head. The larger the head, the longer they need to be. Nothing in the hands. Draw a cup or a phone as a part of its own.
 - Leave about half the character's height free above it for jumps, and about half its width on each side for arms and somersaults.
 
 ## The pieces
@@ -30,7 +30,7 @@ One path must not hold two things. Eyes, legs or ears that a drawing tool has me
 
 ## The joints
 
-Pieces overlap. An arm goes on inside the body, with a round end, about as far as it is wide. The piece in front hides it. If two pieces only touch, a gap opens as soon as one turns.
+Pieces overlap. An arm goes on inside the body, with a round end, about as far as it is wide. The piece in front hides it. **For a front view, put the arms behind the body**, so that no shoulder line crosses the chest when they move. Put one in front only if it has to cross the body, to clap or to hold something. If two pieces only touch, a gap opens as soon as one turns.
 
 ```
 wrong   body | arm          the arm stops at the edge of the body
@@ -43,7 +43,7 @@ When the character has an outline, each piece has its own.
 
 A face doesn't bend from one expression into another. It is swapped, so draw each one, in place, on top of the others:
 
-- `calm`: at rest
+- `calm`: at rest, with `lids` in the same group
 - `happy`: eyes closed in arcs, open smile
 - `shocked`: wide eyes, open mouth
 - `sad`: brows up in the middle, mouth turned down
@@ -74,8 +74,8 @@ Draw [a cheerful bear barista in a green apron] as one SVG, viewBox 0 0 1300 150
 Front view, head and body facing the viewer, standing straight, centered on x = 650, feet at y = 1440, the highest point (ears, hair or hat) at about y = 540, nothing in the hands.
 Flat colors, one outline color and width, rounded shapes, big head, at most 50 shapes. No filters, masks, text, CSS or clip paths.
 Use groups or shapes with exactly these ids: shadow, tail (if it has one), legL (containing footL), legR (containing footR), torso, armL (containing handL), armR (containing handR), head.
-L is the left side of the picture. Order them from back to front.
-Each arm and leg is an even tube with round ends that continues under or over the torso by about its own width. Draw the torso complete, also where it is covered.
+L is the left side of the picture. Order them from back to front: shadow, tail, legs, arms, torso, head. The arms are behind the torso.
+Each arm and leg is an even tube with round ends that continues under the torso by about its own width. The arms are long enough for a raised hand to show beside the head. Draw the torso complete, also where it is covered.
 Never put two separate things, such as both eyes, into one path.
-Inside head, draw the skull, hair, ears and nose, then five groups in the same place: calm, happy, shocked and sad, each with only the eyes, brows and mouth of that expression, and lids, with only the closed eyes. Give all but calm display="none".
+Inside head, draw the skull, hair, ears and nose, then four groups in the same place: calm, happy, shocked and sad, each with only the eyes, brows and mouth of that expression. Inside calm, add a group called lids with only the closed eyes. Give lids and all but calm display="none".
 ```

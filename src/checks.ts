@@ -28,6 +28,7 @@ export function checkMotion(doc: Doc, rig: Rig = {}): Problem[] {
     const hint = (message: string) => problems.push({ level: "hint", path: ["motions", motion.id], message });
     if (!motion.loop && rig.root !== undefined) windUp(doc, run, find(rig.root), hint);
     twins(doc, run, hint);
+    hides(doc, run, hint);
   });
 
   for (const layer of doc.layers) {
@@ -161,7 +162,7 @@ function slides(doc: Doc, run: Watched, planted: number[], report: Report) {
         slide += Math.abs(x - px);
       }
     }
-    if (slide > 3) report(`"${doc.parts[i].id}" slides ${Math.round(slide)} units along the ground from ${at(from)}. Lift it to move it, or keep it still`);
+    if (slide > Math.max(3, Math.max(...doc.size) * 0.004)) report(`"${doc.parts[i].id}" slides ${Math.round(slide)} units along the ground from ${at(from)}. Lift it to move it, or keep it still`);
     if (sunk > 2) report(`"${doc.parts[i].id}" sinks ${Math.round(sunk)} units below the ground`);
   }
 }
@@ -244,6 +245,30 @@ function twins(doc: Doc, run: Watched, hint: Report) {
     if (swing > 0.35 && frames.every((f) => Math.abs(turn(f, l) + turn(f, r)) < 0.02))
       hint(`"${match[1]}L" and "${match[1]}R" do the same thing at the same time all the way through. Start one a little later, or bend it differently`);
   });
+}
+
+/** A raised hand that slips behind a large head can't be seen waving. */
+function hides(doc: Doc, run: Watched, hint: Report) {
+  const head = doc.parts.findIndex((p) => p.id === "head");
+  if (head < 0) return;
+  for (const side of ["L", "R"]) {
+    const hand = doc.parts.findIndex((p) => p.id === `hand${side}`);
+    if (hand < 0) continue;
+    const own = doc.parts.flatMap((p, i) => (p.fill && (i === hand || isUnder(doc, i, hand)) ? [i] : []));
+    if (!own.length) continue;
+    const over = doc.parts.flatMap((p, i) => (p.fill && i > Math.max(...own) && (i === head || isUnder(doc, i, head)) ? [i] : []));
+    const hidden = (f: number) => {
+      const points = own.flatMap((i) => run.outlines[f][i].flatMap((c) => c.flatMap((x, k) => (k % 2 ? [] : [[x, c[k + 1]]]))));
+      const covers = over.map((i) => run.outlines[f][i]).filter((o) => o.length);
+      // A sliver that still shows doesn't make it readable.
+      return points.length > 0 && points.filter(([x, y]) => covers.some((o) => contains(o, x, y))).length >= 0.75 * points.length;
+    };
+    if (hidden(0)) continue;
+    const frames = run.times.flatMap((_, f) => (hidden(f) ? [f] : []));
+    // Passing behind it is fine. Staying there isn't.
+    if (frames.length * FRAME > 0.1)
+      hint(`"hand${side}" is out of sight behind the head for ${(frames.length * FRAME).toFixed(1)}s, first at ${at(run.times[frames[0]])}. Lower the "rotate" and "curl" of "arm${side}" there, or add some "stretch"`);
+  }
 }
 
 function isUnder(doc: Doc, i: number, ancestor: number): boolean {

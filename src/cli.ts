@@ -9,6 +9,7 @@ import { film } from "./film.ts";
 import type { FilmOptions } from "./film.ts";
 import { checkArt } from "./art.ts";
 import { importSvg } from "./import-svg.ts";
+import { fit } from "./moves.ts";
 import { solo } from "./player.ts";
 import { serve } from "./preview/server.ts";
 import { VERBS } from "./verbs.ts";
@@ -31,7 +32,8 @@ const HELP = `limber: character animation that agents can write, see and fix
   limber notes <file> [--done <id>]               Read people's comments, or mark one as dealt with
   limber build <file> [-o file.json]              Compile for the web and Swift players
   limber verbs                                    List the motion verbs
-  limber moves [name] [motion]                    List the moves a character can borrow, what one set brings, or one motion in full`;
+  limber moves [name] [motion]                    List the moves a character can borrow, what one set brings, or one motion in full
+      --fit fox.limber.json  Write that motion in this character's own sizes, to copy into its file and change`;
 
 // Bad flags and unreadable files are the caller's to fix, so say what's wrong without a stack trace.
 process.on("uncaughtException", (error: NodeJS.ErrnoException) => {
@@ -44,7 +46,7 @@ const { values, positionals } = parseArgs({
   options: {
     out: { type: "string", short: "o" }, json: { type: "boolean" }, motion: { type: "string" }, play: { type: "string" },
     from: { type: "string" }, to: { type: "string" }, frames: { type: "string" }, trail: { type: "string" },
-    width: { type: "string" }, port: { type: "string" }, done: { type: "string" }, for: { type: "string" }, reduced: { type: "boolean" }, rest: { type: "boolean" }, help: { type: "boolean", short: "h" },
+    width: { type: "string" }, port: { type: "string" }, done: { type: "string" }, for: { type: "string" }, reduced: { type: "boolean" }, rest: { type: "boolean" }, fit: { type: "string" }, help: { type: "boolean", short: "h" },
   },
 });
 const [command, file, detail] = positionals;
@@ -84,12 +86,18 @@ if (values.help || !command) {
   }
 } else if (command === "moves") {
   for (const name of file ? [file] : builtIn()) {
-    const { motions = {}, inputs = {}, layers = {}, drives = [], taps = {}, parts = [] } = library(name);
+    const { motions = {}, inputs = {}, layers = {}, drives = [], taps = {} } = library(name);
     if (detail) {
       if (!motions[detail]) fail(`"${name}" has no motion called "${detail}". It has: ${Object.keys(motions).join(", ")}`);
-      const [root, head] = ["root", "head"].map((id) => parts.find((p) => p.id === id)?.pivot?.[1]);
-      if (root !== undefined && head !== undefined) console.log(`// x and y are for a character whose head turns ${root - head} above its root. Once this is in your own file they no longer scale by themselves.`);
-      console.log(`"${detail}": ${JSON.stringify(motions[detail], null, 2)}`);
+      let motion = motions[detail];
+      if (values.fit) {
+        const { doc, source, loans, rig, problems } = load(readFileSync(values.fit, "utf8"), false, values.fit);
+        if (!doc) fail(`${values.fit} has errors: ${problems[0].message}`);
+        const loan = loans.get(detail);
+        if (loan?.from !== name) fail(source!.motions?.[detail] ? `${values.fit} already has its own "${detail}"` : `${values.fit} doesn't borrow "${detail}". Add "use": ["${name}"]`);
+        motion = fit(motion, loan, doc.parts.map((p) => p.id), rig, source!.looks);
+      } else console.log(`// As it was made. --fit <your file> writes it in your character's own sizes.`);
+      console.log(`"${detail}": ${JSON.stringify(motion, null, 2)}`);
       continue;
     }
     console.log(`"use": ["${name}"]\n  motions  ${Object.entries(motions).map(([id, m]) => `${id}${m.loop ? " (loop)" : ""}`).join(", ")}\n  inputs   ${Object.entries(inputs).map(([id, v]) => `${id} (${typeof v === "number" ? "number" : v === "trigger" ? v : "boolean"})`).join(", ")}`);

@@ -72,3 +72,13 @@ test("arms that do exactly the same are a hint", () => {
   assert.match(arms({ "arm*.rotate": 60 }), /"armL" and "armR" do the same thing/);
   assert.doesNotMatch(arms({ "armL.rotate": 60, "armR.rotate": -30 }), /do the same thing/);
 });
+
+test("a hand that stays behind a large head is a hint", () => {
+  const parts = figure().parts!.map((p) => (p.id === "head" ? { ...p, shape: { ellipse: [100, 55, 60, 40] as [number, number, number, number] } } : p));
+  const inHead = (p: (typeof parts)[number]) => p.id === "head" || p.parent === "head";
+  const raised = (angle: number, order = [...parts.filter((p) => !inHead(p)), ...parts.filter(inHead)]) =>
+    found(figure({ parts: order, motions: { m: { beats: [{ pose: { "armL.rotate": angle } }, { do: "hold", for: 0.3 }] } }, layers: undefined }));
+  assert.match(raised(160), /"handL" is out of sight behind the head for 0\.\ds/);
+  assert.doesNotMatch(raised(90), /out of sight/, "it shows beside the head");
+  assert.doesNotMatch(raised(160, parts), /out of sight/, "the arm is in front");
+});
