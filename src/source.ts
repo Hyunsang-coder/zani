@@ -157,6 +157,8 @@ export interface Beat {
   angle?: number;
   distance?: number;
   times?: number;
+  /** For `start`: the motion that will walk. */
+  before?: string;
   /** For `stop`: the motion that walked, and the foot that has just come down. */
   after?: string;
   foot?: string;

@@ -147,7 +147,8 @@ Beside `beats`, a motion can have:
 | `spin` | `for` 0.9, `angle` 360 | Turns at a steady speed. Loops cleanly after full turns |
 | `drift` | `for` 12, `angle` 0, `distance` | Moves on and on at a steady speed, to the right or at an `angle`. It leaves the canvas on one side and comes back on the other, for clouds. With a `distance`, such as the length of one wave, it starts over after that, which can't be seen in a pattern that repeats. Loops cleanly |
 | `walk`, `run` | `for` 0.96 and 0.6, `distance`, `height` | Steps in place, seen from the side, with `rig.feet` on the ground and the body going up and down. The arms are yours to swing. See [characters.md](characters.md#from-the-side) |
-| `stop` | `after` "walk", `foot` | The last steps of a walk or a run, from the moment that this foot comes down until all of them stand, on a ground that slows down evenly. It takes as long as it takes. See [characters.md](characters.md#coming-to-a-stand) |
+| `start` | `before` "walk" | The first steps of a walk or a run, from standing still until its round of steps begins, on a ground that gets up to speed evenly. It takes as long as it takes. See [characters.md](characters.md#setting-off-and-coming-to-a-stand) |
+| `stop` | `after` "walk", `foot` | The last steps of a walk or a run, from the moment that this foot comes down until all of them stand, on a ground that slows down evenly. It takes as long as it takes. See [characters.md](characters.md#setting-off-and-coming-to-a-stand) |
 | `pulse` | `for` 0.5, `amount` 0.08, `times` 1 | Grows a little and comes back |
 
 Every verb except `jump`, `settle` and `hold` takes `"part": "name"` to act on something other than `rig`'s part.
@@ -208,7 +209,7 @@ With `"speed": 0` a loop stops where it is and goes on from there. This is a str
 } }
 ```
 
-Behind a borrowed `walk`, which takes one more step before it stands, the street has to go by the walker and not by the input: see [Coming to a stand](characters.md#coming-to-a-stand).
+Behind a borrowed `walk`, which takes a first step and a last one, the street has to go by the walker and not by the input: see [Setting off and coming to a stand](characters.md#setting-off-and-coming-to-a-stand).
 
 ### Stages
 

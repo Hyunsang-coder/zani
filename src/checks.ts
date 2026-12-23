@@ -247,11 +247,17 @@ function slides(doc: Doc, m: number, run: Watched, planted: number[], slowing: R
   const usual = pace[pace.length >> 1] ?? 0;
   const walks = doc.motions[m].loop && Math.abs(usual) > 0.2 && pace.filter((by) => Math.abs(by - usual) < Math.abs(usual) * 0.2).length > pace.length * 0.7;
   const speed = walks ? usual : 0;
-  const pacing = (t: number) => (slowing ? ((2 * slowing.distance) / slowing.time) * FRAME * Math.min(1, Math.max(0, 1 - (t + FRAME / 2 - slowing.at) / slowing.time)) : speed);
+  const pacing = (t: number) => {
+    if (!slowing) return speed;
+    const done = Math.min(1, Math.max(0, (t + FRAME / 2 - slowing.at) / slowing.time));
+    return ((2 * slowing.distance) / slowing.time) * FRAME * (slowing.starts ? done : 1 - done);
+  };
   const { duration } = doc.motions[m];
+  // The next motion carries on from there.
+  const over = slowing?.starts ? slowing.at + slowing.time - FRAME / 2 : Infinity;
   const distance = Math.round((Math.abs(speed) / FRAME) * duration);
   for (const { id, sunk, slips } of feet) {
-    const off = slips.filter(({ time, by }) => Math.abs(by - pacing(time)) > Math.max(0.2, Math.abs(pacing(time)) * 0.2));
+    const off = slips.filter(({ time, by }) => time < over && Math.abs(by - pacing(time)) > Math.max(0.2, Math.abs(pacing(time)) * 0.2));
     const slide = off.reduce((sum, { time, by }) => sum + Math.abs(by - pacing(time)), 0);
     // Nor does it show how far the toes go while the heel comes up, which depends on how high the ankle is.
     const least = Math.max(...doc.size) * (off.every(({ turning }) => turning) ? 0.012 : 0.004);
@@ -259,7 +265,8 @@ function slides(doc: Doc, m: number, run: Watched, planted: number[], slowing: R
     if (sunk > 2) report(`"${id}" sinks ${Math.round(sunk)} units below the ground`);
   }
   if (walks) hint(`walks in its place. The ground should go ${speed < 0 ? "left" : "right"} by ${distance} units every ${duration}s, or the whole picture the other way`);
-  if (slowing) hint(`comes to a stand. The ground should go ${slowing.distance < 0 ? "left" : "right"} by another ${Math.round(Math.abs(slowing.distance))} units and slow down evenly for ${slowing.time.toFixed(2)}s, which is a state with "speed": 0 and "fade": ${slowing.time.toFixed(2)}`);
+  if (slowing?.starts) hint(`sets off. The ground should go ${slowing.distance < 0 ? "left" : "right"} by ${Math.round(Math.abs(slowing.distance))} units and get up to speed evenly in ${slowing.time.toFixed(2)}s, which is a state with "fade": ${slowing.time.toFixed(2)}`);
+  else if (slowing) hint(`comes to a stand. The ground should go ${slowing.distance < 0 ? "left" : "right"} by another ${Math.round(Math.abs(slowing.distance))} units and slow down evenly for ${slowing.time.toFixed(2)}s, which is a state with "speed": 0 and "fade": ${slowing.time.toFixed(2)}`);
 }
 
 function stretches(doc: Doc, run: Watched, report: Report) {

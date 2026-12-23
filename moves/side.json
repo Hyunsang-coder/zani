@@ -39,18 +39,22 @@
         "head.y": [[0, 1], [0.1, 5, "sine"], [0.25, -4, "sine"], [0.4, 5, "sine"], [0.55, -4, "sine"], [0.6, 1, "sine"]]
       }
     },
+    "start": { "beats": [{ "do": "start", "before": "walk", "send": "start", "ease": "sine", "pose": { "nearArm.rotate": 28, "nearArm.curl": -8, "farArm.rotate": -30, "farArm.curl": -48, "chest.rotate": 3, "head.rotate": -2.4, "head.y": 1 } }] },
+    "dash": { "beats": [{ "do": "start", "before": "run", "send": "start", "ease": "sine", "pose": { "nearArm.rotate": 54, "nearArm.curl": -72, "farArm.rotate": -44, "farArm.curl": -100, "chest.rotate": 11, "head.rotate": -7, "head.y": 1 } }] },
     "stopNear": { "beats": [{ "do": "stop", "after": "walk", "foot": "nearFoot", "send": "stop" }] },
     "stopFar": { "beats": [{ "do": "stop", "after": "walk", "foot": "farFoot", "send": "stop" }] },
     "brakeNear": {
       "beats": [
-        { "do": "stop", "after": "run", "foot": "nearFoot", "send": "stop" },
+        { "do": "stop", "after": "run", "foot": "nearFoot" },
+        { "at": 0.02, "send": "stop" },
         { "at": 0, "for": 0.28, "ease": "sine", "pose": { "chest.rotate": -5, "head.rotate": 3 } },
         { "for": 0.4, "ease": "sine", "pose": { "chest.rotate": 0, "head.rotate": 0 } }
       ]
     },
     "brakeFar": {
       "beats": [
-        { "do": "stop", "after": "run", "foot": "farFoot", "send": "stop" },
+        { "do": "stop", "after": "run", "foot": "farFoot" },
+        { "at": 0.02, "send": "stop" },
         { "at": 0, "for": 0.28, "ease": "sine", "pose": { "chest.rotate": -5, "head.rotate": 3 } },
         { "for": 0.4, "ease": "sine", "pose": { "chest.rotate": 0, "head.rotate": 0 } }
       ]
@@ -93,7 +97,9 @@
     "body": {
       "start": "idle",
       "states": {
-        "idle": { "motion": "idle", "fade": 0.25, "when": [{ "input": "running", "is": true, "to": "run" }, { "input": "walking", "is": true, "to": "walk" }] },
+        "idle": { "motion": "idle", "fade": 0.25, "when": [{ "input": "running", "is": true, "to": "dash" }, { "input": "walking", "is": true, "to": "start" }] },
+        "start": { "motion": "start", "fade": 0.2, "then": "walk", "on": { "halt": "idle" } },
+        "dash": { "motion": "dash", "fade": 0.2, "then": "run", "on": { "halt": "idle" } },
         "walk": {
           "motion": "walk", "fade": 0.2, "on": { "halt": "idle" },
           "when": [

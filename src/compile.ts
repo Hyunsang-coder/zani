@@ -34,7 +34,7 @@ const FIELDS = {
   jiggle: "stiffness damping amount limit",
   rig: "root body eyes feet shadow",
   motion: "loop alternate duration look lag stagger beats tracks essential needs",
-  beat: "do pose at for ease lag stagger part amount height angle distance times after foot look send",
+  beat: "do pose at for ease lag stagger part amount height angle distance times before after foot look send",
   layer: "start states on when",
   state: "motion then fade speed on when",
   when: "input is above below rises falls at to",
@@ -967,6 +967,7 @@ class Compiler {
       if (beat.do !== undefined && !verb) this.stop([...at, "do"], `no verb called "${beat.do}"${suggest(beat.do, Object.keys(VERBS))} Verbs: ${Object.keys(VERBS).join(", ")}`);
       if (!verb && !beat.pose && beat.send === undefined && !beat.look) this.stop(at, 'needs a "do" verb, a "pose", or both');
       // A beat that only changes a look or tells the app something takes no time.
+      if (beat.do === "start") this.checkSteps(beat.before, [...at, "before"], "start");
       if (beat.do === "stop") this.checkStop(beat, at);
       const takes = verb?.lasts?.({ foot: (part) => this.foot(this.index.get(part)!, at), steps: (id) => this.steps(id) }, beat, this.rig.feet ?? []);
       if (takes !== undefined && beat.for !== undefined) this.warn([...at, "for"], `"${beat.do}" takes as long as it takes, and ignores "for"`);
@@ -984,8 +985,8 @@ class Compiler {
 
       const own = this.trail(beat.lag, [...at, "lag"]);
       const late = (part: string) =>
-        // Settling brings everything home together, unless the beat itself says otherwise.
-        (own.get(part) ?? (beat.do === "settle" ? 0 : lags.get(part) ?? 0)) + wait(line, part, beat.stagger) + wait(row, part, source.stagger);
+        // Settling brings everything home together, and what follows a start begins when that is over, unless the beat itself says otherwise.
+        (own.get(part) ?? (beat.do === "settle" || beat.do === "start" ? 0 : lags.get(part) ?? 0)) + wait(line, part, beat.stagger) + wait(row, part, source.stagger);
       const to = (name: string, from: number, until: number, value: number, ease?: SourceEase, unit?: number) => {
         for (const { prop, by } of this.expand(name, at, unit)) {
           const lag = late(prop.split(".")[0]);
@@ -1188,9 +1189,13 @@ class Compiler {
     return { gait: beat.do as Steps["gait"], at: beat.at ?? 0, for: beat.for ?? VERBS[beat.do!].for, distance: (beat.distance ?? 0) * scale, height: (beat.height ?? 0) * scale };
   }
 
-  private checkStop({ after = "walk", foot }: Beat, path: Path) {
+  private checkSteps(motion = "walk", path: Path, what: string) {
+    if (!this.loan && !this.steps(motion)) this.stop(path, `"${motion}" is no motion that walks or runs, so there is nothing to ${what}`);
+  }
+
+  private checkStop({ after, foot }: Beat, path: Path) {
     if (this.loan) return;
-    if (!this.steps(after)) this.stop([...path, "after"], `"${after}" is no motion that walks or runs, so there is nothing to stop`);
+    this.checkSteps(after, [...path, "after"], "stop");
     const { feet = [] } = this.rig;
     if (!feet.includes(foot!)) this.stop([...path, "foot"], `must be the foot that has just come down: ${feet.map((id) => `"${id}"`).join(", ")}`);
   }

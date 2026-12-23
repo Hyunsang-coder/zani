@@ -314,23 +314,25 @@ const animal = built({
   layers: { main: { start: "still", when: [{ input: "going", is: 0, to: "still" }, { input: "going", is: 1, to: "walk" }, { input: "going", is: 2, to: "run" }], states: { still: { motion: "still", fade: 0.2 }, walk: { motion: "walk", fade: 0.2 }, run: { motion: "run", fade: 0.2 } } } },
 });
 
-/** The same animal, which takes its last steps when a foot comes down, on a ground that goes by the state it is in. */
+/** The same animal, which takes first and last steps, on a ground that goes by the state it is in. */
 export const stopped = built({
   format: 1, name: "Stopped", size: [240, 160],
   parts: [{ id: "ground", shape: "M0 156H480", stroke: { color: "#4a5270", width: 6, dash: [12, 12] } }, ...fourLegs],
   inputs: { walking: false, halt: "trigger" },
   motions: {
     walk: { loop: true, beats: [{ do: "walk", for: 1, distance: 96 }] }, still: { beats: [{ pose: { "body.y": 0 } }] },
+    off: { beats: [{ do: "start", send: "start" }] },
     near: { beats: [{ do: "stop", foot: "foreNearPaw", send: "stop" }] }, far: { beats: [{ do: "stop", after: "walk", foot: "hindFarPaw", send: "stop" }] },
     ground: { loop: true, beats: [{ do: "drift", part: "ground", angle: 180, distance: 24, for: 0.25 }] },
   },
   layers: {
-    ground: { start: "halt", states: {
-      halt: { motion: "ground", speed: 0, fade: 0.5, when: [{ input: "body.walk", is: true, to: "going" }] },
-      going: { motion: "ground", fade: 0.2, when: [{ input: "body.walk", is: false, to: "halt" }] },
-    } },
+    ground: {
+      start: "halt",
+      when: [["still", "halt"], ["off", "going"], ["walk", "going"], ["near", "slow"], ["far", "slow"]].map(([state, to]) => ({ input: `body.${state}`, is: true, to })),
+      states: { halt: { motion: "ground", speed: 0, fade: 0.05 }, going: { motion: "ground", fade: 0.4 }, slow: { motion: "ground", speed: 0, fade: 0.5 } },
+    },
     body: { start: "walk", states: {
-      still: { motion: "still", when: [{ input: "walking", is: true, to: "walk" }] },
+      still: { motion: "still", when: [{ input: "walking", is: true, to: "off" }] }, off: { motion: "off", then: "walk", fade: 0.2 },
       walk: { motion: "walk", fade: 0.2, on: { halt: "still" }, when: [{ input: "walking", is: false, at: "foreNearPaw", to: "near" }, { input: "walking", is: false, at: "hindFarPaw", to: "far" }] },
       near: { motion: "near", then: "still", fade: 0.3 }, far: { motion: "far", then: "still", fade: 0.3 },
     } },
@@ -418,7 +420,7 @@ const cases: { name: string; doc: Doc; inputs?: Record<string, number>; texts?: 
   },
   {
     name: "stopped", doc: stopped, inputs: { walking: 1 },
-    steps: [[1, "look"], [100, "set", "walking", 0], [130, "look"], [160, "look"], [200, "look"], [240, "look"], [270, "set", "walking", 1], [330, "look"], [345, "set", "walking", 0], [350, "fire", "halt"], [360, "look"], [420, "look"]],
+    steps: [[1, "look"], [100, "set", "walking", 0], [130, "look"], [160, "look"], [200, "look"], [240, "look"], [270, "set", "walking", 1], [285, "look"], [300, "look"], [330, "look"], [365, "look"], [385, "set", "walking", 0], [390, "fire", "halt"], [394, "look"], [440, "look"]],
   },
 ];
 

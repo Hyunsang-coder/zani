@@ -28,11 +28,14 @@
         "head.y": [[0, 4], [0.11, 6, "sine"], [0.36, -6, "sine"], [0.5, 4, "sine"]]
       }
     },
+    "start": { "beats": [{ "do": "start", "before": "walk", "send": "start", "ease": "sine", "pose": { "head.rotate": 1, "head.y": 4 } }] },
+    "dash": { "beats": [{ "do": "start", "before": "run", "send": "start", "ease": "sine", "pose": { "head.rotate": 2, "head.y": 4 } }] },
     "stopNear": { "beats": [{ "do": "stop", "after": "walk", "foot": "foreNearPaw", "send": "stop" }] },
     "stopFar": { "beats": [{ "do": "stop", "after": "walk", "foot": "foreFarPaw", "send": "stop" }] },
     "brake": {
       "beats": [
-        { "do": "stop", "after": "run", "foot": "hindNearPaw", "send": "stop" },
+        { "do": "stop", "after": "run", "foot": "hindNearPaw" },
+        { "at": 0.02, "send": "stop" },
         { "at": 0, "for": 0.3, "ease": "sine", "pose": { "head.rotate": -7, "head.y": -3 } },
         { "for": 0.4, "ease": "sine", "pose": { "head.rotate": 0, "head.y": 0 } }
       ]
@@ -104,7 +107,9 @@
     "body": {
       "start": "idle",
       "states": {
-        "idle": { "motion": "idle", "fade": 0.25, "when": [{ "input": "running", "is": true, "to": "run" }, { "input": "walking", "is": true, "to": "walk" }, { "input": "sitting", "is": true, "to": "sit" }] },
+        "idle": { "motion": "idle", "fade": 0.25, "when": [{ "input": "running", "is": true, "to": "dash" }, { "input": "walking", "is": true, "to": "start" }, { "input": "sitting", "is": true, "to": "sit" }] },
+        "start": { "motion": "start", "fade": 0.2, "then": "walk", "on": { "halt": "idle" } },
+        "dash": { "motion": "dash", "fade": 0.2, "then": "run", "on": { "halt": "idle" } },
         "walk": {
           "motion": "walk", "fade": 0.2, "on": { "halt": "idle" },
           "when": [

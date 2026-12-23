@@ -126,34 +126,50 @@ It walks in its place, and something has to go past it:
 
 - `zani check` says how far the ground goes back in each round, and the feet stay on it at exactly that speed. 352 units every 0.96s is 367 a second, in the units of the canvas.
 - **It crosses the app's screen**: the app moves the whole view by that much, and sets `walking` to `false` a little before it gets there.
-- **The scenery goes past**: give the ground `{"do": "drift", "part": "ground", "angle": 180, "distance": 352, "for": 0.96}`. The ground has to repeat after that distance, or after a half or a third of it. You can also choose the distance, and tell both: `{"do": "walk", "distance": 360}`. Hills further away go more slowly, in layers of their own. When the character stops, [so does the ground](#coming-to-a-stand).
+- **The scenery goes past**: give the ground `{"do": "drift", "part": "ground", "angle": 180, "distance": 352, "for": 0.96}`. The ground has to repeat after that distance, or after a half or a third of it. You can also choose the distance, and tell both: `{"do": "walk", "distance": 360}`. Hills further away go more slowly, in layers of their own. When the character stops, [so does the ground](#setting-off-and-coming-to-a-stand).
 - A longer `distance` makes longer steps, a longer `for` slower ones. For a gait of your own, copy the motion with `zani moves side walk --fit courier.motion.json`: the arms are poses beside the verb, `chest.rotate` leans into it, and `head.rotate` keeps the eyes level.
 - A bag or a tail that should swing needs `jiggle`, or a pivot at the strap and a track that goes back and forth once in each step.
 - Raised arms lie over a face seen from the side. Send them forwards and up in front of it, not straight up.
 
-### Coming to a stand
+### Setting off and coming to a stand
 
-When `walking` or `running` turns `false`, it goes on until the next foot comes down, which takes half a second at most. Then it takes its last step, or two from a run, and stands: `stopNear`, `stopFar` and so on, by the foot that came down. The ground has to slow down along with it, or the feet slip. `zani check` says how far it still goes and for how long:
+When `walking` or `running` turns `true`, it goes through `start` or `dash`: one foot swings forward, the other pushes off from where it stood, and the ground gets up to speed evenly. When the input turns `false`, it goes on until the next foot comes down, which takes half a second at most. Then it takes its last step, or two from a run, and stands: `stopNear`, `stopFar` and so on, by the foot that came down. The ground has to go along with all that, or the feet slip. `zani check` says how far it goes each time, and for how long:
 
-- **The scenery goes past**: let it go by the walker instead of the input, and give the state that stands still that time as its `fade`. This is for 0.48s:
+- **The scenery goes past**: let it go by the state of the walker instead of the inputs. One motion does it all, in one state for each pace, with the time that `check` gives as its `fade`. For a walk of 352 units in 0.96s and a run of 537 in 0.6s, which is 2.44 times as fast:
 
   ```jsonc
-  "street": { "start": "still", "states": {
-    "still": { "motion": "street", "speed": 0, "fade": 0.48, "when": [{ "input": "body.walk", "is": true, "to": "going" }] },
-    "going": { "motion": "street", "fade": 0.2, "when": [{ "input": "body.walk", "is": false, "to": "still" }] }
-  } }
+  "street": {
+    "start": "still",
+    "when": [
+      { "input": "body.idle", "is": true, "to": "still" },
+      { "input": "body.start", "is": true, "to": "walk" }, { "input": "body.walk", "is": true, "to": "walk" },
+      { "input": "body.dash", "is": true, "to": "run" }, { "input": "body.run", "is": true, "to": "run" },
+      { "input": "body.stopNear", "is": true, "to": "stop" }, { "input": "body.stopFar", "is": true, "to": "stop" },
+      { "input": "body.brakeNear", "is": true, "to": "brake" }, { "input": "body.brakeFar", "is": true, "to": "brake" }
+    ],
+    "states": {
+      "still": { "motion": "street", "speed": 0, "fade": 0.05 },
+      "walk": { "motion": "street", "fade": 0.47 }, "run": { "motion": "street", "speed": 2.44, "fade": 0.43 },
+      "stop": { "motion": "street", "speed": 0, "fade": 0.48 }, "brake": { "motion": "street", "speed": 0, "fade": 0.6 }
+    }
+  }
   ```
 
-- **It crosses the app's screen**: the app hears `stop` when the last step begins. From then on it slows the view down evenly to 0 over that time.
+  An animal has one `brake` instead of two. Hills in a layer of their own have the same states with another motion.
+- **It crosses the app's screen**: the app hears `start` when the first step begins, and `stop` when the last one does. From then on it brings the view up to speed, or down to 0, evenly over that time.
 - **It has to stop at once**: set `walking` to `false` and fire `halt`.
-- **A walk of your own** called `walk`, with another `for` or `distance`, stops just as well: the last step is worked out from it. For one with another name, write `{"do": "stop", "after": "stroll", "foot": "nearFoot", "send": "stop"}`, and a state for each foot. `"at": "nearFoot"` in the condition waits for that foot:
+- **A walk of your own** called `walk`, with another `for` or `distance`, sets off and stops just as well: the steps are worked out from it. For one with another name, write `{"do": "start", "before": "stroll", "send": "start"}` and `{"do": "stop", "after": "stroll", "foot": "nearFoot", "send": "stop"}`, with a state for each foot that it can stop on. `"at": "nearFoot"` in the condition waits for that foot:
 
   ```jsonc
+  "idle": { "motion": "idle", "when": [{ "input": "strolling", "is": true, "to": "start" }] },
+  "start": { "motion": "start", "then": "stroll" },
   "stroll": { "motion": "stroll", "when": [
     { "input": "strolling", "is": false, "at": "nearFoot", "to": "stopNear" },
     { "input": "strolling", "is": false, "at": "farFoot", "to": "stopFar" }
   ] }
   ```
+
+  What the arms do at the beginning of the walk goes into the same beat as the `start`, as its `pose`. They get there just in time.
 
 [examples/courier](../examples/courier) is `courier.svg` as it was drawn, and `courier.motion.json` just as `zani rig` wrote it.
 
@@ -163,7 +179,7 @@ A dog, a cat, a horse or a fox from the side, facing right. `zani rig art.svg --
 
 | Input | What it does |
 |---|---|
-| `walking`, `running` | One foot after the other, or a gallop with a back that bends. All that is said [above](#from-the-side) about the ground and about [coming to a stand](#coming-to-a-stand) holds here too, `halt` included, and `zani check` says how fast it goes |
+| `walking`, `running` | One foot after the other, or a gallop with a back that bends. All that is said [above](#from-the-side) about the ground and about [setting off and coming to a stand](#setting-off-and-coming-to-a-stand) holds here too, `halt` included, and `zani check` says how fast it goes |
 | `sitting` | Sits down, and gets up again by itself before it walks or runs |
 | `wagging` | Wags its tail, whatever else it does |
 | `cheer` (trigger) | Jumps for joy, or throws up its head if it is sitting |

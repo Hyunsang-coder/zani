@@ -409,13 +409,14 @@ export class Player {
   /**
    * Switches state at once and keeps the difference in position and speed as a
    * gap that decays, so an interruption at any moment stays smooth. The same
-   * motion at another speed has no gap: it gets there by changing its pace.
+   * motion at another speed has no gap: it gets there by changing its pace. Nor
+   * has one that stands still in both.
    */
   private enter(run: LayerRun, states: State[], state: number) {
     const { motion, fade, speed = 1 } = states[state];
     const m: Motion | undefined = this.doc.motions[motion];
     const [left, end] = [states[run.state], m?.duration ?? 0];
-    const goesOn = left.motion === motion && (left.speed ?? 1) !== speed;
+    const goesOn = left.motion === motion && (speed === 0 || (left.speed ?? 1) !== speed);
     run.state = state;
     if (goesOn && (m?.loop || (run.time > 0 && run.time < end))) {
       run.turn = fade > 0 ? Math.abs(speed - run.pace) / fade : Infinity;

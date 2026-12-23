@@ -146,6 +146,7 @@ test("a moment to wait for, and a state to go by, have to be there", () => {
   assert.match(said({}, {}, { input: "box.turn", rises: true, to: "on" }), /needs "is": true or false/);
   assert.match(said({}, {}, { input: "going", is: true, at: 0.2, to: "on" }), /needs a "motion"/);
   assert.match(said({ motions: { ...turning().motions, halt: { beats: [{ do: "stop", foot: "body" }] } }, rig: { root: "root", body: "body", feet: ["body"] } }), /"walk" is no motion that walks or runs/);
+  assert.match(said({ motions: { ...turning().motions, off: { beats: [{ do: "start", before: "turn" }] } }, rig: { root: "root", body: "body", feet: ["body"] } }), /"turn" is no motion that walks or runs, so there is nothing to start/);
 });
 
 /** A bell that rings when its number goes up, and a badge that widens for two digits. */

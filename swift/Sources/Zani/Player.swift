@@ -385,7 +385,7 @@ public final class ZaniPlayer {
         let speed = next.speed ?? 1
         let m = next.motion < 0 ? nil : doc.motions[next.motion]
         let end = m?.duration ?? 0
-        let goesOn = left.motion == next.motion && (left.speed ?? 1) != speed
+        let goesOn = left.motion == next.motion && (speed == 0 || (left.speed ?? 1) != speed)
         layers[i].state = state
         if goesOn && (m?.loop == true || (run.time > 0 && run.time < end)) {
             layers[i].turn = next.fade > 0 ? abs(speed - run.pace) / next.fade : .infinity
