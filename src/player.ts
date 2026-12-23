@@ -317,10 +317,15 @@ export class Player {
     return stroke?.dash?.map((v) => (v * this.strokeWidth(i)) / stroke.width) ?? [];
   }
 
+  /** Where along its length a part's line starts and ends being drawn, from 0 to 1. */
+  span(i: number): [number, number] {
+    const clamp = (v: number) => Math.min(1, Math.max(0, v));
+    return [clamp(this.props[i][START]), clamp(1 + this.props[i][END])];
+  }
+
   /** What to stroke when only some of the line is drawn, or null for all of it. */
   trimmed(i: number): Cut[] | null {
-    const clamp = (v: number) => Math.min(1, Math.max(0, v));
-    const [start, end] = [clamp(this.props[i][START]), clamp(1 + this.props[i][END])];
+    const [start, end] = this.span(i);
     if (start <= 0 && end >= 1) return null;
     if (end - start < STUB) return [];
     return trim(this.outline(i).map((pts, c) => shut({ closed: this.doc.parts[i].paths![c].closed, pts })), start, end);

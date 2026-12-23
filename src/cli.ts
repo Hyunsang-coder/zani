@@ -2,9 +2,11 @@
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { gzipSync } from "node:zlib";
 import type { Event } from "./checks.ts";
 import { builtIn, fitted, inline, library, load, readNotes, writeMotion, writeNotes } from "./file.ts";
 import type { Loaded } from "./file.ts";
+import { lottie } from "./lottie.ts";
 import { spritesheet } from "./spritesheet.ts";
 import { film } from "./film.ts";
 import type { FilmOptions } from "./film.ts";
@@ -34,6 +36,8 @@ const HELP = `zani: character animation that agents can write, see and fix
       --fps <n>              Frames per second (1–120). Default 30
       --columns <n>          Frames per row. Default: a roughly square grid
       --width <px>           Width of one frame. Default 256
+  zani export <file> --format lottie --motion <name> [-o name.json]   Write a Lottie file, for Android, Flutter, React Native and the like
+      --play, --inputs, --from, --to, --reduced   As for zani film. Without --motion, the live state machine
   zani film <file> [options] [-o film.png]      Draw frames of the motion into one image, or show what an SVG looks like
       --motion <name>        Play one motion alone. Default: the live state machine
       --play "0.3:poke,1:lookX=0.8"   Fire triggers and set inputs at given times. "0.3:@60/40" taps that point
@@ -223,10 +227,10 @@ if (values.help || !command) {
     console.log(found.some(Boolean) ? `${found[0]} errors, ${found[1]} warnings.${hints}` : `No problems found.${hints} Now look at it: zani film`);
   }
   if (!loaded.doc) process.exitCode = 1;
-} else if (command === "export") {
+} else if (command === "export" && values.format !== "lottie") {
   const { doc } = open();
   if (!values.motion) fail("Choose a motion with --motion <name>");
-  if (values.format !== undefined && values.format !== "spritesheet") fail("--format must be spritesheet");
+  if (values.format !== undefined && values.format !== "spritesheet") fail("--format must be spritesheet or lottie");
   const out = values.out ?? "sheet.png";
   if (!/\.png$/i.test(out)) fail("Choose a .png file with -o");
   const atlas = out.slice(0, -4) + ".atlas.json";
@@ -257,7 +261,7 @@ if (values.help || !command) {
   if ([file, values.beside].some((f) => f && resolve(f) === resolve(out))) fail(`${out} is the picture itself. Pick another name with -o`);
   writeFileSync(out, values.beside ? await beside(picture, open().doc, number("width", 900)) : await measured(picture, number("width", 1200), crop));
   console.log(`Wrote ${resolve(out)}`);
-} else if (command === "film") {
+} else if (command === "film" || command === "export") {
   const { doc } = open();
   const motion = values.motion === undefined ? -1 : doc.motions.findIndex((m) => m.id === values.motion);
   if (values.motion !== undefined && motion < 0) fail(`No motion called "${values.motion}". It has: ${doc.motions.map((m) => m.id).join(", ")}`);
@@ -300,6 +304,21 @@ if (values.help || !command) {
   const shown = motion >= 0 ? solo(doc, motion) : still;
   const to = number("to", motion >= 0 ? doc.motions[motion].duration : from + 2);
   events.sort((a, b) => a[0] - b[0]);
+  if (command === "export") {
+    for (const name of ["fps", "columns", "width", "crop", "back", "trail", "frames"] as const) if (values[name] !== undefined) fail(`--${name} has no meaning for a Lottie file`);
+    const file = values.out ?? `${values.motion ?? doc.name}.json`;
+    if (!/\.json$/i.test(file)) fail("Choose a .json file with -o");
+    if (to <= from) fail("--to must be later than --from");
+    const whole = motion >= 0 && values.from === undefined && values.to === undefined;
+    const loop = whole && doc.motions[motion].loop;
+    // What swings along needs a few rounds until each is like the one before.
+    const start = loop ? to * Math.ceil(3 / to) : from;
+    const { json, left } = lottie(shown, { from: start, to: start + to - from, events, inputs, reduced: values.reduced, loop });
+    writeFileSync(file, json, { flag: "wx" });
+    console.log(`Wrote ${resolve(file)} (${(json.length / 1024).toFixed(1)} KB, ${(gzipSync(json).length / 1024).toFixed(1)} KB zipped)`);
+    if (left.length) console.log(`Left out the words of ${left.join(", ")}: Lottie has no font of the device's own, so let the app write them.`);
+    process.exit();
+  }
   if (isVideo(out)) {
     const fps = Number(values.fps ?? 30);
     if (!(Number.isInteger(fps) && fps > 0 && fps <= 120)) fail("--fps must be a whole number from 1 to 120");
