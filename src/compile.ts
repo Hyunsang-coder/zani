@@ -574,7 +574,9 @@ class Compiler {
       const shift = this.shifts[i];
       const origin = bones ? [-shift[0], -shift[1]] : [pivot[0] - shift[0], pivot[1] - shift[1]];
       const place = (c: Contour) => ({ closed: c.closed, pts: c.pts.map((v, k) => round(v - origin[k % 2])) });
-      const refine = (c: Contour) => (bones ? subdivide(c, 4) : c);
+      // The last side of an edge has to bend as that of the shape over it does.
+      const edge = part.edge !== undefined || part.id.endsWith(":edge");
+      const refine = (c: Contour) => (bones ? subdivide(edge ? shut(c) : c, 4) : c);
       out.paths = contours.map((c) => place(refine(c)));
       out.morphs = part.morphs && Object.keys(part.morphs).map((name) => this.morph(i, name, contours!, path).map((c, n) => {
         const target = place(refine(c));
