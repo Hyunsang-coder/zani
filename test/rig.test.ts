@@ -17,6 +17,9 @@ const mia = readFileSync(new URL("../examples/mia/mia.svg", import.meta.url), "u
 
 const biscuit = readFileSync(new URL("../examples/biscuit/biscuit.svg", import.meta.url), "utf8");
 
+/** A dog on long legs, the hind ones with a heel. */
+const hound = readFileSync(new URL("drawings/hound.svg", import.meta.url), "utf8");
+
 const rig = (svg: string, kind: Kind = "biped") => {
   const art = load(importSvg(svg, "art").source);
   const made = rigArt(art.source!, art.doc!, kind);
@@ -29,7 +32,7 @@ for (const [name, svg] of [["bear", bear], ["fox", fox], ["person", mia]]) test(
   assert.deepEqual(["idle", "wave", "cheer", "flip", "dance", "cry"].filter((id) => !doc!.motions.some((m) => m.id === id)), []);
 });
 
-for (const [name, svg, kind] of [["bear", bear], ["fox", fox], ["person", mia], ["dog", biscuit, "quadruped"]] as [string, string, Kind?][]) {
+for (const [name, svg, kind] of [["bear", bear], ["fox", fox], ["person", mia], ["puppy", biscuit, "quadruped"], ["hound", hound, "quadruped"]] as [string, string, Kind?][]) {
   test(`rigging leaves the ${name} looking as it was drawn`, () => {
     const { doc, art, source } = rig(svg, kind);
     const [before, after] = [new Player(art), new Player({ ...doc!, layers: [], drives: [] })];
@@ -68,12 +71,9 @@ for (const [name, svg, kind] of [["bear", bear], ["fox", fox], ["person", mia], 
   });
 }
 
-test("an animal on four legs walks, runs and sits without slipping or sinking", () => {
-  const { doc, source, problems } = rig(biscuit, "quadruped");
+for (const [name, svg] of [["short", biscuit], ["long", hound]]) test(`an animal on ${name} legs walks, runs and sits without slipping or sinking`, () => {
+  const { doc, problems } = rig(svg, "quadruped");
   assert.deepEqual(problems.map((p) => /^(walks in its place)/.exec(p.message)?.[1]), ["walks in its place", "walks in its place"]);
-  const part = (id: string) => source!.parts.find((p) => p.id === id)!;
-  assert.deepEqual([part("hindNearBones").limb!.to, part("hindNearHock").parent, part("hindNearHeel").parent], ["hindNearHock", "hindNearHeel", "hindNearPaw"]);
-  assert.equal(part("foreFarBones").limb!.to, "foreFarPaw");
   const low = (player: Player, ids: RegExp) => Math.max(...doc!.parts.flatMap((p, i) => (p.paths && ids.test(p.id) ? [bounds(player.outline(i)).maxY] : [])));
   const [paws, rump] = [/^(fore|hind)(Near|Far)Paw/, /^torso|^hind.*Leg/];
   const still = new Player({ ...doc!, layers: [], drives: [] });
@@ -87,6 +87,17 @@ test("an animal on four legs walks, runs and sits without slipping or sinking", 
     }
     if (id === "sit") assert.ok(low(player, rump) > ground - tall * 0.03, "it sits on the ground");
   }
+});
+
+test("how a leg is drawn decides which joints it gets", () => {
+  const straight = hound.replace(/M197\.5 583\.5C201[^"]*/, "M190 560C190 520 250 520 250 560L235 819H180Z").replace(/M197\.5 583\.5C200[^"]*/, "M190 560L180 819M250 560L235 819");
+  const limbs = (svg: string) => {
+    const { source } = rig(svg, "quadruped");
+    return ["hindNear", "foreFar"].map((leg) => source!.parts.find((p) => p.id === `${leg}Bones`)!.limb!).map(({ to, bend }) => [to, bend]);
+  };
+  assert.deepEqual(limbs(hound), [["hindNearHock", 1], ["foreFarPaw", 1]]);
+  assert.deepEqual(limbs(straight), [["hindNearPaw", 1], ["foreFarPaw", 1]]);
+  assert.deepEqual(limbs(biscuit), [["hindNearPaw", 0], ["foreFarPaw", 0]]);
 });
 
 test("what the names say decides how each piece moves", () => {

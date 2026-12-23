@@ -118,8 +118,8 @@ export interface SourcePart {
   edge?: string;
   /** Bends the shape along these parts instead of moving it rigidly. */
   bones?: string[];
-  /** A two-bone arm or leg from a point on the parent to a hand or foot part. */
-  limb?: { from: Vec; to: string; bend?: 1 | -1; slack?: number };
+  /** A two-bone arm or leg from a point on the parent to a hand or foot part. With "bend": 0 it has no joint, for a leg too short for a knee: it stretches and shrinks instead. */
+  limb?: { from: Vec; to: string; bend?: 1 | -1 | 0; slack?: number };
   hose?: Hose;
   /** A line for the part to travel along, which its "travel" property moves it over from 0 to 1. It starts at the pivot. {"along": "way"} takes the shape of another part. */
   route?: { path?: Shape; along?: string; turn?: boolean };

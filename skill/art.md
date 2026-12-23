@@ -180,7 +180,9 @@ From the side, for walking, running and sitting down.
 - Eight pieces for the legs: `foreNearLeg`, `foreNearPaw`, `foreFarLeg`, `foreFarPaw`, `hindNearLeg`, `hindNearPaw`, `hindFarLeg`, `hindFarPaw`. A paw is its own piece beside the leg, not in it.
 - From back to front: `shadow`, `foreFarLeg` and paw, `hindFarLeg` and paw, `tail`, `torso`, `hindNearLeg` and paw, `foreNearLeg` and paw, `neck` or a collar, `head`. The near legs lie **over** the torso, or they come out from under the belly like table legs.
 - The far legs are the near ones once more, whole, a tenth of the body's length further right and clearly darker, paws too.
-- A front leg is an even tube, straight down from the shoulder. A hind leg starts with a wide thigh, narrows to a heel a little below its middle that stands out to the **back**, and goes straight down from there to the paw. Draw that heel: it is what makes it an animal, and the joint is put there.
+- **Decide how long its legs are**, because that decides how they move. For something small and cute, such as a puppy, a kitten or a lamb, draw a big round head and short, thick legs: what shows of a leg below the belly is a fifth of the whole height or less. Such a leg has no joint. It swings from the body and stretches a little. Long thin legs make any animal look like a horse.
+- A front leg is an even tube, straight down from the shoulder. A short hind leg is the same, only wider where it leaves the body: its back goes on from the rump in one line, and its front is one short, gentle curve. No circle for the thigh, which looks like a ball stuck to the body.
+- A long hind leg, of a hound, a deer or a horse, narrows from the thigh to a heel a little below its middle that stands out to the **back**, and goes straight down from there to the paw. Draw that heel, because a joint is put there. Without it the leg has only a knee.
 - Every leg goes on up into the torso with a round end, by about its own width, and down into the paw.
 - No line across the shoulder or the thigh: draw each near leg as a fill without a line, and after it, in the same group, only its front and its back as open strokes that begin where the leg leaves the body. If the torso is outlined, do the same with its colored patches: fills first, one line round all of it last.
 - `head` holds the skull, `muzzle`, `nose`, `ear`, and the faces `calm` (with `lids`, and `talk` if it speaks) and `happy`. One eye is enough. An ear that hangs or stands freely is a piece called `ear`, and swings.
@@ -274,10 +276,11 @@ And for an animal on four legs:
 ```
 Draw [a friendly brown puppy with a red collar] as one SVG, viewBox 0 0 1000 900.
 Seen exactly from the side, facing right, standing on all four legs, paws flat at y = 850, the top of the head at about y = 250, from x = 170 to x = 830.
+A big round head, a short plump body with the belly close to the ground, and short thick legs with round paws. Not like a horse.
 [Style]
 Use groups or shapes with exactly these ids, from back to front: shadow, foreFarLeg, foreFarPaw, hindFarLeg, hindFarPaw, tail, torso, hindNearLeg, hindNearPaw, foreNearLeg, foreNearPaw, [collar], head.
 The far legs and paws are complete, the same as the near ones, 50 further right and clearly darker.
-Front legs are even tubes. Hind legs have a wide thigh and a narrow heel that stands out to the back a little below the middle, and go straight down from there.
+Front legs are short even tubes. Hind legs are the same, only wider at the top: the back goes on from the rump in one line, the front is one short gentle curve. No circle for the thigh.
 Each leg goes up into the torso with a round end by about its own width, and down into its paw. The near legs lie over the torso: each is a fill without an outline, and then only its front and back edge as open strokes, so that no line crosses the shoulder or the thigh.
 The tail is one smooth shape that starts inside the torso.
 Inside head, draw the skull, muzzle, nose and ear, then two groups in the same place: calm and happy, each with only the eye and mouth of that expression. Inside calm, add a group called lids with only the closed eye. Give lids and happy display="none".

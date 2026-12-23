@@ -89,7 +89,7 @@ export interface Limb {
   target: number;
   lengths: [number, number];
   angles: [number, number];
-  bend: 1 | -1;
+  bend: 1 | -1 | 0;
 }
 
 export const X = 0;

@@ -135,7 +135,7 @@ A dog, a cat, a horse or a fox from the side, facing right. `zani rig art.svg --
 | `cheer` (trigger) | Jumps for joy, or throws up its head if it is sitting |
 | `talking`, `lookY` | Moves the mouth, if there is a `talk`. Looks up (-1) and down (1) |
 
-A front leg has one joint, a hind leg two: a knee that points forwards, and a heel that points back, high above the paw. `zani rig` finds the heel where the drawing stands out furthest to the back. The bones it writes are called `hindNearBones` (thigh and shin) and `hindNearHeel` (from the paw up to the heel). Move the paws and the rest follows: `"hindNearPaw.x"`, `"hindNearHeel.rotate"`.
+The joints depend on the drawing. A short, thick leg has none: it swings from the body and stretches down to the paw. A longer one has a knee. If a long hind leg stands out to the back below its middle, it has a heel there as well, high above the paw. The bones that `zani rig` writes are called `hindNearBones` (from the body down) and `hindNearHeel` (from the paw up to the heel). Move the paws and the rest follows: `"hindNearPaw.x"`, `"hindNearHeel.rotate"`.
 
 `sit` stands in the character's own file, because how far it leans depends on how it is built. Change it there: `hips.rotate` and `body.rotate` for how upright it is, `body.y` if the rump is above the ground or below it.
 

@@ -5,6 +5,7 @@ import { createCanvas } from "@napi-rs/canvas";
 import { draw } from "../src/canvas.ts";
 import type { Doc } from "../src/doc.ts";
 import { load } from "../src/file.ts";
+import { bounds } from "../src/path.ts";
 import { Player, TICK, ease, solo } from "../src/player.ts";
 import type { Source } from "../src/source.ts";
 import { EASES } from "../src/verbs.ts";
@@ -529,4 +530,18 @@ test("a shape bends along its bones", () => {
   assert.ok(Math.abs(bent[1] - 180) < 1, "the base stays put");
   const tip = Math.max(...bent.filter((_, i) => i % 2 === 0));
   assert.ok(tip > 175 && tip < 182, `the tip swings out to the side (${tip})`);
+});
+
+test("a limb without a joint reaches from end to end, however near or far its target is", () => {
+  const { doc } = load(JSON.stringify({
+    format: 1, name: "a", size: [200, 200],
+    parts: [{ id: "paw", pivot: [100, 150], shape: { rect: [90, 145, 30, 10] }, fill: "#333333" }, { id: "leg", limb: { from: [100, 50], to: "paw", bend: 0 }, shape: { rect: [90, 50, 20, 100] }, fill: "#cb741d" }],
+    motions: { near: { beats: [{ pose: { "paw.y": -60 } }] }, far: { beats: [{ pose: { "paw.y": 40 } }] } },
+  }));
+  for (const [motion, bottom] of [[0, 90], [1, 190]]) {
+    const player = new Player(solo(doc!, motion));
+    run(player, 2);
+    const { minX, maxX, minY, maxY } = bounds(player.outline(doc!.parts.findIndex((p) => p.id === "leg")));
+    assert.deepEqual([minX, maxX, minY, maxY].map(Math.round), [90, 110, 50, bottom]);
+  }
 });

@@ -501,7 +501,7 @@ public final class ZaniPlayer {
             let (sx, sy) = (world[limb.upper].tx, world[limb.upper].ty)
             let (ex, ey) = (world[limb.target].tx, world[limb.target].ty)
             let distance = hypot(ex - sx, ey - sy)
-            let k = max(1, distance / (limb.lengths[0] + limb.lengths[1]))
+            let k = max(limb.bend == 0 ? 0 : 1, distance / (limb.lengths[0] + limb.lengths[1]))
             let (l1, l2) = (limb.lengths[0] * k, limb.lengths[1] * k)
             let reach = max(distance, abs(l1 - l2) + 1e-6)
             let cosine = (l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach)

@@ -533,7 +533,7 @@ export class Player {
       const [u, t] = [limb.upper * 6, limb.target * 6];
       const [sx, sy, ex, ey] = [world[u + 4], world[u + 5], world[t + 4], world[t + 5]];
       const distance = Math.hypot(ex - sx, ey - sy);
-      const k = Math.max(1, distance / (limb.lengths[0] + limb.lengths[1]));
+      const k = Math.max(limb.bend ? 1 : 0, distance / (limb.lengths[0] + limb.lengths[1]));
       this.stretch[i] = k;
       const [l1, l2] = [limb.lengths[0] * k, limb.lengths[1] * k];
       const reach = Math.max(distance, Math.abs(l1 - l2) + 1e-6);

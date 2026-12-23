@@ -307,7 +307,7 @@ class Compiler {
         ...(part.pivot && { pivot: across(part.pivot) }), ...(part.tip && { tip: across(part.tip) }), ...(isVec(part.offset) && { offset: [-part.offset[0], part.offset[1]] as Vec }), ...(part.rotate && { rotate: -part.rotate }),
         ...(part.bones && { bones: part.bones.map(swap) }), ...(part.edge && { edge: swap(part.edge) }),
         ...(isAlong(part.shape) && { shape: { ...part.shape, along: swap(part.shape.along) } }),
-        ...(part.limb && { limb: { ...part.limb, from: across(part.limb.from), to: swap(part.limb.to), bend: part.limb.bend === -1 ? 1 : -1 } }),
+        ...(part.limb && { limb: { ...part.limb, from: across(part.limb.from), to: swap(part.limb.to), bend: part.limb.bend === 0 ? 0 : part.limb.bend === -1 ? 1 : -1 } }),
       }, ["parts", i], true);
     });
   }
@@ -739,7 +739,7 @@ class Compiler {
     const distance = Math.hypot(to[0] - from[0], to[1] - from[1]);
     if (distance < 1) this.stop([...path, "limb"], `starts and ends at the same point: move "from", or the pivot of "${limb.to}"`);
     const bend = limb.bend ?? 1;
-    if (bend !== 1 && bend !== -1) this.stop([...path, "limb", "bend"], "must be 1 or -1: which side the joint bends to");
+    if (![1, -1, 0].includes(bend)) this.stop([...path, "limb", "bend"], "must be 1 or -1, which side the joint bends to, or 0 for a limb without one, which stretches and shrinks");
     const half = distance / 2;
     const out = Math.sqrt((half * (1 + (limb.slack ?? 0.05))) ** 2 - half ** 2) * bend;
     const [ux, uy] = [(to[0] - from[0]) / distance, (to[1] - from[1]) / distance];
@@ -1164,7 +1164,8 @@ class Compiler {
     })));
     if (!sole.length) this.stop([...path, "do"], `"${this.parts[i].id}" has no shape, so there is no telling how it rolls over the ground`);
     const limb = this.limbs.find((l) => under(l.target));
-    if (!limb) return { sole };
+    // One without a joint is never too short.
+    if (!limb?.bend) return { sole };
     const from = (k: number): Vec => [this.pivots[k][0] - this.pivots[i][0], this.pivots[k][1] - this.pivots[i][1]];
     const lineage = (k: number): number[] => (k < 0 ? [] : [k, ...lineage(this.parts[k].parent)]);
     const [heel] = lineage(limb.target).slice(0, -lineage(i).length).toReversed();

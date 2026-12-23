@@ -172,14 +172,15 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     if (has(hand)) own.set(hand, { parent: id, pivot: at(...line.at(-1)!) });
   }
 
-  for (const [name, { hip, hock, ankle }] of Object.entries(animal?.legs ?? {})) {
+  for (const [name, { hip, hock, ankle, stub }] of Object.entries(animal?.legs ?? {})) {
     const [leg, paw, bones, heel] = ["Leg", "Paw", "Bones", "Heel"].map((part) => `${name}${part}`);
-    const on = hock ? "hips" : "chest";
-    handles.push({ id: bones, parent: on, limb: { from: at(...hip), to: hock ? `${name}Hock` : paw, bend: 1, slack: hock ? 0.05 : 0.015 } });
+    const on = name.startsWith("hind") ? "hips" : "chest";
+    // A knee in a leg this short would only make a fold.
+    handles.push({ id: bones, parent: on, limb: { from: at(...hip), to: hock ? `${name}Hock` : paw, ...(stub ? { bend: 0 } : { bend: 1, slack: hock ? 0.05 : 0.015 }) } });
     // A hind leg has a knee that points forwards and a heel that points back, high above the paw.
     if (hock) handles.push({ id: heel, parent: paw, pivot: at(...ankle), tip: at(...hock) }, { id: `${name}Hock`, parent: heel, pivot: at(...hock) });
     own.set(paw, { parent: "spin", pivot: at(...ankle) });
-    flat.set(leg, { parent: on, bones: [`${bones}:upper`, `${bones}:lower`, ...(hock ? [heel] : [])] });
+    flat.set(leg, { parent: on, bones: [...(stub ? [on] : []), `${bones}:upper`, `${bones}:lower`, ...(hock ? [heel] : [])] });
   }
 
   for (const which of ["L", "R"]) {
@@ -355,14 +356,16 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
       const line = trim(long.points, long.thick / 2, 0);
       const ankle = shared(mask(`${name}Leg`), mask(`${name}Paw`)) ?? line.at(-1)!;
       const [hip] = line;
-      if (name.startsWith("fore")) return [name, { hip, ankle, thick: long.thick }];
-      // The heel is where the leg stands out furthest to the back. A leg drawn as a straight tube has it a little below the middle.
       const [dx, dy] = [ankle[0] - hip[0], ankle[1] - hip[1]];
       const size = Math.hypot(dx, dy);
+      const stub = size < long.thick * 1.6;
+      // A short one hangs from higher up, or its thigh would lie flat when it sits.
+      if (name.startsWith("fore") || stub) return [name, { hip: stub ? trim(long.points, long.thick * 0.25, 0)[0] : hip, ankle, stub, thick: long.thick }];
+      // The heel is where the leg stands out furthest to the back. A leg without one has only a knee.
       const places = line.map(([x, y]) => ({ x, y, down: ((x - hip[0]) * dx + (y - hip[1]) * dy) / size ** 2, out: ((y - hip[1]) * dx - (x - hip[0]) * dy) / size })).filter(({ down }) => down > 0.4 && down < 0.75);
-      const far = places.reduce((best, p) => (p.out > best.out ? p : best), { x: hip[0] + dx * 0.58, y: hip[1] + dy * 0.58, down: 0, out: size * 0.03 });
-      return [name, { hip, hock: [far.x, far.y] as Vec, ankle, thick: long.thick }];
-    })) as Record<string, { hip: Vec; hock?: Vec; ankle: Vec; thick: number }>;
+      const far = places.reduce((best, p) => (p.out > best.out ? p : best), { x: 0, y: 0, down: 0, out: size * 0.07 });
+      return [name, { hip, ...(far.down && { hock: [far.x, far.y] as Vec }), ankle, stub, thick: long.thick }];
+    })) as Record<string, { hip: Vec; hock?: Vec; ankle: Vec; stub: boolean; thick: number }>;
     const x = LEGS.reduce((sum, name) => sum + legs[name].hip[0] / 4, 0);
     const column = [...mask("torso").keys()].filter((k) => k % columns === Math.floor(x * scale) && mask("torso")[k]).map((k) => Math.floor(k / columns) / scale);
     const neck = shared(mask("head"), mask("torso")) ?? shared(mask("head"), mask("neck")) ?? ([box("head").minX, box("head").maxY] as Vec);
@@ -394,8 +397,12 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
       "body.x": shoulder[0] - moved[0], "body.y": shoulder[1] - moved[1], "body.rotate": -chest, "hips.rotate": chest - lean, "head.rotate": chest * 0.9,
     };
     for (const name of ["hindNear", "hindFar"]) {
-      const { hip, hock, ankle, thick } = legs[name];
-      const [dx, dy] = [hock![0] - ankle[0], hock![1] - ankle[1]];
+      const { hip, hock, ankle, stub, thick } = legs[name];
+      if (!hock) {
+        pose[`${name}Paw.x`] = down(hip, lean)[0] + (stub ? Math.hypot(ankle[0] - hip[0], ankle[1] - hip[1]) * 0.7 : thick * 0.8) - ankle[0];
+        continue;
+      }
+      const [dx, dy] = [hock[0] - ankle[0], hock[1] - ankle[1]];
       const size = Math.hypot(dx, dy);
       const low = Math.max(0, ground - thick * 0.45 - ankle[1]);
       const lying = Math.atan2(low, -Math.sqrt(size ** 2 - Math.min(size, low) ** 2));
