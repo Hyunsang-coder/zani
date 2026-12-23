@@ -255,7 +255,8 @@ class Compiler {
           // Close to the root a limb is held firmly, so only the rest of it swings.
           ...(k > joints.length / 4 && { jiggle }),
         }, path, flipped));
-        add({ id: end, parent: joints.at(-1), pivot: points.at(-1) }, path, flipped);
+        const [last, stop] = points.slice(-2);
+        add({ id: end, parent: joints.at(-1), pivot: stop, tip: [2 * stop[0] - last[0], 2 * stop[1] - last[1]] }, path, flipped);
         const drawn = part.fill || part.stroke ? { along: part.id, width: part.hose.width } : undefined;
         part = { ...part, parent: joints[0], pivot: points[0], offset: undefined, rotate: undefined, opacity: undefined, route: undefined, jiggle: undefined, shape: part.shape ?? drawn };
       }
@@ -305,7 +306,7 @@ class Compiler {
         ...part, id: swap(part.id),
         ...(part.parent !== undefined && { parent: swap(part.parent) }), ...(part.clip !== undefined && { clip: swap(part.clip) }),
         ...(part.pivot && { pivot: across(part.pivot) }), ...(part.tip && { tip: across(part.tip) }), ...(isVec(part.offset) && { offset: [-part.offset[0], part.offset[1]] as Vec }), ...(part.rotate && { rotate: -part.rotate }),
-        ...(part.bones && { bones: part.bones.map(swap) }), ...(part.edge && { edge: swap(part.edge) }),
+        ...(part.bones && { bones: renamed(part.bones, swap) }), ...(part.edge && { edge: swap(part.edge) }),
         ...(isAlong(part.shape) && { shape: { ...part.shape, along: swap(part.shape.along) } }),
         ...(part.limb && { limb: { ...part.limb, from: across(part.limb.from), to: swap(part.limb.to), bend: part.limb.bend === 0 ? 0 : part.limb.bend === -1 ? 1 : -1 } }),
       }, ["parts", i], true);
@@ -339,7 +340,7 @@ class Compiler {
         const [ox, oy] = isVec(part.offset) ? part.offset : [0, 0];
         return { i, part: {
           ...part, id: own(part.id), offset: [round(ox + k * dx), round(oy + k * dy)] as Vec,
-          ...(part.parent && { parent: own(part.parent) }), ...(part.clip && { clip: own(part.clip) }), ...(part.bones && { bones: part.bones.map(own) }), ...(part.edge && { edge: own(part.edge) }),
+          ...(part.parent && { parent: own(part.parent) }), ...(part.clip && { clip: own(part.clip) }), ...(part.bones && { bones: renamed(part.bones, own) }), ...(part.edge && { edge: own(part.edge) }),
           ...(isAlong(part.shape) && { shape: { ...part.shape, along: own(part.shape.along) } }), ...(part.limb && { limb: { ...part.limb, to: own(part.limb.to) } }),
           ...(typeof part.text?.value === "string" && { text: { ...part.text, value: part.text.value.replace(/\{([^{}]*)#\}/g, `{$1${k + 1}}`) } }),
         } };
@@ -550,7 +551,11 @@ class Compiler {
     if (part.route) out.route = this.walk(i);
     this.morphNames[i] = [...(part.turn ? TURNS : []), ...Object.keys(part.morphs ?? {})];
 
-    const bent = part.bones?.flatMap((id) => this.hoses.get(id)?.joints ?? [id]) ?? this.follows(part)?.joints;
+    const shares = Object.entries(part.bones && !Array.isArray(part.bones) ? part.bones : {});
+    for (const [id, share] of shares) if (!(share >= 0 && share <= 1)) this.stop([...path, "bones", id], "must be from 0 to 1: how far the shape goes along with this bone at most");
+    if (shares.length && !shares.some(([, share]) => share === 1)) this.stop([...path, "bones"], "needs a bone with 1, which holds what the others leave");
+    const joints = (id: string) => this.hoses.get(id)?.joints ?? [id];
+    const bent = part.bones ? named(part.bones).flatMap(joints) : this.follows(part)?.joints;
     let bones = bent?.map((id) => this.part(id, [...path, "bones"]));
     let contours = part.shape === undefined ? undefined : this.outline(i, part.shape, [...path, "shape"]);
     if (part.limb) {
@@ -558,7 +563,7 @@ class Compiler {
       if (contours) bones = [i - 2, i - 1];
       else {
         // Without a stroke it only holds the bones that other parts bend with.
-        const hidden = !part.fill && !part.stroke && this.sources.some((p) => p.bones?.some((id) => id === `${part.id}:upper` || id === `${part.id}:lower`));
+        const hidden = !part.fill && !part.stroke && this.sources.some((p) => p.bones && named(p.bones).some((id) => id === `${part.id}:upper` || id === `${part.id}:lower`));
         if (!hidden) [out.limb, out.paths] = [this.limbs.length - 1, [{ closed: false, pts: curve.map((v) => round(v)) }]];
         if (!hidden && (part.fill || !part.stroke)) this.error(path, `limb "${part.id}" is drawn as a line, so it needs a "stroke" and no "fill". Give it a "shape" to use your own artwork`);
       }
@@ -582,7 +587,7 @@ class Compiler {
         const target = place(refine(c));
         return target.pts.map((v, k) => round(v - out.paths![n].pts[k]));
       }));
-      if (bones) out.skin = { bones, weights: this.weights(bones, out.paths, path) };
+      if (bones) out.skin = { bones, weights: this.weights(bones, out.paths, path, shares.flatMap(([id, share]) => joints(id).map(() => share))) };
       if (part.evenOdd) out.evenOdd = true;
     }
     if (part.fill) out.fill = this.paint(part.fill, i, [...path, "fill"]);
@@ -758,8 +763,8 @@ class Compiler {
     return limbCurve(from, knee, to);
   }
 
-  /** Each point follows the bones nearest to it, blending smoothly around the joints. */
-  private weights(bones: number[], contours: Contour[], path: Path): number[][] {
+  /** Each point follows the bones nearest to it, blending smoothly around the joints. What a bone with a share below 1 leaves goes to those with 1. */
+  private weights(bones: number[], contours: Contour[], path: Path, shares: number[]): number[][] {
     const segments = bones.map((bone) => {
       const child = bones.find((b) => this.sources[b].parent === this.sources[bone].id);
       // The tips of a limb's bones are worked out from places that have already moved.
@@ -782,7 +787,13 @@ class Compiler {
           return 1 / (gap + 0.02 * length) ** 2;
         });
         const total = near.reduce((a, b) => a + b, 0);
-        out.push(...near.map((w) => round(w / total, 5)));
+        if (!shares.length) {
+          out.push(...near.map((w) => round(w / total, 5)));
+          continue;
+        }
+        const holding = near.reduce((sum, w, b) => sum + (shares[b] === 1 ? w : 0), 0);
+        const left = near.reduce((sum, w, b) => sum + (w / total) * (1 - shares[b]), 0);
+        out.push(...near.map((w, b) => round((w / total) * shares[b] + (shares[b] === 1 ? (left * w) / holding : 0), 5)));
       }
       return out;
     });
@@ -1475,6 +1486,9 @@ const movers = (beat: Beat) => (isObject(beat) ? [...Object.keys(beat.pose ?? {}
 const isSided = (prop: string) => prop === "x" || prop === "rotate" || prop === "curl" || prop === "turnX";
 const defined = <T extends object>(value: T) => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+type Bones = NonNullable<SourcePart["bones"]>;
+const named = (bones: Bones) => (Array.isArray(bones) ? bones : Object.keys(bones));
+const renamed = (bones: Bones, name: (id: string) => string): Bones => (Array.isArray(bones) ? bones.map(name) : Object.fromEntries(Object.entries(bones).map(([id, share]) => [name(id), share])));
 const isAlong = (shape: unknown): shape is Along => isObject(shape) && "along" in shape;
 const isColorProp = (prop: string) => /\.(fill|stroke)$/.test(prop);
 const isVec = (v: unknown): v is Vec => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite);

@@ -136,7 +136,9 @@ test("a neck stays with the chest, and the head turns in the middle of it", () =
 
 test("a leg in a skirt has no knee to stick out beside it", () => {
   const { source } = rig(mia.replaceAll(/(<g id="leg[LR]">\n<path d=")[^"]*/g, (_, start) => `${start}${start.includes("legL") ? "M446 1075C446 1050 486 1050 486 1075V1320C486 1342 446 1342 446 1320Z" : "M514 1075C514 1050 554 1050 554 1075V1320C554 1342 514 1342 514 1320Z"}`));
-  assert.deepEqual(source!.parts.find((p) => p.id === "legL-1")!.bones, ["thighL", "footL"]);
+  const part = (id: string) => source!.parts.find((p) => p.id === id)!;
+  assert.equal(part("thighL").limb!.bend, 0);
+  assert.deepEqual({ ...(part("legL-1").bones as object) }, { "thighL:upper": 1, "thighL:lower": 1, footL: 0.8 });
 });
 
 test("from the side, both legs bend forwards and the feet keep up with the ground", () => {
@@ -163,7 +165,8 @@ test("from the side, both legs bend forwards and the feet keep up with the groun
 test("a piece without a usual name moves with what it covers, and that is said", () => {
   const { notes, source } = rig(bear.replace("</g></svg>", `<circle id="medal" cx="200" cy="300" r="12"/></g></svg>`));
   assert.ok(notes.some((n) => n.includes(`"medal" has no usual name. It moves with torso`)));
-  assert.deepEqual(source!.parts.find((p) => p.id === "medal")!.bones, ["hips", "chest"]);
+  const part = (id: string) => source!.parts.find((p) => p.id === id)!;
+  assert.deepEqual({ ...(part("medal").bones as object) }, { hips: 1, chest: 1, "thighL:upper": 0.3, "thighR:upper": 0.3 });
 });
 
 test("what it carries keeps its shape, and hangs on the chest in one piece", () => {

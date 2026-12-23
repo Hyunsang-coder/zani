@@ -116,8 +116,8 @@ export interface SourcePart {
   depth?: number;
   /** The shape that this stroke is the edge of: this part itself, or another one with only a fill. Where the shape folds over itself it then covers its edge. */
   edge?: string;
-  /** Bends the shape along these parts instead of moving it rigidly. */
-  bones?: string[];
+  /** Bends the shape along these parts instead of moving it rigidly. {"chest": 1, "armL": 0.3} also says how far it goes along with each at most, from 0 to 1. */
+  bones?: string[] | Record<string, number>;
   /** A two-bone arm or leg from a point on the parent to a hand or foot part. With "bend": 0 it has no joint, for a leg too short for a knee: it stretches and shrinks instead. */
   limb?: { from: Vec; to: string; bend?: 1 | -1 | 0; slack?: number };
   hose?: Hose;

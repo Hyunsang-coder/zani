@@ -22,6 +22,8 @@ const NOSE = /nose|muzzle|snout|beak/i;
 const HAIR = /hair|fringe|bangs|cap|hat|hood/i;
 /** How far things stand out from the middle of the head, which the face does by 1. */
 const [EARS, BEHIND] = [-0.18, -0.2];
+/** How far the top of an arm or a leg stays with the body it comes out of, how far a coat or a skirt goes along with a thigh, and the end of a leg with the foot. */
+const [GIVE, TUG, ANKLE] = [0.5, 0.3, 0.8];
 
 interface Area {
   minX: number;
@@ -150,7 +152,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   ];
   const own = new Map<string, Partial<SourcePart>>();
   /** Groups whose shapes bend, so that the group itself has nothing left to do. */
-  const flat = new Map<string, Partial<SourcePart>>([["torso", { parent: "body", bones: ["hips", "chest"] }]]);
+  const flat = new Map<string, Partial<SourcePart>>();
   const lines: SourcePart[] = [];
 
   for (const id of ["armL", "armR", "tail"].filter(has)) {
@@ -167,7 +169,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
       parent, hose: { path: curve(line, round), ...(id === "tail" && { joints: 8 }) },
       ...(id === "tail" && { jiggle: { stiffness: 110, damping: 7, amount: 0.12, limit: 10 } }),
     });
-    flat.set(id, { parent, bones: [id] });
+    flat.set(id, { parent, bones: id === "tail" ? [id] : { chest: GIVE, [id]: 1, [`${id}:end`]: 1 } });
     const hand = `hand${id.at(-1)}`;
     if (has(hand)) own.set(hand, { parent: id, pivot: at(...line.at(-1)!) });
   }
@@ -180,9 +182,10 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     // A hind leg has a knee that points forwards and a heel that points back, high above the paw.
     if (hock) handles.push({ id: heel, parent: paw, pivot: at(...ankle), tip: at(...hock) }, { id: `${name}Hock`, parent: heel, pivot: at(...hock) });
     own.set(paw, { parent: "spin", pivot: at(...ankle) });
-    flat.set(leg, { parent: on, bones: [...(stub ? [on] : []), `${bones}:upper`, `${bones}:lower`, ...(hock ? [heel] : [])] });
+    flat.set(leg, { parent: on, bones: stub ? [on, `${bones}:upper`, `${bones}:lower`] : { [on]: GIVE, [`${bones}:upper`]: 1, [`${bones}:lower`]: 1, ...(hock && { [heel]: 1 }) } });
   }
 
+  const thighs = new Map<string, string>();
   for (const which of ["L", "R"]) {
     const [leg, foot, thigh] = [`leg${which}`, `foot${which}`, `thigh${which}`];
     if (!has(leg)) {
@@ -200,13 +203,12 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     // From the side both knees bend the same way, and a bow in a standing leg shows.
     const bend = side || which === "R" ? 1 : -1;
     const slack = side ? 0.006 : 0.02;
+    thighs.set(leg, `${thigh}:upper`);
     if (has(foot) && side && !(only && long.even && (!only.fill || typeof only.fill === "string"))) {
-      // Whatever a leg looks like, it needs a knee to walk with. The first shape bends in two, and the others go along with it.
-      const [first] = shapes(leg);
-      own.set(first, { parent: "hips", limb: { from: at(...hip), to: foot, bend, slack } });
-      for (const id of shapes(leg).slice(1)) own.set(id, { parent: "hips", bones: [`${first}:upper`, `${first}:lower`] });
+      // Whatever a leg looks like, it needs a knee to walk with.
+      handles.push({ id: thigh, parent: "hips", limb: { from: at(...hip), to: foot, bend, slack } });
       own.set(foot, { parent: "spin", pivot: ankle });
-      flat.set(leg, { parent: "hips" });
+      flat.set(leg, { parent: "hips", bones: { hips: GIVE, [`${thigh}:upper`]: 1, [`${thigh}:lower`]: 1 } });
       continue;
     }
     // An even tube can be drawn as a limb, which has a knee. Anything else keeps its shape and is squeezed.
@@ -220,14 +222,25 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
       lines.push({ id: leg, parent: "hips", limb, stroke: { color: (only.fill as string) ?? only.stroke!.color, width: round(wide - (line ? line.width * 2 : 0)) } });
       own.set(foot, { parent: "spin", pivot: ankle });
       flat.set(leg, {});
+      thighs.set(leg, `${leg}:upper`);
       continue;
     }
-    handles.push({ id: thigh, parent: "hips", pivot: at(...hip), tip: at(hip[0] + (ankle[0] - hip[0]) * 0.4, hip[1] + (ankle[1] - hip[1]) * 0.4) });
     const step = { parent: "spin", pivot: ankle, tip: at(ankle[0], sole) };
-    if (has(foot)) own.set(foot, step);
-    else handles.push({ id: foot, ...step });
+    if (has(foot)) {
+      handles.push({ id: thigh, parent: "hips", limb: { from: at(...hip), to: foot, bend: 0 } });
+      own.set(foot, step);
+      flat.set(leg, { parent: "hips", bones: { [`${thigh}:upper`]: 1, [`${thigh}:lower`]: 1, [foot]: ANKLE } });
+      continue;
+    }
+    thighs.set(leg, thigh);
+    handles.push({ id: thigh, parent: "hips", pivot: at(...hip), tip: at(hip[0] + (ankle[0] - hip[0]) * 0.4, hip[1] + (ankle[1] - hip[1]) * 0.4) });
+    handles.push({ id: foot, ...step });
     flat.set(leg, { parent: "spin", bones: [thigh, foot] });
   }
+  // From the side one leg swings forwards as the other goes back, so a coat goes with the near one.
+  const front = parts.map(pieceOf).findLast((piece) => thighs.has(piece!));
+  const tugs = [...thighs].filter(([leg]) => !side || leg === front).map(([, thigh]) => [thigh, TUG]);
+  flat.set("torso", { parent: "body", bones: tugs.length ? { hips: 1, chest: 1, ...Object.fromEntries(tugs) } : ["hips", "chest"] });
 
   const face = area(maskOf("skull", inside(skull)));
   const faces = FACES.filter((name) => byId.has(name) && inside(name).length);

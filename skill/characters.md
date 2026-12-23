@@ -38,6 +38,8 @@ root            pivot on the floor, between the feet
 
 You need `root`, `body` and `head`. The rest is optional, and missing links can be skipped: with no `hips` and `chest`, put `head` straight into `body`. The torso drawing itself can be a part with `"bones": ["hips", "chest"]`, so that it bends at the waist.
 
+**Shoulders and hips give.** `zani rig` lets the top of each arm stay with the chest by half, `"bones": {"chest": 0.5, "armL": 1, "armL:end": 1}`, so that it bends out of the shoulder instead of turning like a stick, and lets a skirt or a coat go along with the legs under it by a third, `{"hips": 1, "chest": 1, "legL:upper": 0.3, "legR:upper": 0.3}`. Without numbers a shape follows whichever bone is nearest. Change a number if a shoulder tears (more `chest`), a coat is dragged about (less `legL:upper`) or a leg comes out of a skirt that doesn't move (more). Legs too short for a knee, or in a skirt, hang on `thighL` instead: `thighL:upper`. `armL:1` to `armL:4` are the joints of an arm from the shoulder down, and `armL:end` is the wrist, which holds a sleeve on the hand when the arm stretches.
+
 Effects are optional too, and start with `"opacity": 0`: `dustL/R` at the feet, `star1` to `star3`, `sweat1L/R` and `sweat2L/R`, and for pets `zee1` to `zee3`, `bubble`, `lick`.
 
 ## Looking round

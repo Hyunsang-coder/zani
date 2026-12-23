@@ -255,7 +255,8 @@ function stretches(doc: Doc, run: Watched, report: Report) {
   doc.limbs.forEach((limb, n) => {
     const worst = run.stretch.reduce((best, s, f) => (s[n] > run.stretch[best][n] ? f : best), 0);
     const by = run.stretch[worst][n];
-    if (by > 1.35) report(`the limb to "${doc.parts[limb.target].id}" is stretched to ${Math.round(by * 100)}% of its length at ${at(run.times[worst])}. Move its two ends closer together`);
+    // One without a joint is there to stretch.
+    if (by > (limb.bend ? 1.35 : 1.8)) report(`the limb to "${doc.parts[limb.target].id}" is stretched to ${Math.round(by * 100)}% of its length at ${at(run.times[worst])}. Move its two ends closer together`);
   });
 }
 

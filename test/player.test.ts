@@ -532,6 +532,28 @@ test("a shape bends along its bones", () => {
   assert.ok(tip > 175 && tip < 182, `the tip swings out to the side (${tip})`);
 });
 
+test("a share limits how far a shape goes along with a bone, and the others hold the rest", () => {
+  const parts = (bones: unknown) => [
+    { id: "base", pivot: [100, 180], tip: [100, 100] },
+    { id: "side", pivot: [100, 100], tip: [100, 20] },
+    { id: "tail", shape: "M90 180L90 20L110 20L110 180Z", fill: "#000000", bones },
+  ];
+  const source = (bones: unknown) => ({ format: 1, name: "a", size: [200, 200], parts: parts(bones), motions: { slide: { beats: [{ pose: { "side.x": 40 } }] } } });
+  const tip = (bones: unknown) => {
+    const player = new Player(solo(load(JSON.stringify(source(bones))).doc!, 0));
+    run(player, 2);
+    return bounds(player.outline(2)).maxX - 110;
+  };
+  const free = tip(["base", "side"]);
+  assert.ok(free > 38, `${free}`);
+  assert.equal(tip({ base: 1, side: 1 }), free);
+  assert.ok(Math.abs(tip({ base: 1, side: 0.3 }) - free * 0.3) < 0.1);
+  assert.equal(tip({ base: 1, side: 0 }), 0);
+  const said = (bones: unknown) => load(JSON.stringify(source(bones))).problems[0].message;
+  assert.match(said({ base: 1, side: 3 }), /must be from 0 to 1/);
+  assert.match(said({ base: 0.5, side: 0.5 }), /needs a bone with 1/);
+});
+
 test("a limb without a joint reaches from end to end, however near or far its target is", () => {
   const { doc } = load(JSON.stringify({
     format: 1, name: "a", size: [200, 200],
