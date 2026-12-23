@@ -1,10 +1,10 @@
 import Foundation
 
 /// A compiled animation. Mirrors `src/doc.ts`, so change both together.
-public struct LimberDoc: Decodable, Sendable {
+public struct MotionEngineDoc: Decodable, Sendable {
     public let name: String
     public let size: [Double]
-    let limber: Int
+    let format: Int
     let parts: [Part]
     let order: [Int]
     let limbs: [Limb]
@@ -16,9 +16,9 @@ public struct LimberDoc: Decodable, Sendable {
     let taps: [Tap]
 
     public init(data: Data) throws {
-        self = try JSONDecoder().decode(LimberDoc.self, from: data)
-        guard limber == 1 else {
-            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "This player reads format 1, but the file is format \(limber)"))
+        self = try JSONDecoder().decode(MotionEngineDoc.self, from: data)
+        guard format == 1 else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "This player reads format 1, but the file is format \(format)"))
         }
     }
 

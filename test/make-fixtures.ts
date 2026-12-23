@@ -37,7 +37,7 @@ const extras = built(box({
 
 /** Two resting places, with the fade doing the travelling. */
 const flip = built({
-  limber: 1, name: "Switch", size: [120, 72],
+  format: 1, name: "Switch", size: [120, 72],
   parts: [
     { id: "track", shape: { rect: [12, 13, 96, 46, 23] }, fill: "#c5cad6" },
     { id: "trackOn", parent: "track", shape: { rect: [12, 13, 96, 46, 23] }, fill: "#34c77b", opacity: 0 },
@@ -55,7 +55,7 @@ const flip = built({
 
 /** What an app's own graphics need: a line that draws itself, colors that change, and news for the app. */
 const graphics = built({
-  limber: 1, name: "Graphics", size: [200, 200], colors: { idle: "#c5cad6", done: "#34c77b" },
+  format: 1, name: "Graphics", size: [200, 200], colors: { idle: "#c5cad6", done: "#34c77b" },
   parts: [
     { id: "disc", shape: { ellipse: [60, 60, 40, 40] }, fill: "$idle" },
     { id: "glow", shape: { ellipse: [60, 60, 20, 20] }, fill: { radial: { center: [60, 60], radius: 20 }, stops: [[0, "#ffffff"], [1, "#ffffff00"]] } },
@@ -80,7 +80,7 @@ const graphics = built({
 
 /** A line without a fill, and a patch that is much larger than the window it shows through. */
 const taps = built({
-  limber: 1, name: "Taps", size: [100, 100],
+  format: 1, name: "Taps", size: [100, 100],
   parts: [
     { id: "page", pivot: [50, 50], shape: { rect: [0, 0, 100, 100] }, fill: "#dde3ee" },
     { id: "window", parent: "page", shape: { ellipse: [30, 30, 20, 20] }, fill: "#ffffff" },
@@ -95,7 +95,7 @@ const taps = built({
 
 /** Taps that flip a switch and set a number, which the app has to hear about. */
 const controls = built({
-  limber: 1, name: "Controls", size: [120, 60],
+  format: 1, name: "Controls", size: [120, 60],
   parts: [
     { id: "lamp", shape: { ellipse: [20, 30, 14, 14] }, fill: "#c5cad6" },
     { id: "low", shape: { rect: [44, 16, 28, 28] }, fill: "#7a8cff" },
@@ -110,7 +110,7 @@ const controls = built({
 
 /** Parts on their way along lines: round and round, out and back, on the other side, past the end, and by hand. */
 const routes = built({
-  limber: 1, name: "Routes", size: [200, 160], axis: 100,
+  format: 1, name: "Routes", size: [200, 160], axis: 100,
   parts: [
     { id: "plane", shape: "M12 120L-8 112L-3 120L-8 128Z", pivot: [0, 120], offset: [20, 0], route: { path: "M0 120C40 120 60 90 60 60S30 20 20 50S60 130 150 70", turn: true }, fill: "#2747c9" },
     { id: "tail", parent: "plane", shape: { rect: [-24, 118, 16, 4, 2] }, pivot: [-8, 120], tip: [-24, 120], fill: "#e08a00", jiggle: true },
@@ -134,7 +134,7 @@ const routes = built({
 
 /** Opened on the third tab, and later sent across at once with something hanging on. */
 const opened = built({
-  limber: 1, name: "Opened", size: [160, 60],
+  format: 1, name: "Opened", size: [160, 60],
   parts: [
     { id: "mark", shape: { rect: [6, 6, 40, 30, 8] }, fill: "#2747c9" },
     { id: "tag", parent: "mark", pivot: [26, 30], tip: [26, 52], shape: { rect: [23, 30, 6, 22, 3] }, fill: "#e08a00", jiggle: true },
@@ -170,7 +170,7 @@ const cases: { name: string; doc: Doc; inputs?: Record<string, number>; steps: S
     steps: [[20, "look"], [30, "set", "level", 0.7], [40, "fire", "finish"], [50, "look"], [70, "look"], [90, "look"], [140, "look"], [141, "reduce"], [145, "look"], [150, "fire", "again"], [153, "look"], [170, "look"]],
   },
   {
-    name: "status", doc: load(readFileSync(new URL("../examples/ui/status.limber.json", import.meta.url), "utf8")).doc!,
+    name: "status", doc: load(readFileSync(new URL("../examples/ui/status.motion.json", import.meta.url), "utf8")).doc!,
     steps: [[36, "fire", "fail"], [58, "look"], [70, "look"], [96, "look"], [120, "fire", "succeed"], [150, "look"], [200, "look"]],
   },
   {
@@ -227,7 +227,7 @@ export function makeFixtures(): Map<string, string | Buffer> {
   return files;
 }
 
-export const fixtureFolder = fileURLToPath(new URL("../swift/Tests/LimberTests/Fixtures/", import.meta.url));
+export const fixtureFolder = fileURLToPath(new URL("../swift/Tests/MotionEngineTests/Fixtures/", import.meta.url));
 
 /** What both example apps play. */
 export const compiledExample = fileURLToPath(new URL("../examples/gami/gami.compiled.json", import.meta.url));

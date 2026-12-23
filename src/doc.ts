@@ -1,9 +1,9 @@
 /**
  * The compiled document that players read. `compile.ts` writes it and
- * `swift/Sources/Limber/Doc.swift` mirrors it, so change both together.
+ * `swift/Sources/MotionEngine/Doc.swift` mirrors it, so change both together.
  */
 export interface Doc {
-  limber: 1;
+  format: 1;
   name: string;
   size: [number, number];
   /** In draw order, back to front. */

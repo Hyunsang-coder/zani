@@ -1,9 +1,9 @@
 name: GamiExample
 options:
-  bundleIdPrefix: dev.limber
+  bundleIdPrefix: dev.motion-engine
   deploymentTarget: { iOS: "17.0" }
 packages:
-  Limber: { path: ../.. }
+  MotionEngine: { path: ../.. }
 targets:
   GamiExample:
     type: application
@@ -12,7 +12,7 @@ targets:
       - Sources
       - path: ../gami/gami.compiled.json
         buildPhase: resources
-    dependencies: [{ package: Limber }]
+    dependencies: [{ package: MotionEngine }]
     settings:
       GENERATE_INFOPLIST_FILE: YES
       INFOPLIST_KEY_UILaunchScreen_Generation: YES

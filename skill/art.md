@@ -2,7 +2,7 @@
 
 For whoever draws the art: a designer, or an image tool that makes SVG. Hand over this page as it is. How good the character looks is decided here. How far it can move is decided by how it is cut up.
 
-Check a drawing at any time with `limber art bear.svg --for biped` (people and anything on two legs) or `--for pet` (animals that sit on four). It says what is missing and why it matters.
+Check a drawing at any time with `motion-engine art bear.svg --for biped` (people and anything on two legs) or `--for pet` (animals that sit on four). It says what is missing and why it matters.
 
 ## The pose
 
@@ -48,7 +48,7 @@ A face doesn't bend from one expression into another. It is swapped, so draw eac
 - `shocked`: wide eyes, open mouth
 - `sad`: brows up in the middle, mouth turned down
 
-Each is a group with the eyes, brows and mouth of that expression. Blinking needs `lids`: only the closed eyes, as two curved lines, without brows or mouth. More are welcome, and `limber` can use any name.
+Each is a group with the eyes, brows and mouth of that expression. Blinking needs `lids`: only the closed eyes, as two curved lines, without brows or mouth. More are welcome, and `motion-engine` can use any name.
 
 Leave them all visible when you export from Figma, which drops hidden layers. Files that do keep hidden layers are fine: they are imported out of sight.
 

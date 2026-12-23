@@ -2,13 +2,13 @@ import SwiftUI
 
 /// Plays an animation at the display's frame rate, scaled to fit, and lets
 /// touches on its parts do what the file says.
-public struct LimberView: View {
-    private let player: LimberPlayer
+public struct MotionEngineView: View {
+    private let player: MotionEnginePlayer
     @State private var clock = Clock()
     @State private var pressed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(_ player: LimberPlayer) {
+    public init(_ player: MotionEnginePlayer) {
         self.player = player
     }
 

@@ -1,6 +1,6 @@
 /** The file agents and people edit. Everything is in canvas coordinates, drawn in the rest pose. */
 export interface Source {
-  limber: 1;
+  format: 1;
   name: string;
   size: Vec;
   colors?: Record<string, string>;

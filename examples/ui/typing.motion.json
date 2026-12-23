@@ -1,5 +1,5 @@
 {
-  "limber": 1,
+  "format": 1,
   "name": "Typing",
   "size": [96, 60],
   "colors": { "bubble": "#e4e7f0", "dot": "#5b6275" },

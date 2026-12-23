@@ -11,7 +11,7 @@ test("problems carry line numbers", () => {
   const [problem] = load(broken).problems;
   assert.equal(problem.line, line);
   assert.match(problem.message, /Did you mean "squash"/);
-  assert.match(load('{"limber": 1,\n "name" }').problems[0].message, /not valid JSON/);
+  assert.match(load('{"format": 1,\n "name" }').problems[0].message, /not valid JSON/);
 });
 
 test("an edit changes one value and nothing else", () => {
@@ -27,7 +27,7 @@ test("an edit changes one value and nothing else", () => {
 });
 
 test("a borrowed motion copied into the file moves the character just as before", () => {
-  const text = readFileSync(new URL("../examples/fox/fox.limber.json", import.meta.url), "utf8");
+  const text = readFileSync(new URL("../examples/fox/fox.motion.json", import.meta.url), "utf8");
   const once = adopt(load(text), "wave");
   const twice = adopt(load(once), "cheer");
   assert.ok(twice.startsWith(text.slice(0, text.lastIndexOf("]"))), "what was there stays as it was written");

@@ -1,5 +1,5 @@
 {
-  "limber": 1,
+  "format": 1,
   "name": "Moves for people and anything else that stands on two legs",
   "size": [1000, 1060],
   "parts": [{ "id": "root", "pivot": [500, 1000] }, { "id": "head", "pivot": [500, 652], "shape": { "ellipse": [500, 546, 172, 122] } }, { "id": "armL", "pivot": [446, 702], "tip": [403.2, 833.2] }, { "id": "tail", "pivot": [560, 860], "tip": [700, 700] }],

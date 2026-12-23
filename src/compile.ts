@@ -17,7 +17,7 @@ const HOSE_LAG = 0.08;
 const HOSE_JIGGLE = { stiffness: 150, damping: 9, amount: 0.1, limit: 10 };
 
 const FIELDS = {
-  file: "limber name size colors use axis parts looks rig motions inputs layers drives taps",
+  file: "format name size colors use axis parts looks rig motions inputs layers drives taps",
   part: "id parent pivot tip offset shape evenOdd fill stroke opacity clip morphs bones limb hose route mirror jiggle",
   stroke: "color width cap join",
   limb: "from to bend slack",
@@ -113,7 +113,7 @@ class Compiler {
     let { src } = this;
     if (!isObject(src)) this.stop([], "the file must be a JSON object");
     this.fields(src, [], "file");
-    if (src.limber !== 1) this.error(["limber"], 'must be 1, the format version: "limber": 1');
+    if (src.format !== 1) this.error(["format"], 'must be 1, the format version: "format": 1');
     if (typeof src.name !== "string") this.error(["name"], "must be a string");
     if (!isVec(src.size)) this.error(["size"], "must be [width, height]");
     if (!Array.isArray(src.parts) || !src.parts.length) this.stop(["parts"], "must be a non-empty array of parts");
@@ -172,7 +172,7 @@ class Compiler {
     });
     this.snapLooks(motions);
     return {
-      limber: 1, name: src.name, size: src.size, parts: this.parts, order: this.order, limbs: this.limbs,
+      format: 1, name: src.name, size: src.size, parts: this.parts, order: this.order, limbs: this.limbs,
       slots: this.slots, motions, inputs, layers, drives, taps,
     };
   }

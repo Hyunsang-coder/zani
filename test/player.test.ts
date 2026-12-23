@@ -275,7 +275,7 @@ test("the state it opens in doesn't announce itself", () => {
 });
 
 test("a line about to be drawn shows nothing, not even a dot", () => {
-  const { doc } = load(readFileSync(new URL("../examples/ui/status.limber.json", import.meta.url), "utf8"));
+  const { doc } = load(readFileSync(new URL("../examples/ui/status.motion.json", import.meta.url), "utf8"));
   const player = new Player(doc!), slash = doc!.parts.findIndex((p) => p.id === "slash2");
   for (let k = 0; k < 36; k++) player.step();
   player.fire("fail");

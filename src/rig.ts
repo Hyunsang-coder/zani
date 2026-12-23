@@ -59,7 +59,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind): { source: string; 
   const within = (part: SourcePart | undefined, id: string): boolean => !!part && (part.id === id || within(byId.get(part.parent!), id));
 
   const lacking = ["torso", "head"].filter((name) => !shapes(name).length);
-  if (lacking.length) throw new Error(`the drawing has no part called ${lacking.join(" or ")}. Name the pieces first: \`limber art\` lists them`);
+  if (lacking.length) throw new Error(`the drawing has no part called ${lacking.join(" or ")}. Name the pieces first: \`motion-engine art\` lists them`);
 
   // What has no usual name goes with the piece it covers most.
   const pieces = [...new Set(parts.map(pieceOf))].filter((p): p is string => !!p && p !== "shadow" && shapes(p).length > 0);
@@ -222,7 +222,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind): { source: string; 
   const file = ([left, up, right, down]: number[]) => {
     const all = [...handles, ...out].map((p) => (p.parent || !(left || up) ? p : { ...p, offset: [left, up] as Vec }));
     const fields = [
-      `"limber": 1`, `"name": ${JSON.stringify(source.name)}`, `"size": ${inline([width + left + right, height + up + down])}`, `"use": ["${kind}"]`,
+      `"format": 1`, `"name": ${JSON.stringify(source.name)}`, `"size": ${inline([width + left + right, height + up + down])}`, `"use": ["${kind}"]`,
       ...(source.colors ? [`"colors": ${inline(source.colors)}`] : []),
       ...(eyes.length ? [`"rig": ${inline({ eyes })}`] : []),
       ...(Object.keys(looks).length ? [`"looks": {\n${Object.entries(looks).map(([name, l]) => `    "${name}": ${inline(l)}`).join(",\n")}\n  }`] : []),

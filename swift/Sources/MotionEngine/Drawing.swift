@@ -3,7 +3,7 @@ import Foundation
 
 private let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
 
-extension LimberPlayer {
+extension MotionEnginePlayer {
     /// Draws the current frame in canvas units, with y pointing down. Scale the context first to fit it somewhere.
     public func draw(in context: CGContext) {
         for (i, part) in doc.parts.enumerated() where part.paths != nil && alpha[i] > 0 {
@@ -48,7 +48,7 @@ extension LimberPlayer {
     }
 
     private func paint(
-        _ fill: LimberDoc.Paint, _ tints: [(color: LimberDoc.RGBA, weight: Double)], _ outline: CGPath, _ rule: CGPathFillRule,
+        _ fill: MotionEngineDoc.Paint, _ tints: [(color: MotionEngineDoc.RGBA, weight: Double)], _ outline: CGPath, _ rule: CGPathFillRule,
         _ m: Matrix, in context: CGContext
     ) {
         context.addPath(outline)
@@ -78,7 +78,7 @@ extension LimberPlayer {
     }
 }
 
-extension LimberDoc.RGBA {
+extension MotionEngineDoc.RGBA {
     /// Moves a color part of the way to others, channel by channel.
     func mixed(with tints: [(color: Self, weight: Double)]) -> Self {
         let channel = { (of: (Self) -> Double) in

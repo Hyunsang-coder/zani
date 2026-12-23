@@ -1,5 +1,5 @@
 {
-  "limber": 1,
+  "format": 1,
   "name": "Toggle",
   "size": [120, 76],
   "colors": { "off": "#8b90a0", "on": "#1f8f55", "knob": "#ffffff", "shade": "#00000030" },

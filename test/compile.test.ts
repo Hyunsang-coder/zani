@@ -62,7 +62,7 @@ test("a jump pushes off, then follows a true parabola back to the ground", () =>
 
 /** Three dots in a row. */
 const dots = (motion: SourceMotion, extra: Partial<Source> = {}) => built({
-  limber: 1, name: "Dots", size: [100, 40], motions: { go: motion },
+  format: 1, name: "Dots", size: [100, 40], motions: { go: motion },
   parts: [10, 1, 2].map((n) => ({ id: `dot${n}`, shape: { ellipse: [10 * n, 20, 4, 4] }, fill: "#336699" })), ...extra,
 });
 const times = (doc: Doc, id: string, prop = Y) => doc.motions[0].tracks.find((t) => doc.parts[doc.slots[t.slot].part].id === id && doc.slots[t.slot].prop === prop)!.keys.map((k) => k.t);
@@ -85,11 +85,11 @@ test("numbered parts take turns, in the order of their numbers", () => {
 
 test("a borrowed stagger is left out with the parts it was for", () => {
   const moves: Source = {
-    limber: 1, name: "Moves", size: [100, 40], parts: [], inputs: { go: "trigger" },
+    format: 1, name: "Moves", size: [100, 40], parts: [], inputs: { go: "trigger" },
     motions: { wave: { stagger: 0.1, beats: [{ pose: { "dot#.y": -5, "body.y": 2 }, for: 0.2, stagger: 0.1 }] } },
     layers: { main: { start: "wave", states: { wave: { motion: "wave" } } } },
   };
-  const { doc, problems } = compile({ limber: 1, name: "One", size: [100, 40], use: ["moves"], parts: [{ id: "body", shape: { rect: [0, 0, 9, 9] }, fill: "#336699" }] }, { moves });
+  const { doc, problems } = compile({ format: 1, name: "One", size: [100, 40], use: ["moves"], parts: [{ id: "body", shape: { rect: [0, 0, 9, 9] }, fill: "#336699" }] }, { moves });
   assert.deepEqual(problems, []);
   assert.deepEqual(times(doc!, "body"), [0, 0.2]);
 });
@@ -125,7 +125,7 @@ test("staggered loops that turn all the way round, or start afresh, never run ba
 
 test("a route has to start at the pivot, and only parts with one can travel", () => {
   const plane = { id: "plane", shape: "M20 10L0 2V18Z", fill: "#336699", route: { path: "M10 10H50" } };
-  const go = (part: SourcePart, motion: SourceMotion = { beats: [{ pose: { "plane.travel": 1 } }] }) => ({ limber: 1, name: "Go", size: [100, 40], parts: [part], motions: { go: motion } }) as Source;
+  const go = (part: SourcePart, motion: SourceMotion = { beats: [{ pose: { "plane.travel": 1 } }] }) => ({ format: 1, name: "Go", size: [100, 40], parts: [part], motions: { go: motion } }) as Source;
   assert.equal(message(go(plane)), "");
   assert.match(message(go({ ...plane, pivot: [10, 14] })), /starts at \[10, 10\], away from the pivot of "plane"/);
   assert.match(message(go({ ...plane, route: undefined })), /"plane" has no "route" to travel along/);
@@ -190,7 +190,7 @@ test("what was there before can vanish and pop up again, and a line is drawn at 
 
   const drawn = go({ beats: [{ do: "draw", part: "line", for: 1, ease: "linear" }] });
   assert.equal(drawn.motions[0].tracks.flatMap((t) => t.keys).at(-1)!.e, undefined);
-  const spun: Source = { limber: 1, name: "S", size: [40, 40], parts: [{ id: "dot", shape: { ellipse: [20, 20, 5, 5] }, fill: "#336699" }], motions: { go: { beats: [{ do: "pulse", part: "dot", ease: "in" }] } } };
+  const spun: Source = { format: 1, name: "S", size: [40, 40], parts: [{ id: "dot", shape: { ellipse: [20, 20, 5, 5] }, fill: "#336699" }], motions: { go: { beats: [{ do: "pulse", part: "dot", ease: "in" }] } } };
   assert.match(message(spun), /"pulse" has an ease of its own/);
 });
 

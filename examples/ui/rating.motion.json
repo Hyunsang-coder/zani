@@ -1,5 +1,5 @@
 {
-  "limber": 1,
+  "format": 1,
   "name": "Rating",
   "size": [300, 72],
   "colors": { "empty": "#8b90a0", "full": "#e08a00" },

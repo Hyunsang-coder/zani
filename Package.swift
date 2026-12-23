@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "Limber",
+    name: "MotionEngine",
     platforms: [.iOS(.v16), .macOS(.v13)],
-    products: [.library(name: "Limber", targets: ["Limber"])],
+    products: [.library(name: "MotionEngine", targets: ["MotionEngine"])],
     targets: [
-        .target(name: "Limber", path: "swift/Sources/Limber"),
-        .testTarget(name: "LimberTests", dependencies: ["Limber"], path: "swift/Tests/LimberTests", resources: [.copy("Fixtures")]),
+        .target(name: "MotionEngine", path: "swift/Sources/MotionEngine"),
+        .testTarget(name: "MotionEngineTests", dependencies: ["MotionEngine"], path: "swift/Tests/MotionEngineTests", resources: [.copy("Fixtures")]),
     ]
 )

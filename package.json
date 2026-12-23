@@ -1,5 +1,5 @@
 {
-  "name": "limber",
+  "name": "motion-engine",
   "version": "0.0.1",
   "description": "Agent-first character animation: a readable format, a CLI that shows agents their motion, and matching web and Swift players.",
   "license": "MIT",
@@ -8,7 +8,7 @@
     "node": ">=22.18"
   },
   "bin": {
-    "limber": "dist/cli.js"
+    "motion-engine": "dist/cli.js"
   },
   "exports": {
     ".": {
@@ -22,7 +22,7 @@
     "skill"
   ],
   "scripts": {
-    "limber": "node src/cli.ts",
+    "motion-engine": "node src/cli.ts",
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "build": "rm -rf dist && tsc -p tsconfig.build.json && cp src/preview/index.html dist/preview/ && chmod +x dist/cli.js",

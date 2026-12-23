@@ -96,7 +96,7 @@ export function importSvg(svg: string, name: string): { source: string; warnings
   if (unseen.length) warnings.add(`hidden in the SVG, so kept with opacity 0: ${unseen.join(", ")}`);
 
   const lines = parts.map((p) => `    ${inline(p)}`);
-  const source = `{\n  "limber": 1,\n  "name": ${JSON.stringify(name)},\n  "size": [${round(w)}, ${round(h)}],\n  "parts": [\n${lines.join(",\n")}\n  ],\n  "motions": {},\n  "layers": {}\n}\n`;
+  const source = `{\n  "format": 1,\n  "name": ${JSON.stringify(name)},\n  "size": [${round(w)}, ${round(h)}],\n  "parts": [\n${lines.join(",\n")}\n  ],\n  "motions": {},\n  "layers": {}\n}\n`;
   return { source, warnings: [...warnings], viewBox: [x0, y0, w, h] };
 }
 

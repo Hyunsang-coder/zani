@@ -1,24 +1,24 @@
 ---
-name: limber
-description: Rig and animate the moving graphics of web and iOS apps - mascots, characters, icons, toggles, loaders, success checks, progress rings and scenes - from an SVG or from basic shapes. Use when asked to make any of these move, react to taps, idle, blink, jump, celebrate or show progress, to add motion to an SVG, or to fix how a .limber.json animation looks or feels.
+name: motion-engine
+description: Rig and animate the moving graphics of web and iOS apps - mascots, characters, icons, toggles, loaders, success checks, progress rings and scenes - from an SVG or from basic shapes. Use when asked to make any of these move, react to taps, idle, blink, jump, celebrate or show progress, to add motion to an SVG, or to fix how a .motion.json animation looks or feels.
 ---
 
-# Limber
+# Motion Engine
 
-You write one readable file, `name.limber.json`. The `limber` command checks it, draws it so you can see the motion, and compiles it for the web and Swift players.
+You write one readable file, `name.motion.json`. The `motion-engine` command checks it, draws it so you can see the motion, and compiles it for the web and Swift players.
 
 You can't feel motion from numbers. Never call an animation finished until you have looked at a filmstrip of it.
 
 ## The loop
 
-1. **Bring in the art**: `limber art art.svg` says what in a drawing will get in the way, with `--for biped` or `--for pet` for characters. If the art is still to be made, hand [art.md](art.md) to whoever makes it. For a person or an animal whose pieces have the usual names, `limber rig art.svg --for biped` (or `pet`) does steps 1 to 3 at once: go on with 4. For anything else `limber import art.svg` turns it into parts. Build plain graphics such as buttons and rings from basic shapes yourself. Look with `limber film a.limber.json --rest --width 500`, which shows the drawing without motion.
-2. **Rig** it: parents, pivots, limbs, names. `limber rig` also takes an imported file, once you have named its pieces.
+1. **Bring in the art**: `motion-engine art art.svg` says what in a drawing will get in the way, with `--for biped` or `--for pet` for characters. If the art is still to be made, hand [art.md](art.md) to whoever makes it. For a person or an animal whose pieces have the usual names, `motion-engine rig art.svg --for biped` (or `pet`) does steps 1 to 3 at once: go on with 4. For anything else `motion-engine import art.svg` turns it into parts. Build plain graphics such as buttons and rings from basic shapes yourself. Look with `motion-engine film a.motion.json --rest --width 500`, which shows the drawing without motion.
+2. **Rig** it: parents, pivots, limbs, names. `motion-engine rig` also takes an imported file, once you have named its pieces.
 3. **Animate**. A character with the usual part names can borrow its moves, so for people and pets **read [characters.md](characters.md) now**. For everything else use verbs first, then poses, and raw `tracks` only when neither fits.
-4. **Check**: `limber check a.limber.json`. Errors stop the build. Warnings name a motion, a time and a part: go and look at that moment. Hints are a matter of taste, so look and decide.
-5. **Look**: `limber film a.limber.json --motion hop --frames 16 --width 220 -o hop.png`, then open the image. Zoom in on anything fast with `--from 0.3 --to 0.5`.
-6. **Look at it live**: `limber film a.limber.json --play "0.3:poke,0.6:poke" --to 1.6`. This runs the state machine, including interruptions, and marks what is sent to the app.
-7. **Hand over**: `limber preview a.limber.json` opens a page where a person can play, tweak and leave notes. For a borrowed motion the page offers to copy it into the file first, so expect motions there that you didn't write. `limber notes a.limber.json` lists the notes. Fix each one, then mark it with `--done 1`.
-8. **Ship**: `limber build a.limber.json`.
+4. **Check**: `motion-engine check a.motion.json`. Errors stop the build. Warnings name a motion, a time and a part: go and look at that moment. Hints are a matter of taste, so look and decide.
+5. **Look**: `motion-engine film a.motion.json --motion hop --frames 16 --width 220 -o hop.png`, then open the image. Zoom in on anything fast with `--from 0.3 --to 0.5`.
+6. **Look at it live**: `motion-engine film a.motion.json --play "0.3:poke,0.6:poke" --to 1.6`. This runs the state machine, including interruptions, and marks what is sent to the app.
+7. **Hand over**: `motion-engine preview a.motion.json` opens a page where a person can play, tweak and leave notes. For a borrowed motion the page offers to copy it into the file first, so expect motions there that you didn't write. `motion-engine notes a.motion.json` lists the notes. Fix each one, then mark it with `--done 1`.
+8. **Ship**: `motion-engine build a.motion.json`.
 
 [examples/ui](../examples/ui) has a toggle, a star rating, typing dots, a loader with success and failure, a progress ring, and a paper plane that flies a loop. Start from the nearest one.
 
@@ -30,7 +30,7 @@ Comments are allowed. All coordinates are canvas coordinates in the rest pose, y
 
 ```jsonc
 {
-  "limber": 1,
+  "format": 1,
   "name": "Dot",
   "size": [200, 200],
   "colors": { "skin": "#4f7cff", "ink": "#1b2238" },   // use as "$skin"
@@ -154,7 +154,7 @@ A choice between more than two, such as tabs, puts the conditions beside the sta
 
 ### Reduced motion
 
-People can ask their device for less motion, and both players listen. Motions and state changes then skip to where they end up, and a loop stops at its first pose, all of it. In motions that don't loop, colors, opacity, looks and drawn lines still play, so don't use opacity for half of a movement: a tear that fades in but can't fall is a dot. Give a motion `"essential": true` if standing still would hide what it means: a loader has to turn, a dancing mascot doesn't. Check with `limber film --reduced`.
+People can ask their device for less motion, and both players listen. Motions and state changes then skip to where they end up, and a loop stops at its first pose, all of it. In motions that don't loop, colors, opacity, looks and drawn lines still play, so don't use opacity for half of a movement: a tear that fades in but can't fall is a dot. Give a motion `"essential": true` if standing still would hide what it means: a loader has to turn, a dancing mascot doesn't. Check with `motion-engine film --reduced`.
 
 ## What good motion looks like
 
@@ -173,7 +173,7 @@ Read a filmstrip in this order: Do the silhouettes read on their own? Do planted
 Web:
 
 ```js
-import { mount } from "limber";
+import { mount } from "motion-engine";
 const dot = mount(canvas, await (await fetch("dot.compiled.json")).json(), {
   inputs: { on: true },      // what already holds: opens there, with no animation on the way
   onEvent: (name) => { if (name === "land") playThud(); },      // whatever beats `send`
@@ -187,9 +187,9 @@ dot.unmount();
 SwiftUI:
 
 ```swift
-import Limber
-@State private var dot = LimberPlayer(try! LimberDoc(contentsOf: url), inputs: ["on": 1])   // url of dot.compiled.json
-LimberView(dot)
+import MotionEngine
+@State private var dot = MotionEnginePlayer(try! MotionEngineDoc(contentsOf: url), inputs: ["on": 1])   // url of dot.compiled.json
+MotionEngineView(dot)
 dot.fire("poke")
 dot.onEvent = { name in if name == "land" { playThud() } }
 dot.onChange = { input, value in if input == "on" { save(value == 1) } }

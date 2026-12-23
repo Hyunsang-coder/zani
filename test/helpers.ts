@@ -3,13 +3,13 @@ import { compile } from "../src/compile.ts";
 import type { Doc } from "../src/doc.ts";
 import type { Source } from "../src/source.ts";
 
-export const gamiPath = new URL("../examples/gami/gami.limber.json", import.meta.url).pathname;
+export const gamiPath = new URL("../examples/gami/gami.motion.json", import.meta.url).pathname;
 export const gamiText = readFileSync(decodeURIComponent(gamiPath), "utf8");
 
 /** A box that stands on the ground, plus whatever the test needs. */
 export function box(extra: Partial<Source> = {}): Source {
   return {
-    limber: 1, name: "Box", size: [200, 200],
+    format: 1, name: "Box", size: [200, 200],
     parts: [
       { id: "root", pivot: [100, 180] },
       { id: "body", parent: "root", pivot: [100, 180], shape: { rect: [70, 120, 60, 60] }, fill: "#336699" },
@@ -27,7 +27,7 @@ export function built(source: Source): Doc {
 
 /** A small character that uses everything made for characters: twins, hoses and looks. */
 export const figure = (extra: Partial<Source> = {}): Source => ({
-  limber: 1, name: "Figure", size: [200, 200],
+  format: 1, name: "Figure", size: [200, 200],
   parts: [
     { id: "root", pivot: [100, 180] },
     { id: "footL", parent: "root", pivot: [80, 180], shape: { rect: [66, 170, 22, 10] }, fill: "#222222", mirror: "twin" },
@@ -51,7 +51,7 @@ export const figure = (extra: Partial<Source> = {}): Source => ({
 
 /** Moves made for a character twice the size of `figure`, with a tail. */
 export const moves: Source = {
-  limber: 1, name: "Moves", size: [400, 400], parts: [],
+  format: 1, name: "Moves", size: [400, 400], parts: [],
   inputs: { hello: "trigger", wag: "trigger" },
   motions: {
     idle: { loop: true, beats: [{ do: "breathe" }] },

@@ -1,5 +1,5 @@
 {
-  "limber": 1,
+  "format": 1,
   "name": "Progress",
   "size": [120, 120],
   "colors": { "rail": "#d9dce5", "busy": "#3b6cf6", "good": "#1f8f55" },

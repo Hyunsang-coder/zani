@@ -1,5 +1,5 @@
 {
-  "limber": 1,
+  "format": 1,
   "name": "Send",
   "size": [240, 150],
   "colors": { "sky": "#e6ebff", "wing": "#4f6bed", "fold": "#2743b8", "trail": "#7383c9" },
