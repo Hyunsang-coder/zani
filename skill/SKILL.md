@@ -11,7 +11,7 @@ You can't feel motion from numbers. Never call an animation finished until you h
 
 ## The loop
 
-1. **Bring in the art**: `zani art art.svg` says what in a drawing will get in the way, with `--for biped` or `--for pet` for characters. If the art is still to be made, hand [art.md](art.md) to whoever makes it. For a person or an animal whose pieces have the usual names, `zani rig art.svg --for biped` (or `pet`) does steps 1 to 3 at once: go on with 4. For anything else `zani import art.svg` turns it into parts. Build plain graphics such as buttons and rings from basic shapes yourself. Look with `zani film a.motion.json --rest --width 500`, which shows the drawing without motion.
+1. **Bring in the art**: `zani art art.svg` says what in a drawing will get in the way, with `--for biped` or `--for pet` for characters. If the art is still to be made, hand [art.md](art.md) to whoever makes it. For a person or an animal whose pieces have the usual names, `zani rig art.svg --for biped` (or `pet`) does steps 1 to 3 at once: go on with 4. For anything else `zani import art.svg` turns it into parts. Build plain graphics such as buttons and rings from basic shapes yourself. Look with `zani film a.motion.json --rest --width 500`, which shows the bare drawing, without motions, states or drives: a ring is full and a badge is there, whatever they show later.
 2. **Rig** it: parents, pivots, limbs, names. `zani rig` also takes an imported file, once you have named its pieces.
 3. **Animate**. A character with the usual part names can borrow its moves, so for people and pets **read [characters.md](characters.md) now**. For everything else use verbs first, then poses, and raw `tracks` only when neither fits.
 4. **Check**: `zani check a.motion.json`. Errors stop the build. Warnings name a motion, a time and a part: go and look at that moment. Hints are a matter of taste, so look and decide.
@@ -96,9 +96,10 @@ In one color. `at` is where it goes, with y halfway up the capitals: give it the
 
 - `{number}` is the part's own number. Count with `"pose": { "total.number": 50 }`, or have it roll to whatever the app sets: `{ "input": "points", "move": "total.number", "from": [0, 100000], "to": [0, 100000], "smooth": 0.7 }`. Changing back to a state that doesn't mention it takes it back to 0, so stay in the state or hide the text first. `settle` leaves it alone. To count up to what the app sets, see [Values from the app](#values-from-the-app).
 - `{name}` is an input: a number as it is, or words. `"inputs": { "label": "Nice work!" }` declares words, and the app sets them: `set("label", "...")`.
-- Words belong to the app, in the person's language. Write only a stand-in here, and give the text a `width`: anything longer shrinks to fit. For titles and sentences add `"lines": 2`, so that it goes on to a second line before it shrinks; the lines spread evenly around `at`. Film the longest ones you expect, in German for one, with `--inputs "label=..."`: below about 11 points nobody can read them.
+- Words belong to the app, in the person's language. Write only a stand-in here, and give the text a `width`: anything longer shrinks to fit. For titles and sentences add `"lines": 2`, so that it goes on to a second line, at a space or a hyphen, before it shrinks. The lines spread evenly around `at`; with `"valign": "top"` the first stays there and the rest go below, and with `"bottom"` the last does. Film the longest ones you expect, in German for one, with `--inputs "label=..."`: below about 11 points nobody can read them.
 - Units belong to the app too, along with their space: `"{number}{unit}"`, where the app sets `" min"` or `"분"`.
 - `"max": 99` shows anything above it as 99+. `"zero": false` lets an input that goes to 0 go on showing what it was, for a badge that shrinks away.
+- A text has one color and one size, and nothing can fit itself to how wide it comes out. Give a pill room for the longest word, and split "8" and "/ 10" in two only if the first is right-aligned and the second left-aligned. A count that gains a digit gets wider as it goes, so size it for the last one.
 - Numbers get the separators of the device's language. For a year, or anything else that shouldn't have them, use words.
 - Taps go through a text to what is behind it.
 
@@ -139,7 +140,7 @@ Beside `beats`, a motion can have:
 | `pop` | `for` 0.38 | Appears: grows from nothing with a small overshoot |
 | `vanish` | `for` 0.2 | Disappears: shrinks to nothing |
 | `draw` | `for` 0.4, `ease` | Draws a stroke from its first point to its last. For checks, underlines and signatures. For a trail behind a part, give it the same path as the part's `route`, and move both in one beat: `{"do": "draw", "part": "trail", "pose": {"plane.travel": 1}, "for": 1.2}` |
-| `count` | `for` 0.9, `ease` | Brings in what drives set for a part and everything in it: numbers count up, bars grow, rings fill. See [Values from the app](#values-from-the-app) |
+| `count` | `for` 0.9, `ease` (`sineOut`) | Brings in what drives set for a part and everything in it: numbers count up, bars grow, rings fill. See [Values from the app](#values-from-the-app) |
 | `spin` | `for` 0.9, `angle` 360 | Turns at a steady speed. Loops cleanly after full turns |
 | `pulse` | `for` 0.5, `amount` 0.08, `times` 1 | Grows a little and comes back |
 
@@ -197,6 +198,13 @@ Scores, percentages and charts end where the app says, so a motion can't name th
 - It moves the property `driven`, from 0 for none to 1 for all. Hold it at 0 in the state before, as above. The app can set the values together with the trigger, and showing it again counts from 0 again.
 - With `"smooth": 0` the count alone does the timing. Give a chart that changes later some `smooth`, and it moves to new values too.
 - Colors, and drives with `is`, are choices rather than amounts and don't wait for the count.
+- If it can be shown again while it is still up, the new value would show for a moment before the count starts. Put the count in a layer of its own whose states have `"fade": 0`, on the same trigger, and leave the card's movement in the first layer. That suits numbers and rings. A bar that moves would jump, so keep its fade and count it with `"ease": "out"`.
+- An input can't be worked out from others: the app sends the 80% along with the 8 and the 10.
+- A bar with round ends grows best as a line: a wide `stroke` with `"cap": "round"`, moved by `end`. For a flat foot and a round top, slide a whole bar up behind a `clip`. A ring with round ends looks closed from about 97%, so use `"cap": "butt"` if that matters.
+
+### Light and dark
+
+`zani build` writes the `colors` into the file. Either build two files from two sets of `colors`, or let the app set `"dark": false` and give each part that changes a drive: `{"input": "dark", "is": true, "move": "card.fill", "to": ["$paper", "$paperDark"], "smooth": 0}`. Only one drive at a time can change a color, so where another does already, such as a leading bar's, choose colors that suit both. See-through ones often do.
 
 ### Reduced motion
 
@@ -241,4 +249,4 @@ dot.onEvent = { name in if name == "land" { playThud() } }
 dot.onChange = { input, value in if input == "on" { save(value == 1) } }
 ```
 
-Both handle taps from `taps` and reduced motion by themselves. Screen readers see one picture, so give the canvas or view a label that says what it shows, [words](#words-and-numbers) included, and change it when they do. There are no bitmaps inside an animation.
+Both handle taps from `taps` and reduced motion by themselves. Screen readers see one picture, so give the canvas or view a label that says what it shows, [words](#words-and-numbers) included, and change it when they do. There are no bitmaps, blurs or shadows inside an animation: put the canvas or view on a card of the app's own if it needs a shadow.
