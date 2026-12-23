@@ -33,7 +33,16 @@
             { "for": 0.19, "ease": "sine", "pose": { "armL.rotate": 62, "armL.curl": 66, "handL.rotate": -6 } },
             { "for": 0.36, "ease": "inOut", "pose": { "body.x": 0, "chest.rotate": 0, "head.rotate": 0, "brow*.y": 0, "armL.rotate": 4, "armL.curl": 6, "handL.rotate": 0, "armR.rotate": 0, "armR.curl": 0 } },
             { "do": "settle", "for": 0.4 },
-            { "at": 1.75, "look": { "face": "calm", "handL": "rest" } }
+            { "at": 1.75, "look": { "face": "calm", "handL": "rest" } },
+            { "at": 0.14, "for": 0.19, "pose": { "armUpL.rotate": -7, "foreUpL.rotate": -38, "handUpL.rotate": -14 } },
+            { "at": 0.33, "look": { "armL": "up" } },
+            { "at": 0.33, "for": 0.2, "ease": "out", "pose": { "armUpL.rotate": 2, "foreUpL.rotate": 6, "handUpL.rotate": 4 } },
+            { "for": 0.19, "ease": "sine", "pose": { "armUpL.rotate": 0, "foreUpL.rotate": -14, "handUpL.rotate": -8 } },
+            { "for": 0.19, "ease": "sine", "pose": { "foreUpL.rotate": 8, "handUpL.rotate": 5 } },
+            { "for": 0.19, "ease": "sine", "pose": { "foreUpL.rotate": -14, "handUpL.rotate": -8 } },
+            { "for": 0.19, "ease": "sine", "pose": { "foreUpL.rotate": 6, "handUpL.rotate": 4 } },
+            { "at": 1.39, "for": 0.14, "ease": "in", "pose": { "armUpL.rotate": -7, "foreUpL.rotate": -38, "handUpL.rotate": -14 } },
+            { "at": 1.53, "look": { "armL": "down" } }
           ]
         }
       }

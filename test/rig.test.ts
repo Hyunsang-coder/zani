@@ -23,9 +23,9 @@ const hound = readFileSync(new URL("drawings/hound.svg", import.meta.url), "utf8
 /** The same person in trousers with a wide hem. */
 const wide = mia.replace("M445.5 1055H485.5V1333H445.5Z", "M445 1000H498V1335L330 1310Z").replace("M554.5 1055H514.5V1333H554.5Z", "M555 1000H502V1335L670 1310Z");
 
-const rig = (svg: string, kind: Kind = "biped") => {
+const rig = (svg: string, kind: Kind = "biped", style?: string) => {
   const art = load(importSvg(svg, "art").source);
-  const made = rigArt(art.source!, art.doc!, kind);
+  const made = rigArt(art.source!, art.doc!, kind, undefined, style);
   return { ...made, art: art.doc!, ...load(made.source, true) };
 };
 
@@ -220,6 +220,19 @@ test("an arm over the body turns round its shoulder, and one behind it bends out
   };
   assert.deepEqual(bones(mia), ["armL", "armL:end"]);
   assert.deepEqual({ ...(bones(fox) as object) }, { chest: 0.5, armL: 1, "armL:end": 1 });
+});
+
+test("an arm drawn raised takes the place of the hanging one for as long as it waves", () => {
+  const { source, doc } = rig(mia, "biped", "natural");
+  assert.deepEqual({ ...source!.looks!.armL }, { down: ["armL-1", "armL-2", "handL"], up: ["armUpL"] });
+  const [elbow, wrist] = [source!.parts.find((p) => p.id === "foreUpL")!.pivot!, source!.parts.find((p) => p.id === "handUpL")!.pivot!];
+  assert.ok(Math.hypot(elbow[0] - 345, elbow[1] - 847) < 20 && Math.hypot(wrist[0] - 311, wrist[1] - 767) < 8, `an elbow at ${elbow}, a wrist at ${wrist}`);
+  const shown = (motion: string, t: number) => {
+    const player = new Player(solo(doc!, doc!.motions.findIndex((m) => m.id === motion)));
+    for (let k = 0; k < Math.round(t * 120); k++) player.advance(1 / 120);
+    return ["armL-1", "handL-1", "armUpL-1", "handUpL-1"].map((id) => player.alpha[doc!.parts.findIndex((p) => p.id === id)]);
+  };
+  assert.deepEqual([shown("wave", 0.1), shown("wave", 0.8), shown("wave", 1.7), shown("cheer", 0.6)], [[1, 1, 0, 0], [0, 0, 1, 1], [1, 1, 0, 0], [1, 1, 0, 0]]);
 });
 
 test("a neck stays with the chest, and the head turns in the middle of it", () => {
