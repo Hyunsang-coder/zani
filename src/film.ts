@@ -96,6 +96,9 @@ export function film(doc: Doc, options: FilmOptions): Buffer {
       sent = [];
     }
     ctx.translate(x, y + head);
+    ctx.beginPath();
+    ctx.rect(0, 0, cellW, cellH - head);
+    ctx.clip();
     if (options.back) {
       ctx.fillStyle = options.back;
       ctx.fillRect(0, 0, cellW, cellH - head);
