@@ -122,6 +122,17 @@ test("eyes are out of sight while the lids are shut, and an open hand takes the 
   assert.deepEqual([shown(new Player(doc!)), shown(new Player(solo(doc!, wave)))], [0, 1]);
 });
 
+test("lashes go with the eye they touch when it shuts, and brows stay", () => {
+  const { source } = rig(mia.replace(`<g id="lids" display`, `<path id="lashL" d="M443 676L449 678" fill="none" stroke-width="3"/><path id="browL" d="M440 655Q454 648 466 655" fill="none"/>\n$&`));
+  const open = source!.looks!.lids.open as string[];
+  assert.deepEqual(["lashL", "browL"].map((id) => open.includes(id)), [true, false]);
+});
+
+test("two legs get the same joints, also if only one is drawn evenly", () => {
+  const { source } = rig(fox.replace("M390 1240 A42 42 0 0 1 474 1240 L474 1385", "M350 1240 A62 62 0 0 1 474 1240 L474 1385"));
+  assert.deepEqual(["thighL", "thighR"].map((id) => source!.parts.some((p) => p.id === id)), [true, true]);
+});
+
 test("glasses belong to the face and keep their shape", () => {
   const { source } = rig(mia.replace(`<g id="fringe">`, `<g id="glasses"><circle cx="455" cy="680" r="30" fill="none"/><circle cx="545" cy="680" r="30" fill="none"/></g>\n<g id="fringe">`));
   const { parent, stiff } = source!.parts.find((p) => p.id === "glasses")!;

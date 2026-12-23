@@ -188,6 +188,20 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   }
 
   const thighs = new Map<string, string>();
+  const skirted = (leg: string) => {
+    const { points } = lineOf(leg, center);
+    const [x, y] = points[Math.floor(points.length / 2)];
+    return mask("torso")[Math.floor(y * scale) * columns + Math.floor(x * scale)];
+  };
+  // An even tube can be drawn as a limb, which has a knee. Anything else keeps its shape and is squeezed.
+  // So is a leg in a skirt, because a knee would stick out beside it.
+  const tube = (leg: string) => {
+    const long = lineOf(leg, center);
+    const [only, ...more] = shapes(leg).map((id) => byId.get(id)!);
+    return only && !more.length && !skirted(leg) && (typeof only.fill === "string" || !only.fill) && long.even && long.length > long.thick * 1.3;
+  };
+  // One leg with a knee beside one without would stand crooked, however little they differ.
+  const tubes = ["legL", "legR"].filter(has).every(tube);
   for (const which of ["L", "R"]) {
     const [leg, foot, thigh] = [`leg${which}`, `foot${which}`, `thigh${which}`];
     if (!has(leg)) {
@@ -213,11 +227,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
       flat.set(leg, { parent: "hips", bones: { hips: GIVE, [`${thigh}:upper`]: 1, [`${thigh}:lower`]: 1 } });
       continue;
     }
-    // An even tube can be drawn as a limb, which has a knee. Anything else keeps its shape and is squeezed.
-    // So is a leg in a skirt, because a knee would stick out beside it.
-    const [x, y] = long.points[Math.floor(long.points.length / 2)];
-    const skirted = mask("torso")[Math.floor(y * scale) * columns + Math.floor(x * scale)];
-    if (has(foot) && only && !skirted && (typeof only.fill === "string" || !only.fill) && long.even && long.length > long.thick * 1.3) {
+    if (has(foot) && only && (side ? tube(leg) : tubes)) {
       const limb = { from: at(...hip), to: foot, bend, slack } as const;
       const wide = round(long.thick);
       if (line) lines.push({ id: `${leg}Line`, parent: "hips", limb, stroke: { color: line.color, width: wide } });
@@ -229,7 +239,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     }
     const step = { parent: "spin", pivot: ankle, tip: at(ankle[0], sole) };
     // In a deep crouch nothing would be left of a shorter one, and the skirt over it would tip.
-    if (skirted && ankle[1] - hip[1] < (ground - neck) * 0.3) notes.push(`"${leg}" starts only ${Math.round(ankle[1] - hip[1])} above the ankle, so the hem tilts in a crouch. Draw it up to the hip under the skirt, ${Math.round((ground - neck) * 0.3)} or more`);
+    if (skirted(leg) && ankle[1] - hip[1] < (ground - neck) * 0.3) notes.push(`"${leg}" starts only ${Math.round(ankle[1] - hip[1])} above the ankle, so the hem tilts in a crouch. Draw it up to the hip under the skirt, ${Math.round((ground - neck) * 0.3)} or more`);
     if (has(foot)) {
       handles.push({ id: thigh, parent: "hips", limb: { from: at(...hip), to: foot, bend: 0 } });
       own.set(foot, step);
@@ -495,12 +505,18 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
       const a = box(p.id);
       return a.maxY - a.minY < tall * 0.4 && Math.abs(level(a) - level(lids)) < Math.max(a.maxY - a.minY, lids.maxY - lids.minY) * 0.6 && a.maxX > lids.minX && a.minX < lids.maxX;
     });
+    // Lashes are lines that touch an eye and go no further than its size. Glasses go round it.
+    const lashes = near.filter((p) => !p.fill && p.stroke && !/brow/i.test(p.id) && found.some((e) => {
+      const [a, b] = [box(p.id), box(e.id)];
+      const reach = (b.maxX - b.minX) * 0.4;
+      return a.minX < b.maxX + reach && a.maxX > b.minX - reach && a.minY < b.maxY && a.maxY > b.minY && a.maxX - a.minX < (b.maxX - b.minX) * 1.2 && a.maxY - a.minY < (b.maxY - b.minY) * 0.6;
+    }));
     // Glints sit off centre, but on an eye.
     const on = filled.filter((p) => !found.includes(p) && found.some((e) => {
       const [a, b] = [box(p.id), box(e.id)];
       return a.minX >= b.minX && a.maxX <= b.maxX && a.minY >= b.minY && a.maxY <= b.maxY;
     }));
-    return near.filter((p) => found.includes(p) || on.includes(p)).map((p) => p.id);
+    return near.filter((p) => found.includes(p) || on.includes(p) || lashes.includes(p)).map((p) => p.id);
   }
 }
 
