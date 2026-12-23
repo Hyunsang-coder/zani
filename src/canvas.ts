@@ -73,7 +73,7 @@ export function textBox(ctx: Context, player: Player, i: number): number[][] {
 
 /** Gets the font ready. `scale` brings it to its size, and `down` is from the middle of the capitals to the line they stand on. */
 function set(ctx: Context, { size, weight, font, align, width }: Text, words: string): { scale: number; down: number } {
-  ctx.font = `${weight} ${SET}px ${font ? `"${font}", ` : ""}-apple-system, "Helvetica Neue", system-ui, sans-serif`;
+  ctx.font = `${weight} ${SET}px ${font ? `"${font}", ` : ""}-apple-system, BlinkMacSystemFont, "Helvetica Neue", system-ui, sans-serif`;
   ctx.textAlign = align;
   const full = (ctx.measureText(words).width * size) / SET;
   return { scale: (size / SET) * (width && full > width ? width / full : 1), down: ctx.measureText("H").actualBoundingBoxAscent / 2 };
