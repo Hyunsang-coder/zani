@@ -424,7 +424,7 @@ public final class ZaniPlayer {
             let up = part.parent < 0 ? Matrix() : world[part.parent]
             let (along, down, round) = part.route.map { follow($0, p[Prop.travel]) } ?? (0, 0, 0)
             let (px, py) = up.apply(part.x + p[Prop.x] + along, part.y + p[Prop.y] + down)
-            var turn = (p[Prop.rotate] + round) * .pi / 180
+            var turn = ((part.rotate ?? 0) + p[Prop.rotate] + round) * .pi / 180
             if let jiggle = part.jiggle { turn += swing(i, jiggle, px, py, atan2(up.b, up.a), turn) }
             let (cosine, sine) = (cos(turn), sin(turn))
             world[i] = Matrix(

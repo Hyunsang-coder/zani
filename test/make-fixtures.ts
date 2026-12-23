@@ -114,10 +114,10 @@ const routes = built({
   format: 1, name: "Routes", size: [200, 160], axis: 100,
   parts: [
     { id: "plane", shape: "M12 120L-8 112L-3 120L-8 128Z", pivot: [0, 120], offset: [20, 0], route: { path: "M0 120C40 120 60 90 60 60S30 20 20 50S60 130 150 70", turn: true }, fill: "#2747c9" },
-    { id: "tail", parent: "plane", shape: { rect: [-24, 118, 16, 4, 2] }, pivot: [-8, 120], tip: [-24, 120], fill: "#e08a00", jiggle: true },
+    { id: "tail", parent: "plane", shape: { rect: [-24, 118, 16, 4, 2] }, pivot: [-8, 120], tip: [-24, 120], rotate: 25, fill: "#e08a00", jiggle: true },
     { id: "dot1", shape: { ellipse: [150, 20, 5, 5] }, route: { path: { ellipse: [150, 45, 25, 25] } }, fill: "#5b6275" },
     { id: "dot2", shape: { ellipse: [150, 20, 5, 5] }, route: { path: { ellipse: [150, 45, 25, 25] } }, fill: "#5b6275" },
-    { id: "legL", mirror: "twin", shape: { rect: [84, 130, 8, 14] }, pivot: [88, 130], route: { path: "M88 130Q60 130 60 150", turn: true }, fill: "#1f8f55" },
+    { id: "legL", mirror: "twin", shape: { rect: [84, 130, 8, 14] }, pivot: [88, 130], rotate: -30, route: { path: "M88 130Q60 130 60 150", turn: true }, fill: "#1f8f55" },
     { id: "head", shape: { ellipse: [20, 150, 6, 6] }, route: { path: "M20 150H80" }, fill: "#c62536" },
   ],
   inputs: { go: "trigger", back: "trigger", level: 0 },

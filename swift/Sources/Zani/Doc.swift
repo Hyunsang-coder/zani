@@ -30,6 +30,8 @@ public struct ZaniDoc: Decodable, Sendable {
         let id: String
         let parent: Int
         let x, y, opacity: Double
+        /// Degrees it is turned at rest.
+        let rotate: Double?
         let paths: [Contour]?
         let morphs: [[[Double]]]?
         let skin: Skin?

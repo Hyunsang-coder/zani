@@ -38,6 +38,16 @@ test("sliding and sinking feet", () => {
   assert.equal(moving({ beats: [{ pose: { "foot.x": 30, "foot.y": -12 } }] }, extra), "");
 });
 
+test("a foot is measured by its sole, and the ground of a walk in place moves with it", () => {
+  const foot: Partial<Source> = { rig: { root: "root", body: "body", feet: ["foot"] }, parts: [...box().parts, { id: "foot", pivot: [100, 172], shape: { rect: [90, 170, 20, 10] }, fill: "#000000" }] };
+  assert.match(moving({ beats: [{ pose: { "foot.rotate": 40 } }] }, foot), /"foot" sinks 5 units/, "a corner goes under");
+  const there = (motion: SourceMotion) => moving({ loop: true, ...motion }, foot);
+  const back = (at: number, x: number): [number, number, "linear"] => [at, x, "linear"];
+  const steady = there({ tracks: { "foot.x": [[0, 20], back(0.6, -20), back(1, 20)], "foot.y": [[0, 0], back(0.6, 0), back(0.8, -30), back(1, 0)] } });
+  assert.match(steady, /^walks in its place\. The ground should go left by 67 units every 1s/);
+  assert.match(there({ tracks: { "foot.x": [[0, 20], back(0.3, 20), back(0.6, -20), back(1, 20)], "foot.y": [[0, 0], back(0.6, 0), back(0.8, -10), back(1, 0)] } }), /"foot" slides/);
+});
+
 test("a part that comes off its parent, and an overstretched limb", () => {
   const parts: Source["parts"] = [
     { id: "torso", shape: { rect: [70, 70, 60, 60] }, fill: "#000000" },

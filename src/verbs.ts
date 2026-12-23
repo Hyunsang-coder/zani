@@ -22,13 +22,17 @@ export interface Stage {
   rest(prop: string): number;
   /** How much brings a property back to where it was, such as 360 degrees. 0 if it never comes round. */
   lap(prop: string): number;
+  /** How far a part has to go in a direction, in degrees, until it has left the canvas. */
+  outOfSight(part: string, angle: number): number;
+  /** The outline of a foot around its pivot, and where its leg starts and how long that is, if it has one. */
+  foot(part: string): { sole: [number, number][]; hip?: [number, number]; leg?: number };
 }
 
 export interface Verb {
   /** Default length in seconds. */
   for: number;
   /** The beat fields it understands, with defaults. */
-  options: Partial<Record<"amount" | "height" | "angle" | "times", number>>;
+  options: Partial<Record<"amount" | "height" | "angle" | "distance" | "times", number>>;
   /** Rig roles it needs unless the beat names a `part`. */
   needs: (keyof Rig)[];
   help: string;
@@ -36,7 +40,7 @@ export interface Verb {
   eased?: boolean;
   /** When a pose given with the verb should be reached. Default: at the end. */
   peak?(start: number, end: number): number;
-  run(stage: Stage, beat: Required<Pick<Beat, "amount" | "height" | "angle" | "times">> & Pick<Beat, "ease">, start: number, end: number, targets: string[]): void;
+  run(stage: Stage, beat: Required<Pick<Beat, "amount" | "height" | "angle" | "distance" | "times">> & Pick<Beat, "ease">, start: number, end: number, targets: string[]): void;
 }
 
 export const EASES: Record<string, number[] | undefined> = {
@@ -74,6 +78,88 @@ const takeoff = (start: number, end: number) => start + Math.min(0.09, (end - st
 const crouch: Verb["run"] = (stage, { amount }, start, end, [body]) => {
   squash(stage, body, start, end, 1 - amount, "out");
   if (stage.legs) stage.to(`${body}.y`, start, end, amount * stage.legs, "out");
+};
+
+interface Gait {
+  /** The share of a round that each foot spends on the ground. */
+  stance: number;
+  /** Degrees the toes point up when the heel comes down, and down when they push off. */
+  strike: number;
+  push: number;
+  /** How far the ground goes by in one round, how high a foot is carried and how far the body bobs, in lengths of the leg. */
+  stride: number;
+  lift: number;
+  bob: number;
+  /** When the body is lowest: this long after a foot comes down, as a share of a round. */
+  low: number;
+}
+
+const smooth = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
+
+/**
+ * One round of two steps on the spot, for a figure seen from the side. While a foot is down it moves
+ * back with the ground, and rolls from the heel over the toes without slipping.
+ */
+const steps = ({ stance, strike, push, stride, lift, bob, low }: Gait): Verb["run"] => (stage, options, start, end, [body, ...feet]) => {
+  const COUNT = 32;
+  const shapes = feet.map((id) => stage.foot(id));
+  const long = Math.max(...shapes.map(({ leg, sole }) => leg ?? 3 * Math.max(...sole.map(([, y]) => y))));
+  const distance = options.distance || stride * long;
+  const height = options.height || lift * long;
+  const paths = shapes.map(({ sole }) => {
+    const reach = sole.map(([x]) => x);
+    // The toes are on the longer side of the ankle.
+    const ahead = Math.max(...reach) >= -Math.min(...reach) ? 1 : -1;
+    const under = (angle: number) => {
+      const a = (angle * ahead * Math.PI) / 180;
+      return Math.max(...sole.map(([x, y]) => x * Math.sin(a) + y * Math.cos(a)));
+    };
+    const flat = under(0);
+    const angle = (p: number) => {
+      if (p < stance * 0.17) return -strike * (1 - smooth(p / (stance * 0.17)));
+      if (p < stance) return push * Math.max(0, (p / stance - 0.6) / 0.4) ** 1.6;
+      const q = (p - stance) / (1 - stance);
+      return push + (push * 0.25) * Math.sin(Math.PI * Math.min(1, q / 0.4)) * (q < 0.4 ? 1 : 0) - (push + strike) * smooth((q - 0.05) / 0.85);
+    };
+    // Rolling moves the ankle on by its height over the ground for every bit it turns.
+    const FINE = 240;
+    const down = [0];
+    for (let k = 1; k <= FINE; k++) {
+      const [a, b] = [((k - 1) / FINE) * stance, (k / FINE) * stance].map(angle);
+      down.push(down[k - 1] - (distance * stance) / FINE + (under((a + b) / 2) * (b - a) * Math.PI) / 180);
+    }
+    const middle = down[FINE] / 2;
+    const speed = -distance * (1 - stance);
+    const leaving = (down[FINE] - down[FINE - 1]) * (FINE / stance) * (1 - stance);
+    return (at: number) => {
+      const p = at % 1;
+      const turned = angle(p);
+      if (p <= stance) {
+        const k = Math.min(FINE - 1, Math.floor((p / stance) * FINE));
+        const x = down[k] + (down[k + 1] - down[k]) * ((p / stance) * FINE - k);
+        return { x: (x - middle) * ahead, y: flat - under(turned), angle: turned * ahead };
+      }
+      const q = (p - stance) / (1 - stance);
+      const x = (2 * q ** 3 - 3 * q ** 2 + 1) * down[FINE] + (q ** 3 - 2 * q ** 2 + q) * leaving + (q ** 3 - q ** 2) * speed;
+      return { x: (x - middle) * ahead, y: flat - under(turned) - height * Math.sin(Math.PI * q) ** 1.3, angle: turned * ahead };
+    };
+  });
+
+  const rounds = Array.from({ length: COUNT }, (_, k) => k / COUNT);
+  const wave = (p: number) => bob * long * Math.cos(4 * Math.PI * (p - low));
+  // Low enough for each leg to reach its foot all the way through.
+  const drop = Math.max(0, ...shapes.flatMap(({ hip, leg }, n) => (hip && leg ? rounds.map((p) => {
+    const { x, y } = paths[n](p + n / feet.length);
+    return y - Math.sqrt(Math.max(0, (leg * 0.998) ** 2 - (x - hip[0]) ** 2)) - hip[1] - wave(p);
+  }) : [])));
+  for (let k = 1; k <= COUNT; k++) {
+    const [from, to] = [k - 1, k].map((n) => start + ((end - start) * n) / COUNT);
+    stage.to(`${body}.y`, from, to, drop + wave(k / COUNT), "linear");
+    feet.forEach((foot, n) => {
+      const { x, y, angle } = paths[n](k / COUNT + n / feet.length);
+      for (const [prop, value] of Object.entries({ x, y, rotate: angle })) stage.to(`${foot}.${prop}`, from, to, value, "linear");
+    });
+  }
 };
 
 export const VERBS: Record<string, Verb> = {
@@ -244,6 +330,40 @@ export const VERBS: Record<string, Verb> = {
     help: "Turns at a steady speed. Loops cleanly after full turns. Mark a loader \"essential\" so that it still turns with reduced motion.",
     run(stage, { angle }, start, end, [part]) {
       stage.to(`${part}.rotate`, start, end, stage.now(`${part}.rotate`) + angle, "linear");
+    },
+  },
+  walk: {
+    for: 0.96,
+    options: { distance: 0, height: 0 },
+    needs: ["body", "feet"],
+    help: "One round of two steps on the spot, seen from the side: feet that roll from heel to toe and stay with the ground, knees that bend, a body that rises and falls. Loops cleanly. The ground goes back by \"distance\" in that time, 1.9 times the length of a leg if you don't say.",
+    run: steps({ stance: 0.6, strike: 20, push: 42, stride: 1.9, lift: 0.1, bob: 0.05, low: 0.1 }),
+  },
+  run: {
+    for: 0.6,
+    options: { distance: 0, height: 0 },
+    needs: ["body", "feet"],
+    help: "The same at a run: both feet leave the ground between steps. The ground goes back by \"distance\", 2.9 times the length of a leg if you don't say.",
+    run: steps({ stance: 0.36, strike: 8, push: 50, stride: 2.9, lift: 0.34, bob: 0.08, low: 0.16 }),
+  },
+  drift: {
+    for: 12,
+    options: { distance: 0, angle: 0 },
+    needs: ["body"],
+    help: "Moves on and on at a steady speed, to the right or at an angle. Leaves the canvas on one side and comes back on the other. With a distance, such as the length of one wave, it starts over after that, which can't be seen in a pattern that repeats. Loops cleanly.",
+    run(stage, { distance, angle }, start, end, [part]) {
+      const [x, y] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+      const out = distance || stage.outOfSight(part, angle);
+      const back = distance ? 0 : stage.outOfSight(part, angle + 180);
+      const blink = 0.005;
+      const turn = start + (end - start) * (out / (out + back));
+      for (const [axis, by] of [["x", x], ["y", y]] as const) {
+        if (Math.abs(by) < 1e-6) continue;
+        const prop = `${part}.${axis}`;
+        stage.to(prop, start, turn - blink, out * by, "linear");
+        stage.to(prop, turn - blink, turn, -back * by, "hold");
+        if (back) stage.to(prop, turn, end, 0, "linear");
+      }
     },
   },
   pulse: {

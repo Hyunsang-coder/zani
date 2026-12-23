@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { compile } from "../src/compile.ts";
 import { Y } from "../src/doc.ts";
 import type { Doc } from "../src/doc.ts";
+import { bounds } from "../src/path.ts";
 import { Player, sample, solo } from "../src/player.ts";
 import type { Source, SourceMotion, SourcePart } from "../src/source.ts";
 import { box, built } from "./helpers.ts";
@@ -161,6 +162,49 @@ test("a route has to start at the pivot, and only parts with one can travel", ()
   assert.deepEqual(keys({ loop: true, beats: [{ pose: { "plane.travel": 1 } }] }), [0, 1], "going round is a clean loop");
   assert.deepEqual(keys({ beats: [{ pose: { "plane.travel": 1 } }, { do: "settle" }] }), [0, 1, 1], "after a full round it is home");
   assert.deepEqual(keys({ beats: [{ pose: { "plane.travel": 0.4 } }, { do: "settle" }] }), [0, 0.4, 0]);
+});
+
+test("a route can be a line in the drawing", () => {
+  const parts: SourcePart[] = [
+    { id: "way", shape: "M10 10H50", stroke: { color: "#000000", width: 1 }, opacity: 0 },
+    { id: "plane", shape: "M20 10L0 2V18Z", pivot: [10, 10], fill: "#336699", route: { along: "way", turn: true } },
+  ];
+  const go = { format: 1, name: "Go", size: [100, 40], parts, motions: { go: { beats: [{ pose: { "plane.travel": 1 } }] } } } as Source;
+  assert.deepEqual(built(go).parts[1].route, built({ ...go, parts: [parts[0], { ...parts[1], route: { path: "M10 10H50", turn: true } }] }).parts[1].route);
+  assert.match(message({ ...go, parts: [parts[0], { ...parts[1], route: { along: "road" } }] }), /road/);
+});
+
+test("a part can rest at an angle, and turns on from there", () => {
+  const sign = (extra: Partial<SourcePart> = {}): SourcePart => ({ id: "signL", pivot: [40, 100], shape: { rect: [40, 90, 40, 20] }, fill: "#336699", rotate: 90, ...extra });
+  const doc = built(box({ parts: [sign({ mirror: "twin" })], rig: {}, motions: { turn: { beats: [{ pose: { "signL.rotate": 90 }, for: 0.1 }] } } }));
+  const player = new Player(doc);
+  const box4 = (i: number) => { const { minX, minY, maxX, maxY } = bounds(player.outline(i)); return [minX, minY, maxX, maxY].map(Math.round); };
+  assert.deepEqual(box4(0), [30, 100, 50, 140], "hangs down");
+  assert.deepEqual(box4(1), [150, 100, 170, 140], "as does its mirror image");
+  const turned = new Player(solo(doc, 0));
+  for (let k = 0; k < 20; k++) turned.step();
+  assert.deepEqual(Math.round(bounds(turned.outline(0)).minX), 0, "and points left after another quarter");
+});
+
+test("what drifts is out of sight when it comes back, or goes on by whole waves", () => {
+  const drift = (beat: object) => {
+    const doc = built(box({ motions: { go: { loop: true, beats: [{ do: "drift", part: "body", for: 10, ...beat }] } } }));
+    const player = new Player(solo(doc, 0));
+    const seen: number[] = [];
+    for (let k = 0; k < 1200; k++) { player.step(); seen.push(bounds(player.outline(1)).minX); }
+    return seen;
+  };
+  const jumps = (seen: number[]) => seen.flatMap((x, k) => (k && Math.abs(x - seen[k - 1]) > 1 ? [[seen[k - 1], x].map(Math.round)] : []));
+  const across = drift({});
+  assert.ok(jumps(across).length && jumps(across).every(([from, to]) => from >= 199 && to <= -59 || from >= 199 && to >= 199 || from <= -59 && to <= -59), JSON.stringify(jumps(across)));
+  assert.equal(Math.round(across.at(-1)!), 70, "and it ends where it began");
+  assert.ok(Math.max(...drift({ distance: 25 })) <= 95.01);
+  assert.ok(Math.min(...drift({ distance: 25, angle: 180 })) >= 44.99);
+});
+
+test("a lag holds back a track as well as a beat", () => {
+  const first = (lag?: Record<string, number>) => sample(built(box({ motions: { go: { lag, tracks: { "body.x": [[0, 0], [0.4, 40, "linear"]] } } } })).motions[0].tracks[0].keys, 0.2);
+  assert.deepEqual([first(), first({ body: 0.1 })].map((v) => Math.round(v as number)), [20, 10]);
 });
 
 test("a drive fills numbered parts one after another, and a tap can set a part's own number", () => {

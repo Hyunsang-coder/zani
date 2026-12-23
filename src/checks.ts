@@ -3,7 +3,7 @@ import { textBox } from "./canvas.ts";
 import { PROPS } from "./compile.ts";
 import { TRAVEL } from "./doc.ts";
 import type { Doc } from "./doc.ts";
-import { bounds, contains } from "./path.ts";
+import { bounds, contains, flatten } from "./path.ts";
 import type { Box } from "./path.ts";
 import { Player, TICK, solo } from "./player.ts";
 import type { Problem, Rig } from "./source.ts";
@@ -27,11 +27,11 @@ export function checkMotion(doc: Doc, rig: Rig = {}): Problem[] {
     const run = watch(new Player(solo(doc, m)), motion.duration);
     offCanvas(doc, run, report);
     jumps(doc, run, report);
-    slides(doc, run, planted, report);
     stretches(doc, run, report);
     gaps(doc, run, report);
     if (motion.loop) loops(doc, m, report);
     const hint = (message: string) => problems.push({ level: "hint", path: ["motions", motion.id], message });
+    slides(doc, m, run, planted, report, hint);
     if (!motion.loop && rig.root !== undefined) windUp(doc, run, find(rig.root), hint);
     twins(doc, run, hint);
     hides(doc, run, hint);
@@ -145,13 +145,23 @@ const at = (t: number) => `${t.toFixed(2)}s`;
 function offCanvas(doc: Doc, run: Watched, report: Report) {
   const [w, h] = doc.size;
   const worst = new Map<string, { by: number; part: string; time: number; text: boolean }>();
+  const past = (outline: number[][]) => {
+    const box = bounds(outline);
+    return { left: -box.minX, top: -box.minY, right: box.maxX - w, bottom: box.maxY - h };
+  };
+  const rest = atRest(doc);
+  // What is drawn over an edge, such as a hill that can slide, or goes right out of the picture, is meant to.
+  const drawn = doc.parts.map((p, i) => (p.paths ? past(outlineOf(rest, i)) : undefined));
+  const gone = doc.parts.map((_, i) => run.outlines.some((parts) => {
+    if (!parts[i].length) return false;
+    const { left, top, right, bottom } = past(parts[i]);
+    return Math.min(left, right) < -w || Math.min(top, bottom) < -h;
+  }));
   run.outlines.forEach((parts, f) =>
     parts.forEach((outline, i) => {
-      if (!outline.length || doc.parts[i].clip) return;
-      const box = bounds(outline);
-      const over = { left: -box.minX, top: -box.minY, right: box.maxX - w, bottom: box.maxY - h };
-      for (const [side, by] of Object.entries(over))
-        if (by > 1 && by > (worst.get(side)?.by ?? 0)) worst.set(side, { by, part: doc.parts[i].id, time: run.times[f], text: !!doc.parts[i].text });
+      if (!outline.length || doc.parts[i].clip || gone[i]) return;
+      for (const [side, by] of Object.entries(past(outline)) as [keyof NonNullable<(typeof drawn)[number]>, number][])
+        if (by > 1 && !((drawn[i]?.[side] ?? 0) > 1) && by > (worst.get(side)?.by ?? 0)) worst.set(side, { by, part: doc.parts[i].id, time: run.times[f], text: !!doc.parts[i].text });
     }),
   );
   for (const [side, { by, part, time, text }] of worst) {
@@ -160,6 +170,9 @@ function offCanvas(doc: Doc, run: Watched, report: Report) {
     report(`"${part}" goes ${Math.round(by)} units past the ${side} edge of the canvas at ${at(time)}. ${text ? `Give the text a "width" to shrink into. ` : ""}To make room, add ${room} to the ${side === "top" || side === "bottom" ? "height" : "width"} in "size"${more}. If it is meant to leave, give it a "clip" to leave through`);
   }
 }
+
+/** Everything where it was drawn, with nothing playing. */
+const atRest = (doc: Doc) => new Player({ ...doc, layers: [], drives: [] });
 
 /** The box that everything stays inside, whatever it plays. */
 export function reach(doc: Doc): Box {
@@ -173,38 +186,68 @@ function jumps(doc: Doc, run: Watched, report: Report) {
     const [a, b] = [run.world[f - 1], run.world[f]];
     return Math.hypot(b[o + 4] - a[o + 4], b[o + 5] - a[o + 5]) + 40 * Math.hypot(b[o] - a[o], b[o + 1] - a[o + 1]);
   };
-  const seen = new Set<number>();
+  // A key that holds and then switches says so. It is how a wave starts over, and how a cloud gets back to the other side.
+  const seen = new Set(doc.motions.flatMap((m) => m.tracks.filter(({ slot, keys }) => doc.slots[slot].prop <= 1 && keys.some((k, n) => n && k.e?.length === 0 && k.v !== keys[n - 1].v)).map(({ slot }) => doc.slots[slot].part)));
   for (let f = 2; f < run.world.length - 1; f++) {
     for (const i of doc.order) {
-      if (seen.has(i)) continue;
+      if (seen.has(i) || [...seen].some((s) => isUnder(doc, i, s))) continue;
       const step = moved(f, i * 6);
       if (step < limit || moved(f - 1, i * 6) > step / 4 || moved(f + 1, i * 6) > step / 4) continue;
       if (!run.seen[f - 1][i] || !run.seen[f][i]) continue;
-      // A child carried by a jumping parent is not a second problem.
-      if (![...seen].some((s) => isUnder(doc, i, s))) report(`"${doc.parts[i].id}" jumps in a single frame at ${at(run.times[f])}. Give it time to get there, or add an ease`);
+      report(`"${doc.parts[i].id}" jumps in a single frame at ${at(run.times[f])}. Give it time to get there, or add an ease`);
       seen.add(i);
     }
   }
 }
 
-function slides(doc: Doc, run: Watched, planted: number[], report: Report) {
-  for (const i of planted) {
-    const o = i * 6;
-    const ground = run.world[0][o + 5];
-    let slide = 0;
-    let from = 0;
+/** What a foot stands on: points of its outline, and of everything in it, around its pivot. */
+function soleOf(doc: Doc, rest: Player, foot: number): number[][] {
+  const [a, b, c, d, x, y] = rest.world.subarray(foot * 6, foot * 6 + 6);
+  const size = a * d - b * c;
+  const points = doc.parts.flatMap(({ paths }, i) => (paths && (i === foot || isUnder(doc, i, foot)) ? rest.outline(i).flatMap((contour) => {
+    const pts = flatten(contour);
+    return Array.from({ length: pts.length / 2 }, (_, k) => [pts[k * 2] - x, pts[k * 2 + 1] - y]);
+  }) : []));
+  return size && points.length ? points.map(([px, py]) => [(d * px - c * py) / size, (a * py - b * px) / size]) : [[0, 0]];
+}
+
+function slides(doc: Doc, m: number, run: Watched, planted: number[], report: Report, hint: Report) {
+  const rest = atRest(doc);
+  const feet = planted.map((i) => {
+    const sole = soleOf(doc, rest, i);
+    const point = (world: Float64Array, [x, y]: number[]) => {
+      const [a, b, c, d, e, f] = world.subarray(i * 6, i * 6 + 6);
+      return [a * x + c * y + e, b * x + d * y + f];
+    };
+    const lowest = (world: Float64Array) => sole.reduce((low, p) => (point(world, p)[1] > point(world, low)[1] ? p : low));
+    const ground = point(rest.world, lowest(rest.world))[1];
     let sunk = 0;
+    const slips: { time: number; by: number }[] = [];
     for (let f = 1; f < run.world.length; f++) {
-      const [x, y, px] = [run.world[f][o + 4], run.world[f][o + 5], run.world[f - 1][o + 4]];
-      sunk = Math.max(sunk, y - ground);
-      if (Math.abs(y - ground) < 1 && Math.abs(x - px) > 0.2) {
-        if (!slide) from = run.times[f - 1];
-        slide += Math.abs(x - px);
-      }
+      const low = lowest(run.world[f]);
+      const [x, y] = point(run.world[f], low);
+      // A foot that turns where it stands dips a corner, which hardly shows.
+      const whole = run.world[f][i * 6 + 5] - rest.world[i * 6 + 5];
+      sunk = Math.max(sunk, y - ground > Math.max(...doc.size) * 0.012 ? y - ground : whole);
+      const [px, py] = point(run.world[f - 1], low);
+      if (Math.abs(y - ground) < 1 && Math.abs(py - ground) < 1) slips.push({ time: run.times[f - 1], by: x - px });
     }
-    if (slide > Math.max(3, Math.max(...doc.size) * 0.004)) report(`"${doc.parts[i].id}" slides ${Math.round(slide)} units along the ground from ${at(from)}. Lift it to move it, or keep it still`);
-    if (sunk > 2) report(`"${doc.parts[i].id}" sinks ${Math.round(sunk)} units below the ground`);
+    return { id: doc.parts[i].id, sunk, slips };
+  });
+  // On a walk that stays in its place, the ground is what goes back, as steadily as the feet on it.
+  const pace = feet.flatMap(({ slips }) => slips.map(({ by }) => by)).toSorted((a, b) => a - b);
+  const usual = pace[pace.length >> 1] ?? 0;
+  const walks = doc.motions[m].loop && Math.abs(usual) > 0.2 && pace.filter((by) => Math.abs(by - usual) < Math.abs(usual) * 0.2).length > pace.length * 0.7;
+  const ground = walks ? usual : 0;
+  const { duration } = doc.motions[m];
+  const distance = Math.round((Math.abs(ground) / FRAME) * duration);
+  for (const { id, sunk, slips } of feet) {
+    const off = slips.filter(({ by }) => Math.abs(by - ground) > Math.max(0.2, Math.abs(ground) * 0.2));
+    const slide = off.reduce((sum, { by }) => sum + Math.abs(by - ground), 0);
+    if (slide > Math.max(3, Math.max(...doc.size) * 0.004, distance * 0.06)) report(`"${id}" slides ${Math.round(slide)} units along the ground from ${at(off[0].time)}. Lift it to move it, or keep it still`);
+    if (sunk > 2) report(`"${id}" sinks ${Math.round(sunk)} units below the ground`);
   }
+  if (walks) hint(`walks in its place. The ground should go ${ground < 0 ? "left" : "right"} by ${distance} units every ${duration}s, or the whole picture the other way`);
 }
 
 function stretches(doc: Doc, run: Watched, report: Report) {

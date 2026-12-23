@@ -2,7 +2,7 @@ import { DRIVEN, END, MORPH, NUMBER, OPACITY, TRAVEL } from "./doc.ts";
 import type { Condition, Doc, Key, Limb, Motion, Paint, Part, Slot, Text } from "./doc.ts";
 import { borrow, turn } from "./moves.ts";
 import type { Line, Loan } from "./moves.ts";
-import { along, bounds, contains, ellipse, join, limbCurve, measure, parsePath, rect, reflect, shut, subdivide } from "./path.ts";
+import { along, bounds, contains, ellipse, flatten, join, limbCurve, measure, parsePath, rect, reflect, shut, subdivide } from "./path.ts";
 import type { Contour } from "./path.ts";
 import { TICK, sample } from "./player.ts";
 import type { Along, Beat, Path, Pose, Problem, Rig, Shape, Source, SourceCondition, SourceDrive, SourceEase, SourcePaint, SourcePart, SourceTap, SourceText, Vec } from "./source.ts";
@@ -18,12 +18,12 @@ const HOSE_JIGGLE = { stiffness: 150, damping: 9, amount: 0.1, limit: 10 };
 
 const FIELDS = {
   file: "format name size colors use axis parts looks rig motions inputs layers drives taps",
-  part: "id parent pivot tip offset shape evenOdd fill stroke opacity clip morphs bones limb hose route mirror jiggle text repeat",
+  part: "id parent pivot tip offset rotate shape evenOdd fill stroke opacity clip morphs bones limb hose route mirror jiggle text repeat",
   text: "value at size weight font align width lines valign decimals max zero",
   stroke: "color width cap join dash",
   limb: "from to bend slack",
   hose: "path width joints bend soft",
-  route: "path turn",
+  route: "path along turn",
   repeat: "times by",
   along: "along span width ends open",
   look: "show pose",
@@ -31,7 +31,7 @@ const FIELDS = {
   jiggle: "stiffness damping amount limit",
   rig: "root body eyes feet shadow",
   motion: "loop alternate duration look lag stagger beats tracks essential needs",
-  beat: "do pose at for ease lag stagger part amount height angle times look send",
+  beat: "do pose at for ease lag stagger part amount height angle distance times look send",
   layer: "start states on when",
   state: "motion then fade on when",
   when: "input is above below rises falls to",
@@ -232,13 +232,13 @@ class Compiler {
         const { joints, end, points } = this.hose(part, path, flipped);
         const jiggle = part.jiggle === true ? HOSE_JIGGLE : part.jiggle && { ...HOSE_JIGGLE, ...part.jiggle };
         joints.forEach((id, k) => add({
-          id, parent: k ? joints[k - 1] : part.parent, pivot: points[k], tip: points[k + 1], ...(k === 0 && { offset: part.offset, opacity: part.opacity, route: part.route }),
+          id, parent: k ? joints[k - 1] : part.parent, pivot: points[k], tip: points[k + 1], ...(k === 0 && { offset: part.offset, rotate: part.rotate, opacity: part.opacity, route: part.route }),
           // Close to the root a limb is held firmly, so only the rest of it swings.
           ...(k > joints.length / 4 && { jiggle }),
         }, path, flipped));
         add({ id: end, parent: joints.at(-1), pivot: points.at(-1) }, path, flipped);
         const drawn = part.fill || part.stroke ? { along: part.id, width: part.hose.width } : undefined;
-        part = { ...part, parent: joints[0], pivot: points[0], offset: undefined, opacity: undefined, route: undefined, jiggle: undefined, shape: part.shape ?? drawn };
+        part = { ...part, parent: joints[0], pivot: points[0], offset: undefined, rotate: undefined, opacity: undefined, route: undefined, jiggle: undefined, shape: part.shape ?? drawn };
       }
       add(part, path, flipped);
     };
@@ -268,7 +268,7 @@ class Compiler {
       addAll({
         ...part, id: swap(part.id),
         ...(part.parent !== undefined && { parent: swap(part.parent) }), ...(part.clip !== undefined && { clip: swap(part.clip) }),
-        ...(part.pivot && { pivot: across(part.pivot) }), ...(part.tip && { tip: across(part.tip) }), ...(isVec(part.offset) && { offset: [-part.offset[0], part.offset[1]] as Vec }),
+        ...(part.pivot && { pivot: across(part.pivot) }), ...(part.tip && { tip: across(part.tip) }), ...(isVec(part.offset) && { offset: [-part.offset[0], part.offset[1]] as Vec }), ...(part.rotate && { rotate: -part.rotate }),
         ...(part.bones && { bones: part.bones.map(swap) }),
         ...(isAlong(part.shape) && { shape: { ...part.shape, along: swap(part.shape.along) } }),
         ...(part.limb && { limb: { ...part.limb, from: across(part.limb.from), to: swap(part.limb.to), bend: part.limb.bend === -1 ? 1 : -1 } }),
@@ -456,9 +456,11 @@ class Compiler {
   private route(i: number): Contour {
     const { route } = this.sources[i];
     const at = [...this.paths[i], "route"];
-    if (!isObject(route)) this.stop(at, 'must be {"path": SVG path data for the way to go}, with "turn": true to face along it');
+    if (!isObject(route)) this.stop(at, 'must be {"path": SVG path data for the way to go} or {"along": the part that is the way}, with "turn": true to face along it');
     this.fields(route, at, "route");
-    const contours = this.shape(route!.path, [...at, "path"]);
+    const way = route.along === undefined ? undefined : this.sources[this.part(route.along, [...at, "along"])];
+    if (way && !way.shape) this.stop([...at, "along"], `"${route.along}" has no shape to travel along`);
+    const contours = this.shape((way?.shape ?? route.path)!, [...at, way ? "along" : "path"]);
     if (contours.length !== 1) this.stop([...at, "path"], "must be one line without gaps");
     return shut((this.flipped.has(i) ? reflect(contours, this.axis) : contours)[0]);
   }
@@ -505,6 +507,9 @@ class Compiler {
     const from = parent < 0 ? [0, 0] : this.pivots[parent];
     const out: Part = { id: part.id, parent, x: round(pivot[0] - from[0]), y: round(pivot[1] - from[1]), opacity: part.opacity ?? 1 };
     this.parts[i] = out;
+    if (part.rotate !== undefined && !Number.isFinite(part.rotate)) this.error([...path, "rotate"], "must be a number of degrees: how far it is turned at rest");
+    if (part.rotate) out.rotate = part.rotate;
+    if (part.rotate && (part.bones || part.limb)) this.error([...path, "rotate"], "turns a part that keeps its shape. This one bends, so turn what it hangs on");
     if (part.route) out.route = this.walk(i);
     this.morphNames[i] = Object.keys(part.morphs ?? {});
 
@@ -741,7 +746,7 @@ class Compiler {
   private checkRig() {
     const { rig = {} } = this.src;
     const found = (...ids: string[]) => ids.filter((id) => this.index.has(id));
-    const [eyes, feet] = [found("eyes").length ? ["eyes"] : found("eyeL", "eyeR"), found("footL", "footR")];
+    const [eyes, feet] = [found("eyes").length ? ["eyes"] : found("eyeL", "eyeR"), found("footL", "footR").length ? found("footL", "footR") : found("nearFoot", "farFoot")];
     this.fields(rig, ["rig"], "rig");
     this.rig = { root: found("root")[0], body: found("body")[0], shadow: found("shadow")[0], ...(eyes.length && { eyes }), ...(feet.length && { feet }), ...rig };
     for (const role of ["root", "body", "shadow"] as const) if (rig[role] !== undefined) this.part(rig[role], ["rig", role]);
@@ -760,7 +765,9 @@ class Compiler {
     const switches = new Map<string, [time: number, look: string][]>();
     const row = this.row([...(source.beats ?? []).flatMap(movers), ...Object.keys(source.tracks ?? {})]);
     this.checkStagger(source.stagger, row, path);
-    const lags = new Map([...this.hoses.keys()].flatMap((hose) => [...this.trail({ [hose]: HOSE_LAG }, path)]).concat([...this.trail(source.lag, [...path, "lag"])]));
+    const behind = this.trail(source.lag, [...path, "lag"]);
+    // Raw keys say exactly when, so what hoses do by themselves is only for beats.
+    const lags = new Map([...this.hoses.keys()].flatMap((hose) => [...this.trail({ [hose]: HOSE_LAG }, path)]).concat([...behind]));
     const loop = source.loop ?? false;
     let clock = 0;
     let end = 0;
@@ -831,7 +838,7 @@ class Compiler {
       // A verb with a peak goes on after its pose is reached, so it has to know about the pose first.
       if (verb?.peak) pose();
       if (verb) {
-        for (const field of ["amount", "height", "angle", "times"] as const)
+        for (const field of ["amount", "height", "angle", "distance", "times"] as const)
           if (beat[field] !== undefined && !(field in verb.options))
             this.warn([...at, field], `"${beat.do}" ignores "${field}"${Object.keys(verb.options).length ? `. It takes ${Object.keys(verb.options).join(", ")}` : ""}`);
         if (beat.ease !== undefined && !beat.pose && !verb.eased) this.warn([...at, "ease"], `"${beat.do}" has an ease of its own and ignores this one`);
@@ -859,9 +866,12 @@ class Compiler {
           displaced: () => [...tracks].filter(([p, keys]) => !p.endsWith(".number") && Math.abs(keys.at(-1)!.v - this.rest(p)) > 1e-6).map(([p]) => p),
           rest: (p) => this.rest(p),
           lap: (p) => this.lap(p),
+          outOfSight: (part, angle) => this.outOfSight(this.index.get(part)!, angle),
+          foot: (part) => this.foot(this.index.get(part)!, at),
         };
-        const options = { amount: 0, height: 0, angle: 0, times: 1, ...verb.options, ...defined(beat) };
+        const options = { amount: 0, height: 0, angle: 0, distance: 0, times: 1, ...verb.options, ...defined(beat) };
         options.height *= this.loan?.scale ?? 1;
+        options.distance *= this.loan?.scale ?? 1;
         for (const { parts, sign } of this.targets(beat, verb.needs, at)) verb.run(stage, { ...options, angle: options.angle * sign }, start, until, parts);
       }
       if (!verb?.peak) pose();
@@ -870,7 +880,7 @@ class Compiler {
     };
     source.beats?.forEach(play);
     for (const keys of Object.values(source.tracks ?? {})) if (Array.isArray(keys)) for (const [t] of keys) end = Math.max(end, t);
-    if (!loop && source.tracks) end += Math.max(0, ...[...row.keys()].map((id) => wait(row, id, source.stagger)));
+    if (!loop && source.tracks) end += Math.max(0, ...[...row.keys()].map((id) => wait(row, id, source.stagger)), ...Object.keys(source.tracks).flatMap((name) => this.sides(name.split(".")[0], path).map(({ id }) => behind.get(id) ?? 0)));
     const half = source.duration ?? end;
     if (source.alternate) {
       clock = half;
@@ -899,7 +909,7 @@ class Compiler {
             if (!Number.isFinite(t) || !Number.isFinite(v)) this.stop([...at, k], "must be [time, value] or [time, value, ease]");
             if (k && t <= keys[k - 1][0]) this.stop([...at, k], "keys must be in time order");
             if (ease !== undefined) this.checkEase(ease, [...at, k, 2]);
-            return makeKey(t + turn + wait(row, prop.split(".")[0], source.stagger), v * by, ease ?? "inOut");
+            return makeKey(t + turn + wait(row, prop.split(".")[0], source.stagger) + (behind.get(prop.split(".")[0]) ?? 0), v * by, ease ?? "inOut");
           }).filter((k) => !before.length || k.t > before.at(-1)!.t + 1e-6)));
         }
       }
@@ -1033,6 +1043,36 @@ class Compiler {
   private lap(prop: string): number {
     const [part, name] = prop.split(".");
     return name === "rotate" ? 360 : name === "travel" && this.parts[this.index.get(part)!].route?.closed ? 1 : 0;
+  }
+
+  private foot(i: number, path: Path): ReturnType<Stage["foot"]> {
+    const under = (k: number): boolean => k >= 0 && (k === i || under(this.parts[k].parent));
+    const sole = this.parts.flatMap(({ paths }, k) => (!paths || !under(k) ? [] : paths.flatMap((c) => {
+      const pts = flatten(c.pts);
+      return Array.from({ length: pts.length / 2 }, (_, n): Vec => [pts[n * 2] + this.pivots[k][0] - this.pivots[i][0], pts[n * 2 + 1] + this.pivots[k][1] - this.pivots[i][1]]);
+    })));
+    if (!sole.length) this.stop([...path, "do"], `"${this.parts[i].id}" has no shape, so there is no telling how it rolls over the ground`);
+    const limb = this.limbs.find((l) => l.target === i);
+    if (!limb) return { sole };
+    const [hip, ankle] = [this.pivots[limb.upper], this.pivots[i]];
+    return { sole, hip: [hip[0] - ankle[0], hip[1] - ankle[1]], leg: limb.lengths[0] + limb.lengths[1] };
+  }
+
+  /** How far a part has to go in a direction until none of it is on the canvas any more. */
+  private outOfSight(part: number, angle: number): number {
+    const under = (i: number): boolean => i >= 0 && (i === part || under(this.parts[i].parent));
+    const drawn = this.parts.flatMap(({ paths, skin, fill, stroke }, i) => {
+      if (!paths || !(fill || stroke) || !under(i)) return [];
+      const box = bounds(paths.map((c) => c.pts));
+      const [[x, y], pen] = [skin ? [0, 0] : this.pivots[i], (stroke?.width ?? 0) / 2];
+      return [[box.minX + x - pen, box.minY + y - pen, box.maxX + x + pen, box.maxY + y + pen]];
+    });
+    const [dx, dy] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)].map((v) => round(v, 6));
+    const [w, h] = this.src.size;
+    const leave = (d: number, low: (b: number[]) => number, high: (b: number[]) => number, size: number) =>
+      d > 0 ? Math.max(...drawn.map((b) => (size - low(b)) / d)) : d < 0 ? Math.max(...drawn.map((b) => high(b) / -d)) : Infinity;
+    // A little further, for whatever leans or bobs on the way.
+    return Math.max(0, Math.min(leave(dx, (b) => b[0], (b) => b[2], w), leave(dy, (b) => b[1], (b) => b[3], h))) + Math.max(w, h) * 0.02;
   }
 
   /** Whether a part goes all the way round, and so ends where it began. */

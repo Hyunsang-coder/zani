@@ -28,6 +28,8 @@ export interface Part {
   x: number;
   y: number;
   opacity: number;
+  /** Degrees it is turned at rest. */
+  rotate?: number;
   /** Relative to the pivot, or in canvas space when `skin` is set. */
   paths?: { closed: boolean; pts: number[] }[];
   /** Per morph, per contour: offsets added to `pts`. */

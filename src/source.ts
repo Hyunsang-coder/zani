@@ -98,6 +98,8 @@ export interface SourcePart {
   text?: SourceText;
   /** Nudges the part and its children without redrawing them. */
   offset?: Vec;
+  /** Degrees it is turned at rest, clockwise around its pivot. It and its children are drawn as if it were upright. */
+  rotate?: number;
   /** For a name that ends in "#": how many to make, numbered from 1, and how far each is from the one before. Parts whose parent repeats follow by themselves. */
   repeat?: { times: number; by?: Vec };
   shape?: Shape;
@@ -113,8 +115,8 @@ export interface SourcePart {
   /** A two-bone arm or leg from a point on the parent to a hand or foot part. */
   limb?: { from: Vec; to: string; bend?: 1 | -1; slack?: number };
   hose?: Hose;
-  /** A line for the part to travel along, which its "travel" property moves it over from 0 to 1. It starts at the pivot. */
-  route?: { path: Shape; turn?: boolean };
+  /** A line for the part to travel along, which its "travel" property moves it over from 0 to 1. It starts at the pivot. {"along": "way"} takes the shape of another part. */
+  route?: { path?: Shape; along?: string; turn?: boolean };
   /** "twin": a second part on the other side, named R where this one is named L. "join": the other half of this shape. */
   mirror?: "twin" | "join";
   jiggle?: boolean | { stiffness?: number; damping?: number; amount?: number; limit?: number };
@@ -145,6 +147,7 @@ export interface Beat {
   amount?: number;
   height?: number;
   angle?: number;
+  distance?: number;
   times?: number;
   /** A name sent to the app when the beat starts, to time a sound or a haptic by. */
   send?: string;

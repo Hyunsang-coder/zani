@@ -458,7 +458,7 @@ export class Player {
       const [along, down, round] = part.route ? follow(part.route, p[TRAVEL]) : [0, 0, 0];
       const [lx, ly] = [part.x + p[X] + along, part.y + p[Y] + down];
       const [px, py] = [a * lx + c * ly + tx, b * lx + d * ly + ty];
-      let turn = ((p[ROTATE] + round) * Math.PI) / 180;
+      let turn = (((part.rotate ?? 0) + p[ROTATE] + round) * Math.PI) / 180;
       if (part.jiggle) turn += this.swing(this.jiggles[jiggle++], px, py, Math.atan2(b, a), turn);
       const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
       world[o] = (a * cos + c * sin) * p[SCALE_X];
