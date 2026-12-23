@@ -18,10 +18,12 @@ import { VERBS } from "./verbs.ts";
 
 const HELP = `zani: character animation that agents can write, see and fix
 
-  zani art <file> [--for biped|pet|side|scene]  See what in a drawing will get in the way of moving it
+  zani art <file> [--for biped|pet|side|quadruped|scene]
+                                                See what in a drawing will get in the way of moving it
   zani import <art.svg> [-o file.motion.json]   Turn an SVG into parts, and say the same
       --into file.motion.json   Put a new version of the drawing into a file that is rigged already, and keep the rig and the motions
-  zani rig <file> --for biped|pet|side          Give a drawing whose pieces are named its joints, so that it can move at once
+  zani rig <file> --for biped|pet|side|quadruped
+                                                Give a drawing whose pieces are named its joints, so that it can move at once
       --part child           The group that is the character, if there is a scene around it. For zani art as well
   zani check <file> [--json]                    Validate, then play every motion looking for mistakes
   zani export <file> --motion <name> [-o sheet.png]   Write a transparent sprite sheet and sheet.atlas.json
@@ -140,7 +142,7 @@ if (values.help || !command) {
   if (!isSvg && command === "import") fail(`${file} is not an SVG file`);
   const { source, parts, warnings, viewBox } = isSvg ? importSvg(text, basename(file, ".svg")) : { source: text, parts: [], warnings: [], viewBox: undefined };
   const kind = values.for;
-  if (kind !== undefined && kind !== "biped" && kind !== "pet" && kind !== "side" && kind !== "scene") fail('--for must be "biped", "pet", "side" (a character from the side) or "scene"');
+  if (kind !== undefined && kind !== "biped" && kind !== "pet" && kind !== "side" && kind !== "quadruped" && kind !== "scene") fail('--for must be "biped", "pet", "side" (a character from the side), "quadruped" (an animal on four legs, from the side) or "scene"');
   if (values.into && command === "import") {
     const target = load(readFileSync(values.into, "utf8"), false, values.into);
     if (!target.doc) {
@@ -170,10 +172,10 @@ if (values.help || !command) {
   else {
     if (!art.doc) print(art);
     else if (!warnings.length && !advice.length) console.log("Nothing in the drawing stands in the way.");
-    if (!kind) console.log("There is more to check if you say what it is: --for biped, pet, side (a character seen from the side) or scene.");
+    if (!kind) console.log("There is more to check if you say what it is: --for biped, pet, side (a character seen from the side), quadruped (an animal on four legs, seen from the side) or scene.");
   }
 } else if (command === "rig") {
-  if (values.for !== "biped" && values.for !== "pet" && values.for !== "side") fail('say what it is: --for biped, --for pet, or --for side for a person seen from the side');
+  if (values.for !== "biped" && values.for !== "pet" && values.for !== "side" && values.for !== "quadruped") fail('say what it is: --for biped, --for pet, --for side for a person seen from the side, or --for quadruped for an animal on four legs seen from the side');
   const text = readFileSync(file, "utf8");
   const isSvg = /<svg[\s>]/.test(text);
   let art = load(isSvg ? importSvg(text, basename(file, ".svg")).source : text, false, file);

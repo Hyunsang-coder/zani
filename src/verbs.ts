@@ -1,4 +1,4 @@
-import type { Beat, Rig, SourceEase } from "./source.ts";
+import type { Beat, Rig, SourceEase, Vec } from "./source.ts";
 
 /** The parts that a name such as "dot#" stands for: dot1, dot2 and so on, in the order of their numbers. */
 export function numbered(name: string, ids: Iterable<string>): string[] {
@@ -24,8 +24,20 @@ export interface Stage {
   lap(prop: string): number;
   /** How far a part has to go in a direction, in degrees, until it has left the canvas. */
   outOfSight(part: string, angle: number): number;
-  /** The outline of a foot around its pivot, and where its leg starts and how long that is, if it has one. */
-  foot(part: string): { sole: [number, number][]; hip?: [number, number]; leg?: number };
+  /**
+   * The outline of a foot around its pivot, and where its leg starts and how long that is, if it has one.
+   * All places are measured from the pivot of the foot.
+   */
+  foot(part: string): {
+    sole: Vec[];
+    hip?: Vec;
+    leg?: number;
+    /** An animal's hind foot goes on up to a heel, where its leg ends. This is the bone in between. */
+    heel?: { id: string; top: Vec };
+    /** The half of the back that the leg hangs on, if there is one between it and the body. */
+    on?: { id: string; at: Vec };
+    body?: Vec;
+  };
 }
 
 export interface Verb {
@@ -92,16 +104,28 @@ interface Gait {
   bob: number;
   /** When the body is lowest: this long after a foot comes down, as a share of a round. */
   low: number;
+  /** When each foot comes down, as a share of a round. Default: one after the other, at even times. */
+  falls?: number[];
+  /** How many degrees the body rocks, and each half of the back bends, and when the head is highest and the back roundest. */
+  rock?: [degrees: number, at: number];
+  arch?: [degrees: number, at: number];
 }
 
 const smooth = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
 
+/** Where a place ends up when what it is on turns around a pivot. */
+const swung = ([x, y]: Vec, [px, py]: Vec, degrees: number): Vec => {
+  const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+  return [px + (x - px) * cos - (y - py) * sin, py + (x - px) * sin + (y - py) * cos];
+};
+
 /**
- * One round of two steps on the spot, for a figure seen from the side. While a foot is down it moves
+ * One round of steps on the spot, for a figure seen from the side. While a foot is down it moves
  * back with the ground, and rolls from the heel over the toes without slipping.
  */
-const steps = ({ stance, strike, push, stride, lift, bob, low }: Gait): Verb["run"] => (stage, options, start, end, [body, ...feet]) => {
+const steps = (two: Gait, four: Gait): Verb["run"] => (stage, options, start, end, [body, ...feet]) => {
   const COUNT = 32;
+  const { stance, strike, push, stride, lift, bob, low, falls, rock = [0, 0], arch = [0, 0] } = feet.length === 4 ? four : two;
   const shapes = feet.map((id) => stage.foot(id));
   const long = Math.max(...shapes.map(({ leg, sole }) => leg ?? 3 * Math.max(...sole.map(([, y]) => y))));
   const distance = options.distance || stride * long;
@@ -147,17 +171,39 @@ const steps = ({ stance, strike, push, stride, lift, bob, low }: Gait): Verb["ru
 
   const rounds = Array.from({ length: COUNT }, (_, k) => k / COUNT);
   const wave = (p: number) => bob * long * Math.cos(4 * Math.PI * (p - low));
+  const phase = (n: number) => (falls ? 1 - falls[n] : n / feet.length);
+  const once = ([degrees, at]: [number, number], p: number) => degrees * Math.cos(2 * Math.PI * (p - at));
+  const ahead = Math.sign(shapes.reduce((sum, { sole }) => sum + Math.max(...sole.map(([x]) => x)) + Math.min(...sole.map(([x]) => x)), 0)) || 1;
+  const rocks = (p: number) => -ahead * once(rock, p);
+  // A round back brings its two ends down and closer together.
+  const bends = ({ on, hip }: (typeof shapes)[number], p: number) => (on && hip ? once(arch, p) * Math.sign(hip[0] - on.at[0]) : 0);
+  const pose = (n: number, p: number) => {
+    const { x, y, angle } = paths[n](p + phase(n));
+    const { hip, on, body: middle, heel } = shapes[n];
+    const top = hip && on && middle ? swung(swung(hip, on.at, bends(shapes[n], p)), middle, rocks(p)) : hip;
+    if (!heel || !top || !hip) return { x, y, angle, top, end: [x, y] as Vec, lean: 0 };
+    // The bone up to the heel leans the way the whole leg does, and more as the toes push off.
+    const lean = ((Math.atan2(top[0] - x, y - top[1]) - Math.atan2(hip[0], -hip[1])) * 180) / Math.PI + angle * 0.4;
+    const [dx, dy] = swung(heel.top, [0, 0], lean);
+    return { x, y, angle, top, end: [x + dx, y + dy] as Vec, lean };
+  };
   // Low enough for each leg to reach its foot all the way through.
-  const drop = Math.max(0, ...shapes.flatMap(({ hip, leg }, n) => (hip && leg ? rounds.map((p) => {
-    const { x, y } = paths[n](p + n / feet.length);
-    return y - Math.sqrt(Math.max(0, (leg * 0.998) ** 2 - (x - hip[0]) ** 2)) - hip[1] - wave(p);
-  }) : [])));
+  const drop = Math.max(0, ...shapes.flatMap(({ leg }, n) => rounds.map((p) => {
+    const { top, end: [x, y] } = pose(n, p);
+    return top && leg ? y - Math.sqrt(Math.max(0, (leg * 0.998) ** 2 - (x - top[0]) ** 2)) - top[1] - wave(p) : 0;
+  })));
+  const backs = new Map(shapes.flatMap((shape) => (shape.on && arch[0] ? [[shape.on.id, shape]] : [])));
   for (let k = 1; k <= COUNT; k++) {
     const [from, to] = [k - 1, k].map((n) => start + ((end - start) * n) / COUNT);
-    stage.to(`${body}.y`, from, to, drop + wave(k / COUNT), "linear");
+    const p = k / COUNT;
+    stage.to(`${body}.y`, from, to, drop + wave(p), "linear");
+    if (rock[0]) stage.to(`${body}.rotate`, from, to, rocks(p), "linear");
+    for (const [id, shape] of backs) stage.to(`${id}.rotate`, from, to, bends(shape, p), "linear");
     feet.forEach((foot, n) => {
-      const { x, y, angle } = paths[n](k / COUNT + n / feet.length);
+      const { x, y, angle, lean } = pose(n, p);
       for (const [prop, value] of Object.entries({ x, y, rotate: angle })) stage.to(`${foot}.${prop}`, from, to, value, "linear");
+      const { heel } = shapes[n];
+      if (heel) stage.to(`${heel.id}.rotate`, from, to, lean - angle, "linear");
     });
   }
 };
@@ -336,15 +382,21 @@ export const VERBS: Record<string, Verb> = {
     for: 0.96,
     options: { distance: 0, height: 0 },
     needs: ["body", "feet"],
-    help: "One round of two steps on the spot, seen from the side: feet that roll from heel to toe and stay with the ground, knees that bend, a body that rises and falls. Loops cleanly. The ground goes back by \"distance\" in that time, 1.9 times the length of a leg if you don't say.",
-    run: steps({ stance: 0.6, strike: 20, push: 42, stride: 1.9, lift: 0.1, bob: 0.05, low: 0.1 }),
+    help: "One round of two steps on the spot, or four with four feet, seen from the side: feet that roll from heel to toe and stay with the ground, knees that bend, a body that rises and falls. Loops cleanly. The ground goes back by \"distance\" in that time, 1.9 times the length of a leg if you don't say, and 1.5 times with four feet.",
+    run: steps(
+      { stance: 0.6, strike: 20, push: 42, stride: 1.9, lift: 0.1, bob: 0.05, low: 0.1 },
+      { stance: 0.64, strike: 8, push: 34, stride: 1.5, lift: 0.12, bob: 0.015, low: 0.1, rock: [1.2, 0.2] },
+    ),
   },
   run: {
     for: 0.6,
     options: { distance: 0, height: 0 },
     needs: ["body", "feet"],
-    help: "The same at a run: both feet leave the ground between steps. The ground goes back by \"distance\", 2.9 times the length of a leg if you don't say.",
-    run: steps({ stance: 0.36, strike: 8, push: 50, stride: 2.9, lift: 0.34, bob: 0.08, low: 0.16 }),
+    help: "The same at a run: both feet leave the ground between steps. With four feet it is a gallop, the hind feet together and then the front ones, with a back that bends. The ground goes back by \"distance\", 2.9 times the length of a leg if you don't say, and 3.2 times with four feet.",
+    run: steps(
+      { stance: 0.36, strike: 8, push: 50, stride: 2.9, lift: 0.34, bob: 0.08, low: 0.16 },
+      { stance: 0.26, strike: 4, push: 44, stride: 3.2, lift: 0.3, bob: 0.06, low: 0.14, falls: [0, 0.55, 0.1, 0.45], rock: [6, 0.17], arch: [8, 0.92] },
+    ),
   },
   drift: {
     for: 12,

@@ -6,7 +6,7 @@ import { draw } from "./canvas.ts";
 import { Player } from "./player.ts";
 import type { Source } from "./source.ts";
 
-export type Kind = "biped" | "pet" | "side";
+export type Kind = "biped" | "pet" | "side" | "quadruped";
 
 /** From the side, the left one of a pair is the far one. Everything here works with L and R, and only the names in the drawing differ. */
 export const toSides = (id: string) => id.replace(/^(near|far)(Arm|Hand|Leg|Foot)(?![a-z])/, (_, which, name) => `${name.toLowerCase()}${which === "far" ? "L" : "R"}`);

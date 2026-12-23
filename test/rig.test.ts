@@ -34,7 +34,9 @@ for (const [name, svg] of [["bear", bear], ["fox", fox], ["person", mia]]) {
     const [x, y] = source!.parts[0].offset ?? [0, 0];
     let compared = 0;
     art.parts.forEach((part, i) => {
-      const k = doc!.parts.findIndex((p) => p.id === part.id);
+      const find = (id: string) => doc!.parts.findIndex((p) => p.id === id);
+      // A shape that covers its own edge is a little smaller, and the edge is where it was.
+      const k = find(`${part.id}:edge`) < 0 ? find(part.id) : find(`${part.id}:edge`);
       if (!part.paths || !doc!.parts[k]?.paths || /^leg/.test(part.id)) return;
       // Shapes that bend are cut into shorter curves, so compare the boxes round them.
       const [a, b] = [bounds(before.outline(i)), bounds(after.outline(k))];

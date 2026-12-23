@@ -3,14 +3,17 @@ import type { Kind } from "./art.ts";
 import { reach } from "./checks.ts";
 import type { Doc } from "./doc.ts";
 import { inline, load } from "./file.ts";
-import { measure, parsePath } from "./path.ts";
+import { measure, parsePath, shut } from "./path.ts";
 import { Player } from "./player.ts";
-import type { Source, SourcePart, Vec } from "./source.ts";
+import type { Beat, Source, SourceMotion, SourcePart, Vec } from "./source.ts";
 
 /** What moves on its own, by the names a drawing gives it. */
-const PIECE = /^(shadow|torso|neck|head|tail|(arm|hand|leg|foot|ear)[LR])$/;
+const PIECE = /^(shadow|torso|neck|head|tail|(arm|hand|leg|foot|ear)[LR]|(fore|hind)(Near|Far)(Leg|Paw))$/;
 /** Names that belong to the parts added here. */
 const TAKEN = ["root", "spin", "hips", "chest", "thighL", "thighR"];
+/** The legs of an animal from the side. */
+const LEGS = ["hindFar", "foreFar", "hindNear", "foreNear"];
+const EAR = /^(ear(Near|Far)?|(near|far)Ear)$/;
 const FACES = ["calm", "happy", "laugh", "shocked", "scared", "sad", "content", "curious", "thinking", "sleepy", "yawn", "asleep"];
 /** What stands in for a face that wasn't drawn. */
 const LIKE = { laugh: "happy", scared: "shocked", content: "happy" };
@@ -50,7 +53,8 @@ export function takeOut(source: Source, id: string): { character: Source; scene:
 
 /** Turns an imported drawing whose pieces have the usual names into a character that can borrow moves. */
 export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { source: string; notes: string[] } {
-  const side = kind === "side";
+  const four = kind === "quadruped";
+  const side = kind === "side" || four;
   if (side) source = { ...source, parts: source.parts.map((p) => ({ ...p, id: toSides(p.id), ...(p.parent && { parent: toSides(p.parent) }) })) };
   const named = (text: string) => (side ? fromSides(text) : text);
   if (source.parts.some((p) => p.hose || p.limb || p.bones || p.mirror || p.id === "root")) throw new Error("this file has been rigged already");
@@ -86,8 +90,8 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   const inside = (id: string) => parts.filter((p) => p.shape && within(p, id)).map((p) => p.id);
   const within = (part: SourcePart | undefined, id: string): boolean => !!part && (part.id === id || within(byId.get(part.parent!), id));
 
-  const lacking = ["torso", "head"].filter((name) => !shapes(name).length);
-  if (lacking.length) throw new Error(`the drawing has no part called ${lacking.join(" or ")}. Name the pieces first: \`zani art\` lists them`);
+  const lacking = ["torso", "head", ...(four ? LEGS.flatMap((leg) => [`${leg}Leg`, `${leg}Paw`]) : [])].filter((name) => !shapes(name).length);
+  if (lacking.length) throw new Error(`the drawing has no part called ${lacking.join(lacking.length > 2 ? ", " : " or ")}. Name the pieces first: \`zani art\` lists them`);
 
   // What has no usual name goes with the piece it covers most.
   const pieces = [...new Set(parts.map(pieceOf))].filter((p): p is string => !!p && p !== "shadow" && shapes(p).length > 0);
@@ -123,7 +127,12 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   // A tail or a bag can pull one of these to the side, but not most of them.
   const pair = (name: string) => (has(`${name}L`) && has(`${name}R`) ? [area(mask(`${name}L`)).minX + area(mask(`${name}R`)).maxX] : []);
   const centers = [torso.minX + torso.maxX, area(maskOf("skull", inside(skull))).minX + area(maskOf("skull", inside(skull))).maxX, ...["arm", "leg", "foot"].flatMap(pair)];
-  const middle = centers.sort((a, b) => a - b)[Math.floor(centers.length / 2)] / 2;
+  const lineOf = (piece: string, near: Vec) => {
+    const [only, ...more] = shapes(piece).map((id) => byId.get(id)!);
+    return (!more.length && !only.fill && pen(only, near)) || spine(mask(piece), columns, scale, near);
+  };
+  const animal = four ? skeleton() : undefined;
+  const middle = animal?.back[0] ?? centers.sort((a, b) => a - b)[Math.floor(centers.length / 2)] / 2;
   const everything = pieces.map((p) => area(mask(p)));
   const [top, ground] = [Math.min(...everything.map((a) => a.minY)), Math.max(...everything.map((a) => a.maxY))];
   const head = area(maskOf("chin", inside("head").filter((id) => ![...behind.map((p) => p.id), "neck"].some((other) => within(byId.get(id), other)))));
@@ -135,13 +144,9 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     { id: "root", pivot: at(middle, ground) },
     { id: "spin", parent: "root", pivot: at(...center) },
     { id: "body", parent: "spin", pivot: at(middle, ground - (ground - neck) * (kind === "pet" ? 0.04 : 0.17)) },
-    { id: "hips", parent: "body", pivot: at(middle, waist), tip: at(middle, torso.maxY) },
-    { id: "chest", parent: "body", pivot: at(middle, waist), tip: at(middle, torso.minY) },
+    { id: "hips", parent: "body", pivot: at(middle, animal?.back[1] ?? waist), tip: animal ? at(...animal.legs.hindNear.hip) : at(middle, torso.maxY) },
+    { id: "chest", parent: "body", pivot: at(middle, animal?.back[1] ?? waist), tip: animal ? at(...animal.neck) : at(middle, torso.minY) },
   ];
-  const lineOf = (piece: string, near: Vec) => {
-    const [only, ...more] = shapes(piece).map((id) => byId.get(id)!);
-    return (!more.length && !only.fill && pen(only, near)) || spine(mask(piece), columns, scale, near);
-  };
   const own = new Map<string, Partial<SourcePart>>();
   /** Groups whose shapes bend, so that the group itself has nothing left to do. */
   const flat = new Map<string, Partial<SourcePart>>([["torso", { parent: "body", bones: ["hips", "chest"] }]]);
@@ -164,6 +169,16 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     flat.set(id, { parent, bones: [id] });
     const hand = `hand${id.at(-1)}`;
     if (has(hand)) own.set(hand, { parent: id, pivot: at(...line.at(-1)!) });
+  }
+
+  for (const [name, { hip, hock, ankle }] of Object.entries(animal?.legs ?? {})) {
+    const [leg, paw, bones, heel] = ["Leg", "Paw", "Bones", "Heel"].map((part) => `${name}${part}`);
+    const on = hock ? "hips" : "chest";
+    handles.push({ id: bones, parent: on, limb: { from: at(...hip), to: hock ? `${name}Hock` : paw, bend: 1, slack: hock ? 0.05 : 0.015 } });
+    // A hind leg has a knee that points forwards and a heel that points back, high above the paw.
+    if (hock) handles.push({ id: heel, parent: paw, pivot: at(...ankle), tip: at(...hock) }, { id: `${name}Hock`, parent: heel, pivot: at(...hock) });
+    own.set(paw, { parent: "spin", pivot: at(...ankle) });
+    flat.set(leg, { parent: on, bones: [`${bones}:upper`, `${bones}:lower`, ...(hock ? [heel] : [])] });
   }
 
   for (const which of ["L", "R"]) {
@@ -222,7 +237,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   const tall = face.maxY - face.minY;
   const rest = faces.includes("calm") ? box("calm") : undefined;
   group("face", rest ? (rest.minY + rest.maxY) / 2 : face.minY + tall * 0.58);
-  own.set("head", { parent: "chest", pivot: at(middle, neck), ...(!side && { turn: ball() }) });
+  own.set("head", { parent: "chest", pivot: animal ? at(...animal.neck) : at(middle, neck), ...(!side && { turn: ball() }) });
   for (const id of ["face", "front", "fringe"]) if (byId.has(id)) own.set(id, { parent: "head" });
   for (const [id, depth] of [["ears", EARS], ["hairBack", BEHIND]] as const) if (byId.has(id)) own.set(id, { parent: "head", ...(!side && { depth }) });
   if (has("neck")) own.set("neck", { parent: "chest" });
@@ -235,6 +250,12 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     if (/^ear[LR]$/.test(part.id)) {
       const [root, tip] = ends(mask(part.id), maskOf("skull", inside(skull)), columns, scale, [middle, (face.minY + face.maxY) / 2]);
       own.set(part.id, { parent: kind === "pet" ? "head" : group("ears", face.minY + tall * 0.4), ...(!side && { depth: EARS }), pivot: at(...root), tip: at(...tip), jiggle: { stiffness: 240, damping: 11, amount: 0.35, limit: 16 } });
+      continue;
+    }
+    if (four && EAR.test(part.id)) {
+      // It hangs or stands from its end at the crown.
+      const { points } = spine(maskOf(`only ${part.id}`, inside(part.id)), columns, scale, [(face.minX + face.maxX) / 2, face.minY]);
+      own.set(part.id, { parent: "head", pivot: at(...points[1]), tip: at(...points.at(-1)!), jiggle: { stiffness: 160, damping: 9, amount: 0.4, limit: 22 } });
       continue;
     }
     const a = box(part.id);
@@ -282,7 +303,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     const shown = [...faces, "lids", "talk"].includes(part.id) ? { opacity: undefined } : {};
     if (/^leg/.test(piece) && !bent?.bones) out.push(...lines.filter((l) => part.shape && l.id.startsWith(piece)));
     else if (bent && part.id === piece && !part.shape) own.has(piece) && out.push({ id: piece, ...own.get(piece) });
-    else out.push({ ...part, pivot: bent ? undefined : part.pivot, ...(bent && part.shape ? bent : {}), ...own.get(part.id), ...shown });
+    else out.push({ ...part, pivot: bent ? undefined : part.pivot, ...(bent && part.shape ? { ...bent, edge: edgeOf(part) } : {}), ...own.get(part.id), ...shown });
     if (part.id === "head") out.push(...groups.values());
   }
 
@@ -298,6 +319,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
       ...(source.colors ? [`"colors": ${inline(source.colors)}`] : []),
       ...(eyes.length ? [named(`"rig": ${inline({ eyes })}`)] : []),
       ...(Object.keys(looks).length ? [named(`"looks": {\n${Object.entries(looks).map(([name, l]) => `    "${name}": ${inline(l)}`).join(",\n")}\n  }`)] : []),
+      ...(animal ? [`"motions": {\n    // Its own way down, worked out from its measures. "walk", "run" and the rest are borrowed.\n    "sit": ${inline(sit(animal))}\n  }`] : []),
       `"parts": [\n${scene?.behind.length ? `    // What is behind it.\n${write(scene.behind)},\n\n` : ""}    // What it turns and bends around. None of these is drawn.\n${named(write(all.slice(0, handles.length)))},\n\n    // The drawing, from back to front.\n${named(write(all.slice(handles.length)))}${scene?.before.length ? `,\n\n    // What is in front of it.\n${write(scene.before)}` : ""}\n  ]`,
     ];
     return `{\n  ${fields.join(",\n  ")}\n}\n`;
@@ -310,6 +332,94 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   const spare = Math.max(width, height) * 0.02;
   const room = [-far.minX, -far.minY, far.maxX - width, far.maxY - height].map((over) => Math.max(0, Math.ceil((over + spare) / 10) * 10));
   return { source: file(room), notes: notes.map(named) };
+
+  /** The shape that a stroke runs round, so that it doesn't show where an arm or a leg folds over itself. */
+  function edgeOf({ id, shape, fill, stroke }: SourcePart): string | undefined {
+    if (!stroke || typeof shape !== "string" || /^(torso|neck)$/.test(pieceOf(byId.get(id))!)) return;
+    if (fill) return id;
+    const outline = (d: string) => parsePath(d).flatMap((c) => Array.from({ length: 60 }, (_, k) => measure(shut(c))(k / 59)));
+    const line = outline(shape);
+    return parts.find((p) => p.parent === byId.get(id)!.parent && p.fill && !p.stroke && typeof p.shape === "string" && ((round) => line.filter(([x, y]) => round.some(([a, b]) => Math.hypot(a - x, b - y) < stroke.width)).length > line.length * 0.9)(outline(p.shape)))?.id;
+  }
+
+  /** Where an animal's legs, back and neck turn. */
+  function skeleton() {
+    const center: Vec = [(torso.minX + torso.maxX) / 2, (torso.minY + torso.maxY) / 2];
+    const shared = (a: Uint8Array, b: Uint8Array): Vec | undefined => {
+      const both = [...a.keys()].filter((k) => a[k] & b[k]);
+      return both.length ? [0, 1].map((n) => both.reduce((sum, k) => sum + ((n ? Math.floor(k / columns) : k % columns) + 0.5) / scale, 0) / both.length) as Vec : undefined;
+    };
+    const legs = Object.fromEntries(LEGS.map((name) => {
+      const long = lineOf(`${name}Leg`, center);
+      const line = trim(long.points, long.thick / 2, 0);
+      const ankle = shared(mask(`${name}Leg`), mask(`${name}Paw`)) ?? line.at(-1)!;
+      const [hip] = line;
+      if (name.startsWith("fore")) return [name, { hip, ankle, thick: long.thick }];
+      // The heel is where the leg stands out furthest to the back. A leg drawn as a straight tube has it a little below the middle.
+      const [dx, dy] = [ankle[0] - hip[0], ankle[1] - hip[1]];
+      const size = Math.hypot(dx, dy);
+      const places = line.map(([x, y]) => ({ x, y, down: ((x - hip[0]) * dx + (y - hip[1]) * dy) / size ** 2, out: ((y - hip[1]) * dx - (x - hip[0]) * dy) / size })).filter(({ down }) => down > 0.4 && down < 0.75);
+      const far = places.reduce((best, p) => (p.out > best.out ? p : best), { x: hip[0] + dx * 0.58, y: hip[1] + dy * 0.58, down: 0, out: size * 0.03 });
+      return [name, { hip, hock: [far.x, far.y] as Vec, ankle, thick: long.thick }];
+    })) as Record<string, { hip: Vec; hock?: Vec; ankle: Vec; thick: number }>;
+    const x = LEGS.reduce((sum, name) => sum + legs[name].hip[0] / 4, 0);
+    const column = [...mask("torso").keys()].filter((k) => k % columns === Math.floor(x * scale) && mask("torso")[k]).map((k) => Math.floor(k / columns) / scale);
+    const neck = shared(mask("head"), mask("torso")) ?? shared(mask("head"), mask("neck")) ?? ([box("head").minX, box("head").maxY] as Vec);
+    return { legs, neck, back: [x, column[0] + (column.at(-1)! - column[0]) * 0.4] as Vec };
+  }
+
+  /** Sits it down: the back leans until the rump is on the ground, and the hind feet lie flat up to the heel. */
+  function sit({ legs, back }: ReturnType<typeof skeleton>): SourceMotion {
+    const turned = ([x, y]: Vec, [px, py]: Vec, degrees: number): Vec => {
+      const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+      return [px + (x - px) * cos - (y - py) * sin, py + (x - px) * sin + (y - py) * cos];
+    };
+    const pixels = (piece: string) => [...mask(piece).keys()].filter((k) => mask(piece)[k]).map((k): Vec => [(k % columns) / scale, (Math.floor(k / columns) + 1) / scale]);
+    const shoulder = legs.foreNear.hip;
+    const rump = pixels("torso").filter(([x]) => x < (back[0] + legs.hindNear.hip[0]) / 2);
+    const lowest = (points: Vec[]) => points.reduce((low, [, y]) => Math.max(low, y), -Infinity);
+    /** Where something on the hips goes when they lean by so much, and the rest of the body by less. */
+    const LESS = 0.7;
+    const down = (p: Vec, lean: number) => {
+      const to = turned(back, shoulder, -lean * LESS);
+      return turned([p[0] + to[0] - back[0], p[1] + to[1] - back[1]], to, -lean);
+    };
+    let lean = 0;
+    while (lean < 70 && lowest(rump.map((p) => down(p, lean))) < ground) lean++;
+    const base = handles.find((p) => p.id === "body")!.pivot!;
+    const chest = lean * LESS;
+    const moved = turned(shoulder, base, -chest);
+    const pose: Record<string, number> = {
+      "body.x": shoulder[0] - moved[0], "body.y": shoulder[1] - moved[1], "body.rotate": -chest, "hips.rotate": chest - lean, "head.rotate": chest * 0.9,
+    };
+    for (const name of ["hindNear", "hindFar"]) {
+      const { hip, hock, ankle, thick } = legs[name];
+      const [dx, dy] = [hock![0] - ankle[0], hock![1] - ankle[1]];
+      const size = Math.hypot(dx, dy);
+      const low = Math.max(0, ground - thick * 0.45 - ankle[1]);
+      const lying = Math.atan2(low, -Math.sqrt(size ** 2 - Math.min(size, low) ** 2));
+      pose[`${name}Paw.x`] = down(hip, lean)[0] - size * 0.1 - (ankle[0] + size * Math.cos(lying));
+      pose[`${name}Heel.rotate`] = (((lying - Math.atan2(dy, dx)) * 180) / Math.PI - 360) % 360;
+    }
+    if (has("tail")) {
+      const tail = pixels("tail");
+      const root = own.get("tail")!.pivot ?? parsePath(own.get("tail")!.hose!.path as string)[0].pts.slice(0, 2) as Vec;
+      const from = down(root, lean);
+      const lying = (up: number) => lowest(tail.map((p) => turned([p[0] + from[0] - root[0], p[1] + from[1] - root[1]], from, up - lean)));
+      let up = lean * 0.3;
+      while (up < 180 && lying(up) > ground) up += 2;
+      pose["tail.rotate"] = up;
+    }
+    // The hind feet step forwards, the far one first.
+    const lift = round((ground - shoulder[1]) * 0.05);
+    const step = (name: string, start: number): Beat[] => [
+      { at: start, for: 0.12, ease: "sineOut", pose: { [`${name}Paw.y`]: -lift } },
+      { at: start + 0.26, for: 0.12, ease: "sineIn", pose: { [`${name}Paw.y`]: 0 } },
+      { at: start, for: 0.38, ease: "sine", pose: { [`${name}Paw.x`]: round(pose[`${name}Paw.x`]) } },
+    ];
+    const rest = Object.fromEntries(Object.entries(pose).filter(([prop]) => !prop.endsWith("Paw.x")).map(([prop, v]) => [prop, round(v)]));
+    return { beats: [{ for: 0.55, ease: "inOut", pose: rest }, ...step("hindFar", 0.02), ...step("hindNear", 0.14)] };
+  }
 
   /** The oval that the face fills. What stands up beside the middle of the skull, such as ears drawn in one piece with it, isn't part of it. */
   function ball(): NonNullable<SourcePart["turn"]> {

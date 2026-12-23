@@ -114,6 +114,8 @@ export interface SourcePart {
   turn?: { ball: [number, number, number, number]; skull?: string; by?: Vec };
   /** In a head that turns: 1 lies on the face, more stands out from it, and below 0 is behind the head and goes the other way. Default: that of its parent. */
   depth?: number;
+  /** The shape that this stroke is the edge of: this part itself, or another one with only a fill. Where the shape folds over itself it then covers its edge. */
+  edge?: string;
   /** Bends the shape along these parts instead of moving it rigidly. */
   bones?: string[];
   /** A two-bone arm or leg from a point on the parent to a hand or foot part. */

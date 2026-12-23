@@ -2,7 +2,7 @@ import { DRIVEN, END, MORPH, NUMBER, OPACITY, TRAVEL } from "./doc.ts";
 import type { Condition, Doc, Key, Limb, Motion, Paint, Part, Slot, Text } from "./doc.ts";
 import { borrow, turn } from "./moves.ts";
 import type { Line, Loan } from "./moves.ts";
-import { along, bounds, contains, ellipse, flatten, join, limbCurve, measure, parsePath, rect, reflect, shut, subdivide } from "./path.ts";
+import { along, bounds, contains, ellipse, flatten, inset, join, limbCurve, measure, parsePath, rect, reflect, shut, subdivide } from "./path.ts";
 import type { Contour } from "./path.ts";
 import { TICK, sample } from "./player.ts";
 import type { Along, Beat, Path, Pose, Problem, Rig, Shape, Source, SourceCondition, SourceDrive, SourceEase, SourcePaint, SourcePart, SourceTap, SourceText, Vec } from "./source.ts";
@@ -20,7 +20,7 @@ const HOSE_JIGGLE = { stiffness: 150, damping: 9, amount: 0.1, limit: 10 };
 
 const FIELDS = {
   file: "format name size colors use axis parts looks rig motions inputs layers drives taps",
-  part: "id parent pivot tip offset rotate shape evenOdd fill stroke opacity clip morphs bones limb hose route mirror jiggle text repeat turn depth",
+  part: "id parent pivot tip offset rotate shape evenOdd fill stroke opacity clip morphs bones limb hose route mirror jiggle text repeat turn depth edge",
   text: "value at size weight font align width lines valign decimals max zero",
   stroke: "color width cap join dash",
   limb: "from to bend slack",
@@ -110,6 +110,8 @@ class Compiler {
   private shifts: Vec[] = [];
   private order: number[] = [];
   private limbs: Limb[] = [];
+  /** The widths of the strokes that lie under the shapes they are the edges of. */
+  private edges = new Map<string, number>();
   private morphNames: string[][] = [];
   private slots: Slot[] = [];
 
@@ -275,6 +277,23 @@ class Compiler {
       if (part.mirror === "twin" && !part.id.endsWith("L")) this.stop([...path, "id"], `a twin is named R where this part is named L, so end the name in L: "${part.id}L"`);
     });
     const listed = this.repeated();
+    for (const line of listed.filter(({ part: { id, edge } }) => edge !== undefined && edge !== id)) {
+      const [from, to] = [listed.indexOf(line), listed.findIndex(({ part }) => part.id === line.part.edge)];
+      const shape = listed[to]?.part;
+      if (!shape) this.stop(["parts", line.i, "edge"], `no part called "${line.part.edge}"${suggest(line.part.edge!, listed.map(({ part }) => part.id))}`);
+      if (!line.part.stroke || line.part.fill || !shape.fill || shape.stroke) this.stop(["parts", line.i, "edge"], "is for a stroke without a fill, around a shape with a fill and no stroke. A shape with both names itself");
+      if (from > to) listed.splice(to, 0, ...listed.splice(from, 1));
+    }
+    // The whole shape comes first, then its edge, and a smaller one over both. Without the first the background would shine through along the edge.
+    for (const line of listed.filter(({ part }) => part.edge !== undefined)) {
+      const { part, i } = line;
+      if (!part.stroke || (part.edge === part.id && !part.fill)) this.stop(["parts", i, "edge"], `"${part.id}" has no ${part.stroke ? "fill" : "stroke"}, so it has no edge of its own to draw`);
+      for (const id of part.mirror === "twin" ? [part.edge!, `${part.edge!.slice(0, -1)}R`] : [part.edge!]) this.edges.set(id, part.stroke.width);
+      const { id, shape, hose, limb, bones = limb ? [`${id}:upper`, `${id}:lower`] : hose && [id], pivot, morphs, mirror, evenOdd, fill, stroke } = listed.find(({ part: p }) => p.id === part.edge)!.part;
+      const bent = shape && !isAlong(shape) ? (bones ? { bones } : { pivot }) : {};
+      listed.splice(listed.indexOf(line), 0, { i, part: { id: `${id}:edge`, parent: id, shape: shape ?? (hose && { along: id, width: hose.width }), ...bent, morphs, mirror, evenOdd, fill, stroke } });
+      if (part.edge === part.id) line.part = { ...part, stroke: undefined };
+    }
     const twins = new Set(listed.filter(({ part: p }) => p.mirror === "twin").map(({ part: p }) => p.id));
     // "armL:2" is a joint of the hose "armL".
     const swap = (id: string) => { const [name, joint] = id.split(":"); return twins.has(name) ? `${name.slice(0, -1)}R${joint ? `:${joint}` : ""}` : id; };
@@ -286,7 +305,7 @@ class Compiler {
         ...part, id: swap(part.id),
         ...(part.parent !== undefined && { parent: swap(part.parent) }), ...(part.clip !== undefined && { clip: swap(part.clip) }),
         ...(part.pivot && { pivot: across(part.pivot) }), ...(part.tip && { tip: across(part.tip) }), ...(isVec(part.offset) && { offset: [-part.offset[0], part.offset[1]] as Vec }), ...(part.rotate && { rotate: -part.rotate }),
-        ...(part.bones && { bones: part.bones.map(swap) }),
+        ...(part.bones && { bones: part.bones.map(swap) }), ...(part.edge && { edge: swap(part.edge) }),
         ...(isAlong(part.shape) && { shape: { ...part.shape, along: swap(part.shape.along) } }),
         ...(part.limb && { limb: { ...part.limb, from: across(part.limb.from), to: swap(part.limb.to), bend: part.limb.bend === -1 ? 1 : -1 } }),
       }, ["parts", i], true);
@@ -320,7 +339,7 @@ class Compiler {
         const [ox, oy] = isVec(part.offset) ? part.offset : [0, 0];
         return { i, part: {
           ...part, id: own(part.id), offset: [round(ox + k * dx), round(oy + k * dy)] as Vec,
-          ...(part.parent && { parent: own(part.parent) }), ...(part.clip && { clip: own(part.clip) }), ...(part.bones && { bones: part.bones.map(own) }),
+          ...(part.parent && { parent: own(part.parent) }), ...(part.clip && { clip: own(part.clip) }), ...(part.bones && { bones: part.bones.map(own) }), ...(part.edge && { edge: own(part.edge) }),
           ...(isAlong(part.shape) && { shape: { ...part.shape, along: own(part.shape.along) } }), ...(part.limb && { limb: { ...part.limb, to: own(part.limb.to) } }),
           ...(typeof part.text?.value === "string" && { text: { ...part.text, value: part.text.value.replace(/\{([^{}]*)#\}/g, `{$1${k + 1}}`) } }),
         } };
@@ -511,9 +530,10 @@ class Compiler {
   /** A part's shape where it belongs: flipped for a twin, completed for a joined half. */
   private outline(i: number, shape: Shape, path: Path): Contour[] {
     const contours = this.shape(shape, path);
-    if (isAlong(shape)) return contours;
-    if (this.flipped.has(i)) return reflect(contours, this.axis);
-    return this.sources[i].mirror === "join" ? join(contours, this.axis) : contours;
+    const whole = isAlong(shape) ? contours : this.flipped.has(i) ? reflect(contours, this.axis) : this.sources[i].mirror === "join" ? join(contours, this.axis) : contours;
+    // A little less than half the stroke, so that nothing shows between the two.
+    const edge = this.edges.get(this.sources[i].id);
+    return edge ? inset(whole, edge * 0.48) : whole;
   }
 
   private buildPart(i: number) {
@@ -537,9 +557,10 @@ class Compiler {
       const curve = this.limb(i, part.limb, path);
       if (contours) bones = [i - 2, i - 1];
       else {
-        out.limb = this.limbs.length - 1;
-        out.paths = [{ closed: false, pts: curve.map((v) => round(v)) }];
-        if (part.fill || !part.stroke) this.error(path, `limb "${part.id}" is drawn as a line, so it needs a "stroke" and no "fill". Give it a "shape" to use your own artwork`);
+        // Without a stroke it only holds the bones that other parts bend with.
+        const hidden = !part.fill && !part.stroke && this.sources.some((p) => p.bones?.some((id) => id === `${part.id}:upper` || id === `${part.id}:lower`));
+        if (!hidden) [out.limb, out.paths] = [this.limbs.length - 1, [{ closed: false, pts: curve.map((v) => round(v)) }]];
+        if (!hidden && (part.fill || !part.stroke)) this.error(path, `limb "${part.id}" is drawn as a line, so it needs a "stroke" and no "fill". Give it a "shape" to use your own artwork`);
       }
     }
     if (part.fill && isAlong(part.shape) && part.shape.width === undefined) this.error(path, `"${part.id}" has a fill but no width, so it is only a line. Give the ${part.hose ? "hose" : "shape"} a "width"`);
@@ -834,7 +855,7 @@ class Compiler {
   private checkRig() {
     const { rig = {} } = this.src;
     const found = (...ids: string[]) => ids.filter((id) => this.index.has(id));
-    const [eyes, feet] = [found("eyes").length ? ["eyes"] : found("eyeL", "eyeR"), found("footL", "footR").length ? found("footL", "footR") : found("nearFoot", "farFoot")];
+    const [eyes, feet] = [found("eyes").length ? ["eyes"] : found("eyeL", "eyeR"), [["footL", "footR"], ["nearFoot", "farFoot"], ["hindNearPaw", "foreFarPaw", "hindFarPaw", "foreNearPaw"]].map((ids) => found(...ids)).find((ids) => ids.length) ?? []];
     this.fields(rig, ["rig"], "rig");
     this.rig = { root: found("root")[0], body: found("body")[0], shadow: found("shadow")[0], ...(eyes.length && { eyes }), ...(feet.length && { feet }), ...rig };
     for (const role of ["root", "body", "shadow"] as const) if (rig[role] !== undefined) this.part(rig[role], ["rig", role]);
@@ -1140,10 +1161,18 @@ class Compiler {
       return Array.from({ length: pts.length / 2 }, (_, n): Vec => [pts[n * 2] + this.pivots[k][0] - this.pivots[i][0], pts[n * 2 + 1] + this.pivots[k][1] - this.pivots[i][1]]);
     })));
     if (!sole.length) this.stop([...path, "do"], `"${this.parts[i].id}" has no shape, so there is no telling how it rolls over the ground`);
-    const limb = this.limbs.find((l) => l.target === i);
+    const limb = this.limbs.find((l) => under(l.target));
     if (!limb) return { sole };
-    const [hip, ankle] = [this.pivots[limb.upper], this.pivots[i]];
-    return { sole, hip: [hip[0] - ankle[0], hip[1] - ankle[1]], leg: limb.lengths[0] + limb.lengths[1] };
+    const from = (k: number): Vec => [this.pivots[k][0] - this.pivots[i][0], this.pivots[k][1] - this.pivots[i][1]];
+    const lineage = (k: number): number[] => (k < 0 ? [] : [k, ...lineage(this.parts[k].parent)]);
+    const [heel] = lineage(limb.target).slice(0, -lineage(i).length).toReversed();
+    const above = lineage(this.parts[limb.upper].parent);
+    const body = above.findIndex((k) => this.parts[k].id === this.rig.body);
+    return {
+      sole, hip: from(limb.upper), leg: limb.lengths[0] + limb.lengths[1],
+      ...(heel !== undefined && { heel: { id: this.parts[heel].id, top: from(limb.target) } }),
+      ...(body === 1 && { on: { id: this.parts[above[0]].id, at: from(above[0]) }, body: from(above[1]) }),
+    };
   }
 
   /** How far a part has to go in a direction until none of it is on the canvas any more. */

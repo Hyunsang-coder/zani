@@ -207,6 +207,47 @@ export function shut({ closed, pts }: Contour): Contour {
   return { closed, pts: [...pts, ex + (x - ex) / 3, ey + (y - ey) / 3, ex + ((x - ex) * 2) / 3, ey + ((y - ey) * 2) / 3, x, y] };
 }
 
+/** Shapes made smaller by the same width all round. */
+export function inset(contours: Contour[], by: number): Contour[] {
+  const closed = contours.map((c) => shut({ ...c, closed: true }));
+  const area = ({ pts }: Contour) => {
+    const p = flatten(pts);
+    return p.reduce((sum, v, k) => sum + (k % 2 ? 0 : v * p[(k + 3) % p.length] - p[(k + 2) % p.length] * p[k + 1]), 0);
+  };
+  // Holes go round the other way, so what is inside is on the same side of them.
+  const side = Math.sign(closed.map(area).reduce((most, a) => (Math.abs(a) > Math.abs(most) ? a : most), 0));
+  return closed.map((c) => {
+    const { pts } = c;
+    const count = (pts.length - 2) / 6;
+    const at = (k: number) => [pts[k * 2], pts[k * 2 + 1]];
+    /** Which way is in, at the start of a segment or at its end. */
+    const inward = (from: number, ...to: number[]) => {
+      const [x, y] = at(from);
+      const other = to.map(at).find(([ox, oy]) => Math.hypot(ox - x, oy - y) > 1e-6) ?? [x + 1, y];
+      const [dx, dy] = [(other[0] - x) * Math.sign(to[0] - from), (other[1] - y) * Math.sign(to[0] - from)];
+      return [(-dy * side) / Math.hypot(dx, dy), (dx * side) / Math.hypot(dx, dy)];
+    };
+    const moved = Array.from({ length: count + 1 }, (_, i) => {
+      const [into, out] = [(i || count) * 3, (i % count) * 3];
+      const [a, b] = [inward(into, into - 1, into - 2, into - 3), inward(out, out + 1, out + 2, out + 3)];
+      const [x, y] = at(i * 3);
+      // The sharper a corner, the further in it goes, but not past its neighbors.
+      const near = Math.min(...[into - 3, out + 3].map(at).map(([ox, oy]) => Math.hypot(ox - x, oy - y)));
+      const far = Math.min(Math.SQRT2 / Math.sqrt(Math.max(1e-6, 1 + a[0] * b[0] + a[1] * b[1])), Math.max(1, near / by));
+      const size = Math.hypot(a[0] + b[0], a[1] + b[1]) || 1;
+      return [x + ((a[0] + b[0]) / size) * by * far, y + ((a[1] + b[1]) / size) * by * far];
+    });
+    const result = [...moved[0]];
+    for (let i = 0; i < count; i++) {
+      const [[ax, ay], [px, py], [qx, qy], [bx, by]] = [0, 1, 2, 3].map((k) => at(i * 3 + k));
+      const [[sx, sy], [ex, ey]] = [moved[i], moved[i + 1]];
+      const scale = Math.hypot(ex - sx, ey - sy) / (Math.hypot(bx - ax, by - ay) || 1);
+      result.push(sx + (px - ax) * scale, sy + (py - ay) * scale, ex + (qx - bx) * scale, ey + (qy - by) * scale, ex, ey);
+    }
+    return { closed: true, pts: result };
+  });
+}
+
 /** What is left of a contour, and how much of it was cut off before that. */
 export interface Cut extends Contour {
   before: number;
