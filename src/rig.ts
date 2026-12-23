@@ -24,8 +24,29 @@ interface Area {
   maxY: number;
 }
 
+interface Scene {
+  /** What the group of the character was in. */
+  parent?: string;
+  behind: SourcePart[];
+  before: SourcePart[];
+}
+
+/** Takes a character out of the scene that was drawn around it. */
+export function takeOut(source: Source, id: string): { character: Source; scene: Scene } {
+  const byId = new Map(source.parts.map((p) => [p.id, p]));
+  const group = byId.get(id);
+  if (!group || group.shape) throw new Error(group ? `"${id}" is a shape. Put the whole character in a group and name that` : `the drawing has no group called "${id}". It has ${source.parts.filter((p) => !p.shape && !p.parent).map((p) => p.id).join(", ")}`);
+  const inside = (p?: SourcePart): boolean => !!p && (p.parent === id || inside(byId.get(p.parent!)));
+  const [first, scene] = [source.parts.findIndex(inside), source.parts.filter((p) => !inside(p) && p !== group)];
+  const parts = source.parts.filter(inside).map((p) => (p.parent === id ? { ...p, parent: undefined } : p));
+  return {
+    character: { ...source, parts },
+    scene: { parent: group.parent, behind: scene.filter((p) => source.parts.indexOf(p) < first), before: scene.filter((p) => source.parts.indexOf(p) > first) },
+  };
+}
+
 /** Turns an imported drawing whose pieces have the usual names into a character that can borrow moves. */
-export function rigArt(source: Source, doc: Doc, kind: Kind): { source: string; notes: string[] } {
+export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { source: string; notes: string[] } {
   const side = kind === "side";
   if (side) source = { ...source, parts: source.parts.map((p) => ({ ...p, id: toSides(p.id), ...(p.parent && { parent: toSides(p.parent) }) })) };
   const named = (text: string) => (side ? fromSides(text) : text);
@@ -71,8 +92,10 @@ export function rigArt(source: Source, doc: Doc, kind: Kind): { source: string; 
     const own = maskOf(`only ${part.id}`, inside(part.id));
     const shared = (piece: string) => maskOf(piece, shapes(piece)).reduce((sum, v, k) => sum + (v & own[k]), 0);
     const home = pieces.reduce((best, piece) => (shared(piece) > shared(best) ? piece : best), "torso");
-    part.parent = home;
-    notes.push(`"${part.id}" has no usual name. It moves with ${home}, which it covers most`);
+    // What a character carries keeps its shape. What it wears bends with it.
+    const carried = home === "torso" && !part.shape && shared(home) < own.reduce((n, v) => n + v, 0) / 2;
+    part.parent = carried ? "chest" : home;
+    notes.push(`"${part.id}" has no usual name. It moves with ${home}, which it covers most${carried ? ', as something it carries. Give it a "jiggle", or a pivot at the strap to swing from' : ""}`);
   }
 
   const skull = skullOf();
@@ -238,21 +261,26 @@ export function rigArt(source: Source, doc: Doc, kind: Kind): { source: string; 
     if (part.id === "head") out.push(...groups.values());
   }
 
+  if (scene) for (const part of [...handles, ...out]) part.parent ??= scene.parent;
+  const taken = new Set([...handles, ...out].map((p) => named(p.id)));
+  const twice = [...(scene?.behind ?? []), ...(scene?.before ?? [])].filter((p) => taken.has(p.id)).map((p) => `"${p.id}"`);
+  if (twice.length) throw new Error(`the character needs the name ${twice.join(", ")} for itself. Call that something else in the scene`);
   const write = (list: SourcePart[]) => list.map((p) => `    ${inline(p)}`).join(",\n");
   const file = ([left, up, right, down]: number[]) => {
     const all = [...handles, ...out].map((p) => (p.parent || !(left || up) ? p : { ...p, offset: [left, up] as Vec }));
     const fields = [
       `"format": 1`, `"name": ${JSON.stringify(source.name)}`, `"size": ${inline([width + left + right, height + up + down])}`, `"use": ["${kind}"]`,
       ...(source.colors ? [`"colors": ${inline(source.colors)}`] : []),
-      ...(eyes.length ? [`"rig": ${inline({ eyes })}`] : []),
-      ...(Object.keys(looks).length ? [`"looks": {\n${Object.entries(looks).map(([name, l]) => `    "${name}": ${inline(l)}`).join(",\n")}\n  }`] : []),
-      `"parts": [\n    // What it turns and bends around. None of these is drawn.\n${write(all.slice(0, handles.length))},\n\n    // The drawing, from back to front.\n${write(all.slice(handles.length))}\n  ]`,
+      ...(eyes.length ? [named(`"rig": ${inline({ eyes })}`)] : []),
+      ...(Object.keys(looks).length ? [named(`"looks": {\n${Object.entries(looks).map(([name, l]) => `    "${name}": ${inline(l)}`).join(",\n")}\n  }`)] : []),
+      `"parts": [\n${scene?.behind.length ? `    // What is behind it.\n${write(scene.behind)},\n\n` : ""}    // What it turns and bends around. None of these is drawn.\n${named(write(all.slice(0, handles.length)))},\n\n    // The drawing, from back to front.\n${named(write(all.slice(handles.length)))}${scene?.before.length ? `,\n\n    // What is in front of it.\n${write(scene.before)}` : ""}\n  ]`,
     ];
-    return named(`{\n  ${fields.join(",\n  ")}\n}\n`);
+    return `{\n  ${fields.join(",\n  ")}\n}\n`;
   };
   // Room for its widest somersault and highest jump, which nobody draws an empty margin for.
   const still = load(file([0, 0, 0, 0])).doc;
-  if (!still) return { source: file([0, 0, 0, 0]), notes: notes.map(named) };
+  // A scene is as large as it is drawn.
+  if (!still || scene) return { source: file([0, 0, 0, 0]), notes: notes.map(named) };
   const far = reach(still);
   const spare = Math.max(width, height) * 0.02;
   const room = [-far.minX, -far.minY, far.maxX - width, far.maxY - height].map((over) => Math.max(0, Math.ceil((over + spare) / 10) * 10));

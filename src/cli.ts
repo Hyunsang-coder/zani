@@ -10,7 +10,7 @@ import type { FilmOptions } from "./film.ts";
 import { checkArt } from "./art.ts";
 import { importSvg } from "./import-svg.ts";
 import { redraw } from "./redraw.ts";
-import { rigArt } from "./rig.ts";
+import { rigArt, takeOut } from "./rig.ts";
 import { solo } from "./player.ts";
 import { serve } from "./preview/server.ts";
 import { VERBS } from "./verbs.ts";
@@ -21,6 +21,7 @@ const HELP = `zani: character animation that agents can write, see and fix
   zani import <art.svg> [-o file.motion.json]   Turn an SVG into parts, and say the same
       --into file.motion.json   Put a new version of the drawing into a file that is rigged already, and keep the rig and the motions
   zani rig <file> --for biped|pet|side          Give a drawing whose pieces are named its joints, so that it can move at once
+      --part child           The group that is the character, if there is a scene around it. For zani art as well
   zani check <file> [--json]                    Validate, then play every motion looking for mistakes
   zani film <file> [options] [-o film.png]      Draw frames of the motion into one image, or show what an SVG looks like
       --motion <name>        Play one motion alone. Default: the live state machine
@@ -52,7 +53,7 @@ const { values, positionals } = parseArgs({
   options: {
     out: { type: "string", short: "o" }, json: { type: "boolean" }, motion: { type: "string" }, play: { type: "string" }, inputs: { type: "string" }, back: { type: "string" }, crop: { type: "string" }, into: { type: "string" },
     from: { type: "string" }, to: { type: "string" }, frames: { type: "string" }, trail: { type: "string" },
-    width: { type: "string" }, port: { type: "string" }, done: { type: "string" }, for: { type: "string" }, reduced: { type: "boolean" }, rest: { type: "boolean" }, fit: { type: "string" }, help: { type: "boolean", short: "h" },
+    width: { type: "string" }, port: { type: "string" }, done: { type: "string" }, for: { type: "string" }, part: { type: "string" }, reduced: { type: "boolean" }, rest: { type: "boolean" }, fit: { type: "string" }, help: { type: "boolean", short: "h" },
   },
 });
 const [command, file, detail] = positionals;
@@ -145,7 +146,14 @@ if (values.help || !command) {
     print(load(drawn.text, false, values.into), values.into);
     process.exit();
   }
-  const art = load(source, false, file);
+  let art = load(source, false, file);
+  if (values.part && art.source) {
+    try {
+      art = load(JSON.stringify(takeOut(art.source, values.part).character));
+    } catch (error) {
+      fail((error as Error).message);
+    }
+  }
   const advice = art.doc ? checkArt(art.doc, art.source!, kind, viewBox) : [];
   const out = values.out ?? file.replace(/\.svg$/, "") + ".motion.json";
   if (command === "import") writeFileSync(out, source, { flag: "wx" });
@@ -161,7 +169,7 @@ if (values.help || !command) {
   if (values.for !== "biped" && values.for !== "pet" && values.for !== "side") fail('say what it is: --for biped, --for pet, or --for side for a person seen from the side');
   const text = readFileSync(file, "utf8");
   const isSvg = /<svg[\s>]/.test(text);
-  const art = load(isSvg ? importSvg(text, basename(file, ".svg")).source : text, false, file);
+  let art = load(isSvg ? importSvg(text, basename(file, ".svg")).source : text, false, file);
   if (!art.doc) {
     print(art);
     process.exit(1);
@@ -169,7 +177,9 @@ if (values.help || !command) {
   const out = values.out ?? file.replace(/\.svg$/, "") + (isSvg ? ".motion.json" : "");
   let rigged;
   try {
-    rigged = rigArt(art.source!, art.doc, values.for);
+    const { character, scene } = values.part ? takeOut(art.source!, values.part) : { character: art.source!, scene: undefined };
+    if (scene) art = load(JSON.stringify(character));
+    rigged = rigArt(character, art.doc!, values.for, scene);
   } catch (error) {
     fail((error as Error).message);
   }

@@ -6,7 +6,7 @@ import { load } from "../src/file.ts";
 import { importSvg } from "../src/import-svg.ts";
 import { bounds } from "../src/path.ts";
 import { Player, solo } from "../src/player.ts";
-import { rigArt } from "../src/rig.ts";
+import { rigArt, takeOut } from "../src/rig.ts";
 import { bear } from "./helpers.ts";
 
 const fox = readFileSync(new URL("../examples/fox/fox.svg", import.meta.url), "utf8");
@@ -80,6 +80,25 @@ test("a piece without a usual name moves with what it covers, and that is said",
   const { notes, source } = rig(bear.replace("</g></svg>", `<circle id="medal" cx="200" cy="300" r="12"/></g></svg>`));
   assert.ok(notes.some((n) => n.includes(`"medal" has no usual name. It moves with torso`)));
   assert.deepEqual(source!.parts.find((p) => p.id === "medal")!.bones, ["hips", "chest"]);
+});
+
+test("what it carries keeps its shape, and hangs on the chest in one piece", () => {
+  const { source } = rig(bear.replace(/(<svg[^>]*>\s*<g[^>]*>)/, `$1<g id="pack"><rect id="flap" x="50" y="362" width="98" height="40"/><rect id="pocket" x="60" y="370" width="30" height="20"/></g>`));
+  const part = (id: string) => source!.parts.find((p) => p.id === id)!;
+  assert.deepEqual([part("pack").parent, part("flap").parent, part("flap").bones], ["chest", "pack", undefined]);
+});
+
+test("a character in a scene is rigged where it stands, and the scene stays as it is", () => {
+  const [, open, inner] = /^([^]*?<svg[^>]*>)([^]*)<\/svg>\s*$/.exec(courier)!;
+  const svg = `${open}<rect id="sky" width="900" height="900"/><g id="houses"><rect id="wall" y="500" width="300" height="400"/></g><g id="child">${inner}</g><rect id="fence" y="850" width="900" height="50"/></svg>`;
+  const art = load(importSvg(svg, "art").source);
+  const { character, scene } = takeOut(art.source!, "child");
+  const made = load(rigArt(character, load(JSON.stringify(character)).doc!, "side", scene).source, true);
+  assert.deepEqual(made.problems.filter((p) => p.level !== "hint"), []);
+  assert.deepEqual(made.source!.size, art.source!.size);
+  const ids = made.source!.parts.map((p) => p.id);
+  assert.deepEqual([ids.slice(0, 4), ids.at(-1), ids.includes("child")], [["sky", "houses", "wall", "root"], "fence", false]);
+  assert.throws(() => takeOut(art.source!, "kid"), /no group called "kid"\. It has houses, child/);
 });
 
 test("a drawing that can't be rigged says why", () => {
