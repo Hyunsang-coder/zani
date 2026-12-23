@@ -47,6 +47,7 @@ mkdir -p ~/.claude/skills && ln -s "$PWD/skill" ~/.claude/skills/zani
 | `zani film picture.png` | Lays a grid with coordinates over a picture, to measure by |
 | `zani film file --play "0.3:poke,1:lookX=0.8"` | The same, live, with triggers and inputs. `--inputs "unread=5"` opens it with values |
 | `zani export file --motion walk -o walk.png` | Packs one motion into a transparent sprite sheet and writes a JSON atlas |
+| `zani film file --play "0.5:hello" --to 4 -o hello.mp4` | Plays it into a video. A `.mov` is see-through, for laying over something else. Needs ffmpeg |
 | `zani preview file` | Opens the page for people |
 | `zani notes file` | Lists their notes |
 | `zani build file` | Compiles for the players |
@@ -108,7 +109,7 @@ swift test
 
 Drawing. Make the art in Figma or any other tool, or have an agent write the SVG, and import it. How good a character looks, and how far it can move, depends on that drawing: [skill/art.md](skill/art.md) is a page to hand to whoever makes it.
 
-Not here yet: shapes that fit themselves to the width of a text, rigging PNG art, Android and video export.
+Not here yet: shapes that fit themselves to the width of a text, rigging PNG art, and Android.
 
 ## License
 

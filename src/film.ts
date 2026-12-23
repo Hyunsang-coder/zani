@@ -29,25 +29,15 @@ export interface FilmOptions {
 const INK = "#1d2433";
 const TRAILS = ["#e0245e", "#1a6dff", "#0b8f57", "#b35c00"];
 
-/** Renders evenly spaced frames into one labelled sheet, so that motion can be judged from a single image. */
-export function film(doc: Doc, options: FilmOptions): Buffer {
-  const { from, to, frames, trail, width } = options;
-  const player = new Player(doc, options.inputs);
-  player.reduced = options.reduced ?? false;
-  const events = [...options.events];
-  // Named on the first frame after they were sent.
-  let sent = [...(options.opening ?? [])];
-  player.onEvent = (name) => sent.push(`sends ${name} at ${(player.ticks * TICK).toFixed(2)}s`);
-  player.onChange = (input, value) => sent.push(`sets ${input} to ${value}`);
-  const run = (until: number, visit?: () => void) => {
+/** Plays up to a time, and sends the inputs that are due on the way. */
+export function runner(player: Player, due: FilmOptions["events"], onTap = (_hit: number, tap: () => boolean): void => void tap()) {
+  const events = [...due];
+  return (until: number, visit?: () => void) => {
     while (player.ticks * TICK < until - TICK / 2) {
       while (events.length && events[0][0] <= player.ticks * TICK + 1e-9) {
         const [, name, value] = events.shift()!;
         if (typeof name !== "string") {
-          const hit = player.partAt(...name);
-          const said = sent.length;
-          const landed = player.tap(...name);
-          sent.splice(said, 0, `tap on ${hit < 0 ? "nothing" : `"${doc.parts[hit].id}"${landed ? "" : ", which has no tap"}`}`);
+          onTap(player.partAt(...name), () => player.tap(...name));
         } else if (value === undefined) player.fire(name);
         else player.set(name, value);
       }
@@ -55,6 +45,22 @@ export function film(doc: Doc, options: FilmOptions): Buffer {
       visit?.();
     }
   };
+}
+
+/** Renders evenly spaced frames into one labelled sheet, so that motion can be judged from a single image. */
+export function film(doc: Doc, options: FilmOptions): Buffer {
+  const { from, to, frames, trail, width } = options;
+  const player = new Player(doc, options.inputs);
+  player.reduced = options.reduced ?? false;
+  // Named on the first frame after they were sent.
+  let sent = [...(options.opening ?? [])];
+  player.onEvent = (name) => sent.push(`sends ${name} at ${(player.ticks * TICK).toFixed(2)}s`);
+  player.onChange = (input, value) => sent.push(`sets ${input} to ${value}`);
+  const run = runner(player, options.events, (hit, tap) => {
+    const said = sent.length;
+    const landed = tap();
+    sent.splice(said, 0, `tap on ${hit < 0 ? "nothing" : `"${doc.parts[hit].id}"${landed ? "" : ", which has no tap"}`}`);
+  });
 
   const tracked = trail.map((id) => doc.parts.findIndex((p) => p.id === id));
   const dots: number[][] = tracked.map(() => []);
@@ -62,7 +68,7 @@ export function film(doc: Doc, options: FilmOptions): Buffer {
   const scale = width / wide;
   // Those that can only do one thing, such as clouds that drift, say nothing by their state.
   const telling = doc.layers.flatMap((layer, i) => (layer.states.length > 1 || doc.layers.length === 1 ? [i] : []));
-  const head = events.length || sent.length || doc.motions.some((m) => m.events) ? 42 : 26;
+  const head = options.events.length || sent.length || doc.motions.some((m) => m.events) ? 42 : 26;
   const [cellW, cellH] = [width, Math.round(high * scale) + head];
   const columns = Math.min(frames, 6);
   const gap = 6;

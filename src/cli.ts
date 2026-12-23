@@ -15,6 +15,7 @@ import { redraw } from "./redraw.ts";
 import { rigArt, takeOut } from "./rig.ts";
 import { solo } from "./player.ts";
 import { serve } from "./preview/server.ts";
+import { isVideo, video } from "./video.ts";
 import { VERBS } from "./verbs.ts";
 
 const HELP = `zani: character animation that agents can write, see and fix
@@ -46,6 +47,7 @@ const HELP = `zani: character animation that agents can write, see and fix
       --reduced              Show what people who ask for reduced motion get
       --rest                 Show the drawing at rest, without any motion
       --beside picture.png   Show the drawing at rest next to the picture it was drawn after, both as tall as --width says
+  zani film <file> -o film.mp4 [--fps 30]       The same options, played into a video instead. Needs ffmpeg. A .mov is see-through
   zani film <picture.png> [--crop "x,y,w,h"] [--width <px>]   Lay a grid with the picture's own coordinates over it, to measure by
   zani preview <file> [--port 4810]             Open a page to play, tweak and comment
   zani notes <file> [--done <id>]               Read people's comments, or mark one as dealt with
@@ -295,9 +297,21 @@ if (values.help || !command) {
   if (crop && !(crop.length === 4 && crop.every(Number.isFinite) && crop[2] > 0 && crop[3] > 0)) fail('--crop must be "x,y,width,height" on the canvas');
   const alone = motion < 0 && !doc.layers.length;
   const still = values.rest ? { ...doc, layers: [], drives: [] } : doc;
-  const image = film(motion >= 0 ? solo(doc, motion) : still, {
-    from, to: number("to", motion >= 0 ? doc.motions[motion].duration : from + 2), frames: Math.max(1, Math.round(number("frames", values.rest || alone ? 1 : 12))),
-    events: events.sort((a, b) => a[0] - b[0]), trail, width: number("width", alone ? 600 : 240), crop, reduced: values.reduced, inputs, back: values.back,
+  const shown = motion >= 0 ? solo(doc, motion) : still;
+  const to = number("to", motion >= 0 ? doc.motions[motion].duration : from + 2);
+  events.sort((a, b) => a[0] - b[0]);
+  if (isVideo(out)) {
+    const fps = Number(values.fps ?? 30);
+    if (!(Number.isInteger(fps) && fps > 0 && fps <= 120)) fail("--fps must be a whole number from 1 to 120");
+    if (to <= from) fail("--to must be later than --from");
+    if (values.trail || values.frames) fail("--trail and --frames are for pictures, not for a video");
+    await video(shown, { from, to, events, width: number("width", 1080), crop, reduced: values.reduced, inputs, back: values.back }, fps, out).catch((error) => fail(error.message));
+    console.log(`Wrote ${resolve(out)}`);
+    process.exit();
+  }
+  const image = film(shown, {
+    from, to, frames: Math.max(1, Math.round(number("frames", values.rest || alone ? 1 : 12))),
+    events, trail, width: number("width", alone ? 600 : 240), crop, reduced: values.reduced, inputs, back: values.back,
     opening: motion < 0 ? [] : doc.motions[motion].events?.filter((e) => e.t === 0).map((e) => `sends ${e.name} at 0.00s`),
   });
   writeFileSync(out, image);
