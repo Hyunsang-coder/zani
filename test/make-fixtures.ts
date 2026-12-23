@@ -186,6 +186,23 @@ const opened = built({
   drives: [{ input: "level", move: "bar.scaleX", from: [0, 1], to: [0, 1], smooth: 0.4 }],
 });
 
+/** A bell that rings when its number goes up, with a badge that has a range of numbers for each width. */
+const bell = built({
+  format: 1, name: "Bell", size: [120, 120],
+  parts: [
+    { id: "bell", pivot: [56, 24], shape: "M56 24C36 24 32 44 32 60L24 84H88L80 60C80 44 76 24 56 24Z", fill: "#2f3850" },
+    { id: "badge", pivot: [84, 34], shape: { rect: [70, 20, 28, 28, 14] }, fill: "#d92d3a" },
+    { id: "wide", parent: "badge", shape: { rect: [62, 20, 44, 28, 14] }, fill: "#d92d3a", opacity: 0 },
+  ],
+  inputs: { unread: 0 },
+  motions: { ring: { beats: [{ do: "shake", part: "bell", for: 0.6, angle: 16, send: "ring" }] }, none: { tracks: { "badge.scale": [[0, 0]] } }, wide: { tracks: { "wide.opacity": [[0, 1]] } } },
+  layers: {
+    bell: { start: "still", when: [{ input: "unread", rises: true, to: "ring" }], states: { still: {}, ring: { motion: "ring", then: "still" } } },
+    badge: { start: "none", when: [{ input: "unread", above: 9, below: 100, to: "wide" }, { input: "unread", above: 0, to: "round" }, { input: "unread", is: 0, to: "none" }], states: { none: { motion: "none" }, round: {}, wide: { motion: "wide" } } },
+  },
+  taps: { bell: { unread: 0 } },
+});
+
 const cases: { name: string; doc: Doc; inputs?: Record<string, number>; texts?: Record<string, string>; steps: Step[] }[] = [
   {
     name: "gami", doc: load(gamiText).doc!,
@@ -240,6 +257,10 @@ const cases: { name: string; doc: Doc; inputs?: Record<string, number>; texts?: 
   {
     name: "opened", doc: opened, inputs: { tab: 3, level: 0.7 },
     steps: [[0, "look"], [20, "look"], [21, "set", "tab", 2], [34, "look"], [60, "set", "tab", 1], [64, "look"], [90, "set", "tab", 3], [120, "look"]],
+  },
+  {
+    name: "bell", doc: bell, inputs: { unread: 4 },
+    steps: [[2, "look"], [5, "set", "unread", 12], [14, "look"], [20, "set", "unread", 13], [30, "look"], [110, "set", "unread", 7], [130, "look"], [131, "tap", [56, 60]], [150, "look"]],
   },
 ];
 

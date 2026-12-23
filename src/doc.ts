@@ -132,10 +132,15 @@ export interface Input {
   text?: string;
 }
 
+/** Holds when everything it asks for does. */
 export interface Condition {
   input: string;
-  op: "is" | "above" | "below";
-  value: number;
+  is?: number;
+  above?: number;
+  below?: number;
+  /** Only at the moment the value goes up, or down. */
+  rises?: true;
+  falls?: true;
   to: number;
 }
 

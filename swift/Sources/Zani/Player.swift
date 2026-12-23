@@ -54,6 +54,8 @@ public final class ZaniPlayer {
     }
 
     private var inputs: [String: Double] = [:]
+    /// The inputs as they were at the last step, to tell which way they went.
+    private var last: [String: Double] = [:]
     private var texts: [String: String] = [:]
     private var fired: Set<String> = []
     private var layers: [LayerRun] = []
@@ -78,6 +80,7 @@ public final class ZaniPlayer {
         restY = Array(repeating: 0, count: count)
         for input in doc.inputs { (inputs[input.id], texts[input.id]) = (input.value, input.text) }
         inputs.merge(given) { $1 }
+        last = inputs
         texts.merge(words) { $1 }
         for i in doc.order {
             let part = doc.parts[i]
@@ -147,6 +150,7 @@ public final class ZaniPlayer {
             }
         }
         fired.removeAll()
+        last = inputs
         for (i, drive) in doc.drives.enumerated() {
             if drive.smooth <= 0 {
                 drives[i].value = driveTarget(drive)
@@ -282,28 +286,32 @@ public final class ZaniPlayer {
         let layer = doc.layers[i]
         let state = layer.states[layers[i].state]
         if let exit = (state.on + layer.on).first(where: { fired.contains($0.input) }) { return exit.to }
-        if let to = wanted(state) { return to }
+        if let to = wanted(layers[i].state, state) { return to }
         let duration = state.motion < 0 ? 0 : doc.motions[state.motion].duration
         return state.then >= 0 && layers[i].time >= duration - 1e-9 ? state.then : nil
     }
 
-    /// Where the values of the inputs lead from a state.
-    private func wanted(_ state: Doc.State) -> Int? {
-        state.when.first { condition in
-            let now = inputs[condition.input] ?? 0
-            return switch condition.op {
-            case "is": now == condition.value
-            case "above": now > condition.value
-            default: now < condition.value
-            }
-        }?.to
+    /// Where the values of the inputs lead from a state, or nil if they leave it as it is.
+    private func wanted(_ current: Int, _ state: Doc.State) -> Int? {
+        let found = state.when.first { condition in
+            let (now, before) = (inputs[condition.input] ?? 0, last[condition.input] ?? 0)
+            if let value = condition.is, now != value { return false }
+            if let low = condition.above, now <= low { return false }
+            if let high = condition.below, now >= high { return false }
+            if condition.rises == true, now <= before { return false }
+            if condition.falls == true, now >= before { return false }
+            return true
+        }
+        // Something that happens can start a state over. Something that is merely so can't.
+        guard let found, found.to != current || found.rises == true || found.falls == true else { return nil }
+        return found.to
     }
 
     /// Goes to the end of wherever the inputs lead, unless they leave the first state as it is: then that still has to play.
     private func arrive(_ i: Int) {
         let states = doc.layers[i].states
         for hop in states.indices {
-            guard let next = hop > 0 ? nextState(i) : wanted(states[layers[i].state]) else { break }
+            guard let next = hop > 0 ? nextState(i) : wanted(layers[i].state, states[layers[i].state]) else { break }
             let motion = states[next].motion
             layers[i].state = next
             layers[i].time = motion < 0 || doc.motions[motion].loop ? 0 : doc.motions[motion].duration

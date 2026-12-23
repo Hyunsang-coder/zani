@@ -151,9 +151,12 @@ public struct ZaniDoc: Decodable, Sendable {
         let to: Int
     }
 
+    /// Holds when everything it asks for does.
     struct Condition: Decodable, Sendable {
-        let input, op: String
-        let value: Double
+        let input: String
+        let `is`, above, below: Double?
+        /// Only at the moment the value goes up, or down.
+        let rises, falls: Bool?
         let to: Int
     }
 

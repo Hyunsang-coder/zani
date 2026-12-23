@@ -17,6 +17,7 @@ final class MatchesWebTests: XCTestCase {
     func testLines() throws { try replay("lines") }
     func testWords() throws { try replay("words") }
     func testOpened() throws { try replay("opened") }
+    func testBell() throws { try replay("bell") }
 
     func testNewerFormatIsRefused() {
         let text = #"{"format":2,"name":"","size":[1,1],"parts":[],"order":[],"limbs":[],"slots":[],"motions":[],"inputs":[],"layers":[],"drives":[],"taps":[]}"#

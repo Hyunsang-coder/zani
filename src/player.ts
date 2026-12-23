@@ -101,6 +101,8 @@ export class Player {
   reduced = false;
 
   private inputs = new Map<string, number>();
+  /** The inputs as they were at the last step, to tell which way they went. */
+  private last: Map<string, number>;
   private texts = new Map<string, string>();
   private fired = new Set<string>();
   private layers: LayerRun[];
@@ -123,6 +125,7 @@ export class Player {
     this.props = doc.parts.map((p) => [0, 0, 0, 1, 1, 0, 0, 0, 0, 0, ...(p.morphs ?? []).map(() => 0), ...(p.tints ?? []).map(() => 0)]);
     for (const { id, value, text } of doc.inputs) this.set(id, text ?? value);
     for (const [input, value] of Object.entries(inputs)) this.set(input, value);
+    this.last = new Map(this.inputs);
     for (const i of doc.order) {
       const part = doc.parts[i];
       this.restX[i] = part.x + (part.parent < 0 ? 0 : this.restX[part.parent]);
@@ -195,6 +198,7 @@ export class Player {
       );
     });
     this.fired.clear();
+    this.last = new Map(this.inputs);
     this.doc.drives.forEach((drive, i) => {
       const run = this.drives[i];
       if (drive.smooth <= 0) {
@@ -321,18 +325,20 @@ export class Player {
     const state = layer.states[run.state];
     for (const { input, to } of state.on) if (this.fired.has(input)) return to;
     for (const { input, to } of layer.on) if (this.fired.has(input)) return to;
-    const to = this.wanted(state);
+    const to = this.wanted(run.state, state);
     if (to >= 0) return to;
     const duration = state.motion < 0 ? 0 : this.doc.motions[state.motion].duration;
     return state.then >= 0 && run.time >= duration - 1e-9 ? state.then : -1;
   }
 
-  /** Where the values of the inputs lead from a state, or -1. */
-  private wanted(state: State): number {
-    return state.when.find(({ input, op, value }) => {
-      const now = this.get(input);
-      return op === "is" ? now === value : op === "above" ? now > value : now < value;
-    })?.to ?? -1;
+  /** Where the values of the inputs lead from a state, or -1 if they leave it as it is. */
+  private wanted(current: number, state: State): number {
+    const found = state.when.find(({ input, is, above, below, rises, falls }) => {
+      const [now, last] = [this.get(input), this.last.get(input) ?? 0];
+      return (is === undefined || now === is) && (above === undefined || now > above) && (below === undefined || now < below) && (!rises || now > last) && (!falls || now < last);
+    });
+    // Something that happens can start a state over. Something that is merely so can't.
+    return !found || (found.to === current && !found.rises && !found.falls) ? -1 : found.to;
   }
 
   /** Goes to the end of wherever the inputs lead, unless they leave the first state as it is: then that still has to play. */
@@ -340,7 +346,7 @@ export class Player {
     const run = this.layers[i];
     const { states } = this.doc.layers[i];
     for (let hops = 0; hops < states.length; hops++) {
-      const next = hops ? this.nextState(i) : this.wanted(states[run.state]);
+      const next = hops ? this.nextState(i) : this.wanted(run.state, states[run.state]);
       if (next < 0) break;
       const motion: Motion | undefined = this.doc.motions[states[next].motion];
       run.state = next;

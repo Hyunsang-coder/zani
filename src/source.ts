@@ -170,7 +170,8 @@ export interface SourceState {
   when?: SourceCondition[];
 }
 
-export type SourceCondition = { input: string; is?: number | boolean; above?: number; below?: number; to: string };
+/** `above` and `below` together are a range. `rises` and `falls` hold at the moment the value changes. */
+export type SourceCondition = { input: string; is?: number | boolean; above?: number; below?: number; rises?: true; falls?: true; to: string };
 
 export interface SourceLayer {
   /** Both can be left to a borrowed layer with the same name. */
@@ -178,7 +179,7 @@ export interface SourceLayer {
   states?: Record<string, SourceState>;
   /** Triggers that work from any state. */
   on?: Record<string, string>;
-  /** Conditions that work from any state but the one they lead to. */
+  /** Conditions that work from any state. The first that holds decides, and if it leads to the current state, that stays. */
   when?: SourceCondition[];
 }
 

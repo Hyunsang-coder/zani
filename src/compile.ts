@@ -33,7 +33,7 @@ const FIELDS = {
   beat: "do pose at for ease lag stagger part amount height angle times look send",
   layer: "start states on when",
   state: "motion then fade on when",
-  when: "input is above below to",
+  when: "input is above below rises falls to",
   drive: "input move from to smooth stagger",
 };
 
@@ -1101,21 +1101,26 @@ class Compiler {
         const here = [...at, "when", i];
         this.fields(w, here, "when");
         this.input(w.input, [...here, "input"]);
-        const op = (["is", "above", "below"] as const).filter((k) => w[k] !== undefined);
-        if (op.length !== 1) this.stop(here, 'needs exactly one of "is", "above" or "below"');
-        return { input: w.input, op: op[0], value: Number(w[op[0]]), to: state(w.to, [...here, "to"]) };
+        const { is, above, below, rises, falls } = w;
+        if ([is, above, below, rises, falls].every((v) => v === undefined)) this.stop(here, 'needs "is", "above", "below", "rises" or "falls"');
+        if (is !== undefined && (above !== undefined || below !== undefined)) this.stop(here, '"is" already says which value, so leave out "above" and "below"');
+        if (is !== undefined && typeof is !== typeof this.src.inputs![w.input]) this.stop([...here, "is"], `must be ${typeof this.src.inputs![w.input] === "number" ? "a number" : "true or false"}, like "${w.input}" itself`);
+        for (const [name, v] of Object.entries({ above, below })) if (v !== undefined && !Number.isFinite(v)) this.stop([...here, name], "must be a number");
+        for (const [name, v] of Object.entries({ rises, falls })) if (v !== undefined && v !== true) this.stop([...here, name], "can only be true. Leave it out otherwise");
+        if (rises && falls) this.stop(here, 'can\'t rise and fall at once. Write one condition for each');
+        return JSON.parse(JSON.stringify({ input: w.input, is: is === undefined ? is : Number(is), above, below, rises, falls, to: state(w.to, [...here, "to"]) }));
       });
     const always = conditions(layer.when, path);
-    always.forEach(({ to }, i) => {
+    always.forEach(({ to, rises, falls }, i) => {
       const { then } = states[names[to]];
-      if (then !== undefined) this.warn([...path, "when", i], `"${names[to]}" moves on to "${then}" by itself, and this brings it straight back for as long as it holds. Leave out the "then", or use a trigger`);
+      if (then !== undefined && !rises && !falls) this.warn([...path, "when", i], `"${names[to]}" moves on to "${then}" by itself, and this brings it straight back for as long as it holds. Leave out the "then", or use a trigger`);
     });
     const motions = Object.keys(this.src.motions ?? {});
     return {
       id,
       start: state(start, [...path, "start"]),
       on: on(layer.on, [...path, "on"]),
-      states: names.map((name, index) => {
+      states: names.map((name) => {
         const s = states[name];
         const at = [...path, "states", name];
         this.fields(s, at, "state");
@@ -1128,7 +1133,7 @@ class Compiler {
           then: s.then === undefined ? -1 : state(s.then, [...at, "then"]),
           fade: s.fade ?? DEFAULT_FADE,
           on: on(s.on, [...at, "on"]),
-          when: [...conditions(s.when, at), ...always.filter((w) => w.to !== index)],
+          when: [...conditions(s.when, at), ...always],
         };
       }),
     };

@@ -100,10 +100,50 @@ const tabs = (extra: Partial<Source> = {}) => box({
 
 test("conditions beside the states work from all of them, and numbered parts can have an input each", () => {
   const doc = built(tabs());
-  assert.deepEqual(doc.layers[0].states.map((s) => s.when.map((w) => w.to)), [[1, 2], [0, 2], [0, 1]]);
+  assert.deepEqual(doc.layers[0].states.map((s) => s.when.map((w) => w.to)), [[0, 1, 2], [0, 1, 2], [0, 1, 2]]);
   assert.deepEqual(doc.drives.map((d) => [d.input, doc.parts[doc.slots[d.slot].part].id]), [["day1", "bar1"], ["day2", "bar2"]]);
   assert.throws(() => built(tabs({ inputs: { tab: 1, day1: 0 } })), /no input called "day2"/);
   assert.throws(() => built(tabs({ drives: [{ input: "day#", move: "bar1.scaleY", from: [0, 1], to: [0, 1] }] })), /"move" needs a "#" too/);
+});
+
+/** A bell that rings when its number goes up, and a badge that widens for two digits. */
+const bell = (extra: Partial<Source> = {}) => box({
+  inputs: { unread: 0 },
+  motions: { ring: { beats: [{ do: "shake", part: "body" }] }, drop: { beats: [{ do: "hold", for: 0.1 }] }, wide: { tracks: { "root.scaleX": [[0, 1.5]] } }, gone: { tracks: { "root.scale": [[0, 0]] } } },
+  layers: {
+    bell: { start: "still", when: [{ input: "unread", rises: true, to: "ring" }, { input: "unread", falls: true, below: 5, to: "drop" }], states: { still: {}, ring: { motion: "ring", then: "still" }, drop: { motion: "drop", then: "still" } } },
+    badge: { start: "none", when: [{ input: "unread", above: 9, below: 100, to: "wide" }, { input: "unread", above: 0, to: "round" }, { input: "unread", is: 0, to: "none" }], states: { none: { motion: "gone" }, round: {}, wide: { motion: "wide" } } },
+  },
+  ...extra,
+});
+
+test("a state can wait for a number to go up or down, or to be within a range", () => {
+  const player = new Player(built(bell()));
+  const after = (value: number, seconds = TICK) => { player.set("unread", value); run(player, seconds); return player.states.join(); };
+  assert.equal(after(0), "still,none");
+  assert.equal(after(3), "ring,round");
+  assert.equal(after(3, 0.2), "ring,round");
+  assert.equal(after(12, 0.4), "ring,wide", "another rise starts the ring over");
+  assert.equal(after(12, 0.2), "still,wide");
+  assert.equal(after(6), "still,round", "a fall that stays above 5 is quiet");
+  assert.equal(after(2), "drop,round");
+  assert.deepEqual(new Player(built(bell()), { unread: 12 }).states, ["still", "wide"], "opening with a number is not a rise");
+});
+
+test("of conditions that overlap, the first one decides, and keeps deciding", () => {
+  const player = new Player(built(bell()), { unread: 12 });
+  const seen = new Set<string>();
+  for (let k = 0; k < 20; k++) { player.step(); seen.add(player.states[1]); }
+  assert.deepEqual([...seen], ["wide"]);
+});
+
+test("conditions that could never hold are mistakes", () => {
+  const when = (condition: object) => () => built(bell({ layers: { bell: { start: "still", when: [{ input: "unread", to: "still", ...condition }], states: { still: {} } } } }));
+  assert.throws(when({}), /needs "is", "above", "below", "rises" or "falls"/);
+  assert.throws(when({ above: "unread" }), /above: must be a number/);
+  assert.throws(when({ is: "*" }), /must be a number, like "unread" itself/);
+  assert.throws(when({ is: 3, above: 1 }), /already says which value/);
+  assert.throws(when({ rises: true, falls: true }), /can't rise and fall at once/);
 });
 
 test("opening with values goes straight to where they lead", () => {
