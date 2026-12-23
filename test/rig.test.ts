@@ -32,7 +32,7 @@ const rig = (svg: string, kind: Kind = "biped", style?: string) => {
 for (const [name, svg] of [["bear", bear], ["fox", fox], ["person", mia]]) test(`a named drawing of a ${name} can make every borrowed move at once`, () => {
   const { doc, problems } = rig(svg);
   assert.deepEqual(problems, []);
-  assert.deepEqual(["idle", "wave", "cheer", "flip", "dance", "cry"].filter((id) => !doc!.motions.some((m) => m.id === id)), []);
+  assert.deepEqual(["idle", "wave", "cheer", "dance", "cry"].filter((id) => !doc!.motions.some((m) => m.id === id)), []);
 });
 
 for (const [name, svg, kind] of [["bear", bear], ["fox", fox], ["person", mia], ["puppy", biscuit, "quadruped"], ["hound", hound, "quadruped"]] as [string, string, Kind?][]) {

@@ -15,7 +15,7 @@ Write a motion, input, tap or state with the same name in your own file to repla
 
 **Choose a style.** `"style": "natural"` or `"style": "bouncy"`, beside `use`. `zani rig` writes `natural`, or what you say with `--style`.
 
-- `natural` is for people and animals. Arms bend at an elbow and never get longer, the body is hardly squashed, and what isn't needed for a move keeps still.
+- `natural` is for people and animals. Arms bend at an elbow and never get longer, the body is hardly squashed, and what isn't needed for a move keeps still. People cheer with a small hop and are surprised with a small start.
 - `bouncy` is for what has no bones: a slime, a drop, a fruit with a face, a toy. It squashes, stretches and swings.
 
 Don't give a person `bouncy` arms: they look like rubber hoses. Without a style, moves come the way they were written, which is bouncier still. `pet` and `biped` have styles, `side` and `quadruped` don't need one. In moves of your own keep to the same: no `stretch` on the arm of a person, and `body.scaleY` between 0.94 and 1.04.
@@ -27,7 +27,7 @@ L is the left side **of the picture**. Indenting shows the parent.
 ```
 shadow
 root            pivot on the floor, between the feet
-  spin          pivot in the middle of the body. Everything turns round it in a somersault
+  spin          pivot in the middle of the body. Everything shakes round it when a pet is startled
     body        pivot low, near the feet. Squashes and stretches
       hips      pivot at the waist, tip at the bottom of the body
       chest     pivot at the waist, tip at the neck
@@ -47,7 +47,7 @@ You need `root`, `body` and `head`. The rest is optional, and missing links can 
 
 **Shoulders and hips give.** An arm drawn over the body turns round its shoulder like a wheel, with `"bones": ["armL", "armL:end"]`. The top of one behind the body stays with the chest by half, `{"chest": 0.5, "armL": 1, "armL:end": 1}`, so that it bends out from under it. `zani rig` sees which it is. It also lets a skirt or a coat go along with the legs under it by a third, `{"hips": 1, "chest": 1, "legL:upper": 0.3, "legR:upper": 0.3}`. Without numbers a shape follows whichever bone is nearest. Change a number if a shoulder tears (more `chest`), a coat is dragged about (less `legL:upper`) or a leg comes out of a skirt that doesn't move (more). Legs too short for a knee, or in a skirt, hang on `thighL` instead: `thighL:upper`. `armL:1`, `armL:2` and so on are the joints of an arm from the shoulder down, and `armL:end` is the wrist, which holds a sleeve on the hand when the arm stretches.
 
-Effects are optional too, and start with `"opacity": 0`: `dustL/R` at the feet, `star1` to `star3`, `sweat1L/R` and `sweat2L/R`, and for pets `zee1` to `zee3`, `bubble`, `lick`.
+Effects are optional too, and start with `"opacity": 0`: `dustL/R` at the feet, `sweat1L/R` and `sweat2L/R`, and for pets `zee1` to `zee3`, `bubble`, `lick`.
 
 ## Looking round
 

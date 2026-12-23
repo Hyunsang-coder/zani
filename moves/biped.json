@@ -4,7 +4,7 @@
   "size": [1000, 1060],
   "parts": [{ "id": "root", "pivot": [500, 1000] }, { "id": "head", "pivot": [500, 652], "shape": { "ellipse": [500, 546, 172, 122] } }, { "id": "armL", "pivot": [446, 702], "tip": [403.2, 833.2] }, { "id": "tail", "pivot": [560, 860], "tip": [700, 700] }],
   "inputs": {
-    "hello": "trigger", "cheer": "trigger", "flip": "trigger", "surprise": "trigger", "dancing": false, "crying": false,
+    "hello": "trigger", "cheer": "trigger", "surprise": "trigger", "dancing": false, "crying": false,
     "panicking": false, "talking": false, "lookX": 0, "lookY": 0
   },
   "styles": {
@@ -35,6 +35,39 @@
             { "do": "settle", "for": 0.4 },
             { "at": 1.75, "look": { "face": "calm", "handL": "rest" } }
           ]
+        },
+        "cheer": {
+          "look": { "face": "happy" },
+          "lag": { "head": 0.03, "armR": 0.05 },
+          "beats": [
+            { "for": 0.16, "ease": "out", "pose": { "body.y": 14, "head.y": 4, "arm*.rotate": 1, "arm*.curl": 6 } },
+            { "for": 0.18, "ease": "rise", "pose": { "root.y": -20, "body.y": 0, "head.y": -3, "shadow.scaleX": 0.96, "brow*.y": -6, "arm*.rotate": 12, "arm*.curl": 22 } },
+            { "for": 0.16, "ease": "fall", "pose": { "root.y": 0, "shadow.scaleX": 1 } },
+            { "for": 0.08, "ease": "out", "pose": { "body.y": 10, "head.y": 4, "arm*.rotate": 8, "arm*.curl": 14 }, "send": "land" },
+            { "for": 0.18, "ease": "inOut", "pose": { "body.y": 0, "head.y": 0, "arm*.rotate": 6, "arm*.curl": 12 } },
+            { "do": "hold", "for": 0.35 },
+            { "for": 0.34, "ease": "inOut", "pose": { "brow*.y": 0, "arm*.rotate": 1, "arm*.curl": 3 } },
+            { "do": "settle", "for": 0.4 },
+            { "at": 1.3, "look": { "face": "calm" } }
+          ]
+        },
+        "surprise": {
+          "look": { "face": "shocked" },
+          "lag": { "head": 0.03 },
+          "beats": [
+            { "for": 0.07, "ease": "out", "pose": { "body.y": 6, "head.y": 4 } },
+            { "for": 0.14, "ease": "out", "pose": { "body.y": -6, "head.y": -8, "head.rotate": -2, "brow*.y": -10, "arm*.rotate": 5, "arm*.curl": 22 } },
+            { "for": 0.2, "ease": "inOut", "pose": { "body.y": 0, "head.y": -4, "brow*.y": -8, "arm*.rotate": 4, "arm*.curl": 18 } },
+            { "do": "hold", "for": 0.5 },
+            { "for": 0.34, "ease": "inOut", "pose": { "head.y": 0, "head.rotate": 0, "brow*.y": 0, "arm*.rotate": 1, "arm*.curl": 2 } },
+            { "do": "settle", "for": 0.4 },
+            { "at": 1, "look": { "face": "calm" } }
+          ],
+          "tracks": {
+            "eyesWide.scale": [[0, 0.9], [0.16, 1.1, "out"], [0.3, 1]],
+            "gasp.scaleY": [[0, 0.3], [0.16, 0.8, "out"], [0.9, 0.7]],
+            "skull.jaw": [[0, 0], [0.16, 0.5, "out"], [0.9, 0.4], [1, 0]]
+          }
         }
       }
     },
@@ -224,85 +257,6 @@
         "dust*.scale": [[0, 0.3], [0.92, 0.3], [1.34, 1.35, "out"]],
         "dust*.x": [[0, 0], [0.92, 0], [1.34, -46, "out"]],
         "dust*.y": [[0, 0], [0.92, 0], [1.34, -12, "out"]]
-      }
-    },
-    "flip": {
-      "look": { "face": "laugh", "hand*": "open" },
-      "needs": ["spin"],
-      "lag": { "head": 0.03 },
-      "beats": [
-        {
-          "for": 0.26,
-          "ease": "out",
-          "pose": {
-            "body.y": 70, "chest.rotate": -10, "head.y": 16, "head.rotate": -6, "shadow.scaleX": 1.12, "body.scaleY": 0.87,
-            "body.scaleX": 1.091, "arm*.rotate": 62, "arm*.curl": -30, "hand*.rotate": 0, "arm*.stretch": 0, "arm*.x": 0.59,
-            "arm*.y": -1.7
-          }
-        },
-        {
-          "for": 0.36,
-          "ease": "rise",
-          "pose": {
-            "root.y": -300, "body.y": 0, "chest.rotate": 0, "head.y": 0, "head.rotate": 0, "shadow.scaleX": 0.5,
-            "body.scaleY": 1.03, "body.scaleX": 0.979, "arm*.rotate": 36, "arm*.curl": -96, "hand*.rotate": 0, "arm*.stretch": 0,
-            "arm*.x": 0, "arm*.y": 0, "foot*.x": 4, "foot*.y": -72
-          }
-        },
-        {
-          "for": 0.34,
-          "ease": "fall",
-          "pose": {
-            "root.y": 0, "shadow.scaleX": 1, "body.scaleY": 1.04, "body.scaleX": 0.972, "arm*.rotate": 96, "arm*.curl": 30,
-            "hand*.rotate": 0, "arm*.stretch": 0, "arm*.x": 1.78, "arm*.y": -5.1, "foot*.x": 0, "foot*.y": 0
-          }
-        },
-        {
-          "for": 0.1,
-          "ease": "out",
-          "pose": {
-            "body.y": 66, "head.y": 24, "shadow.scaleX": 1.16, "body.scaleY": 0.82, "body.scaleX": 1.126, "arm*.rotate": 70,
-            "arm*.curl": 20, "hand*.rotate": 0, "arm*.stretch": 0, "arm*.x": 0.88, "arm*.y": -2.5
-          },
-          "send": "land"
-        },
-        {
-          "for": 0.24,
-          "ease": "overshoot",
-          "pose": {
-            "body.y": -8, "chest.rotate": 7, "head.y": -10, "head.rotate": 9, "shadow.scaleX": 1.04, "body.scaleY": 1.04,
-            "body.scaleX": 0.972, "armL.rotate": 94, "armL.curl": 44, "hand*.rotate": 10, "armL.stretch": 0.348, "armL.x": 1.71,
-            "armL.y": -4.9, "armR.rotate": -78, "armR.curl": -30, "armR.stretch": 0.217, "armR.x": -1.15, "armR.y": -3.3
-          }
-        },
-        { "do": "hold", "for": 0.5 },
-        {
-          "for": 0.28,
-          "ease": "inOut",
-          "pose": {
-            "body.y": 6, "chest.rotate": 0, "head.rotate": 0, "head.y": 3, "shadow.scaleX": 1, "body.scaleY": 0.98,
-            "body.scaleX": 1.014, "arm*.rotate": 16, "arm*.curl": -8, "hand*.rotate": 4, "arm*.stretch": 0, "arm*.x": 0,
-            "arm*.y": 0
-          }
-        },
-        { "do": "settle", "for": 0.5 },
-        { "at": 2.4, "look": { "face": "calm", "hand*": "rest" } }
-      ],
-      "tracks": {
-        "spin.rotate": [[0, 0], [0.27, 0], [0.35, -12, "inOut"], [0.96, 360, [0.3, 0.1, 0.6, 1]]],
-        "dust*.opacity": [[0, 0], [0.96, 0], [0.98, 1], [1.12, 0.9], [1.38, 0]],
-        "dust*.scale": [[0, 0.3], [0.96, 0.3], [1.38, 1.35, "out"]],
-        "dust*.x": [[0, 0], [0.96, 0], [1.38, -46, "out"]],
-        "dust*.y": [[0, 0], [0.96, 0], [1.38, -12, "out"]],
-        "star1.opacity": [[0, 0], [1.18, 0], [1.22, 1], [1.68, 1], [1.8, 0]],
-        "star1.scale": [[0, 0.2], [1.18, 0.2], [1.34, 1.25, "out"], [1.48, 1], [1.8, 0.4, "in"]],
-        "star1.rotate": [[0, -40], [1.18, -40], [1.8, 30, "out"]],
-        "star2.opacity": [[0, 0], [1.25, 0], [1.29, 1], [1.75, 1], [1.87, 0]],
-        "star2.scale": [[0, 0.2], [1.25, 0.2], [1.41, 1.25, "out"], [1.55, 1], [1.87, 0.4, "in"]],
-        "star2.rotate": [[0, -40], [1.25, -40], [1.87, 30, "out"]],
-        "star3.opacity": [[0, 0], [1.32, 0], [1.36, 1], [1.82, 1], [1.94, 0]],
-        "star3.scale": [[0, 0.2], [1.32, 0.2], [1.48, 1.25, "out"], [1.62, 1], [1.94, 0.4, "in"]],
-        "star3.rotate": [[0, -40], [1.32, -40], [1.94, 30, "out"]]
       }
     },
     "surprise": {
@@ -615,7 +569,7 @@
         "idle": {
           "motion": "idle",
           "fade": 0.3,
-          "on": { "hello": "wave", "cheer": "cheer", "flip": "flip", "surprise": "surprise" },
+          "on": { "hello": "wave", "cheer": "cheer", "surprise": "surprise" },
           "when": [
             { "input": "dancing", "is": true, "to": "dance" },
             { "input": "crying", "is": true, "to": "cry" },
@@ -626,7 +580,7 @@
         "talk": {
           "motion": "talk",
           "fade": 0.3,
-          "on": { "hello": "wave", "cheer": "cheer", "flip": "flip", "surprise": "surprise" },
+          "on": { "hello": "wave", "cheer": "cheer", "surprise": "surprise" },
           "when": [
             { "input": "dancing", "is": true, "to": "dance" },
             { "input": "crying", "is": true, "to": "cry" },
@@ -634,26 +588,25 @@
             { "input": "talking", "is": false, "to": "idle" }
           ]
         },
-        "wave": { "motion": "wave", "then": "idle", "fade": 0.3, "on": { "hello": "wave", "cheer": "cheer", "flip": "flip", "surprise": "surprise" } },
-        "cheer": { "motion": "cheer", "then": "idle", "fade": 0.3, "on": { "hello": "wave", "cheer": "cheer", "flip": "flip", "surprise": "surprise" } },
-        "flip": { "motion": "flip", "then": "idle", "fade": 0.3 },
-        "surprise": { "motion": "surprise", "then": "idle", "fade": 0.3, "on": { "hello": "wave", "cheer": "cheer", "flip": "flip", "surprise": "surprise" } },
+        "wave": { "motion": "wave", "then": "idle", "fade": 0.3, "on": { "hello": "wave", "cheer": "cheer", "surprise": "surprise" } },
+        "cheer": { "motion": "cheer", "then": "idle", "fade": 0.3, "on": { "hello": "wave", "cheer": "cheer", "surprise": "surprise" } },
+        "surprise": { "motion": "surprise", "then": "idle", "fade": 0.3, "on": { "hello": "wave", "cheer": "cheer", "surprise": "surprise" } },
         "dance": {
           "motion": "dance",
           "fade": 0.3,
-          "on": { "hello": "wave", "cheer": "cheer", "flip": "flip", "surprise": "surprise" },
+          "on": { "hello": "wave", "cheer": "cheer", "surprise": "surprise" },
           "when": [{ "input": "dancing", "is": false, "to": "idle" }]
         },
         "cry": {
           "motion": "cry",
           "fade": 0.4,
-          "on": { "hello": "wave", "cheer": "cheer", "flip": "flip", "surprise": "surprise" },
+          "on": { "hello": "wave", "cheer": "cheer", "surprise": "surprise" },
           "when": [{ "input": "crying", "is": false, "to": "idle" }]
         },
         "panic": {
           "motion": "panic",
           "fade": 0.2,
-          "on": { "hello": "wave", "cheer": "cheer", "flip": "flip", "surprise": "surprise" },
+          "on": { "hello": "wave", "cheer": "cheer", "surprise": "surprise" },
           "when": [{ "input": "panicking", "is": false, "to": "idle" }]
         }
       }
