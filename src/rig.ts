@@ -104,7 +104,9 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
       continue;
     }
     const own = maskOf(`only ${part.id}`, inside(part.id));
-    const shared = (piece: string) => maskOf(piece, shapes(piece)).reduce((sum, v, k) => sum + (v & own[k]), 0);
+    // A bag at the hip lies on the coat, though there is more of the leg behind it.
+    const onTop = own.map((v, k) => (v ? pieces.findLastIndex((piece) => maskOf(piece, shapes(piece))[k]) + 1 : 0));
+    const shared = (piece: string) => onTop.reduce((sum, v) => sum + Number(v === pieces.indexOf(piece) + 1), 0);
     const home = pieces.reduce((best, piece) => (shared(piece) > shared(best) ? piece : best), "torso");
     // What a character carries keeps its shape. What it wears bends with it.
     const carried = home === "torso" && !part.shape && shared(home) < own.reduce((n, v) => n + v, 0) / 2;
@@ -213,7 +215,10 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
     const long = lineOf(leg, center);
     const [hip, end] = [trim(long.points, long.thick / 2, 0)[0], long.points.at(-1)!];
     const sole = has(foot) ? area(mask(foot)).maxY : area(mask(leg)).maxY;
-    const ankle = at(end[0], Math.min(end[1], sole) - long.thick / 2);
+    // The middle line of a wide trouser leg runs out into a corner of its hem, beside the foot.
+    const shoe = has(foot) ? area(mask(foot)) : undefined;
+    const joint = shoe && (end[0] < shoe.minX || end[0] > shoe.maxX) ? meeting(mask(leg), mask(foot)) : undefined;
+    const ankle = joint ? at(...joint) : at(end[0], Math.min(end[1], sole) - long.thick / 2);
     const only = shapes(leg).length === 1 ? byId.get(shapes(leg)[0])! : undefined;
     const line = only?.fill ? only.stroke : undefined;
     // From the side both knees bend the same way, and a bow in a standing leg shows.
@@ -390,17 +395,19 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
     return side && /leg/i.test(leg) && !!bones && !Array.isArray(bones) && typeof fill === "string" && !stroke && !shapes(leg).some((other) => edgeOf(byId.get(other)!) === id);
   }
 
+  /** The middle of where two pieces lie on each other. */
+  function meeting(a: Uint8Array, b: Uint8Array): Vec | undefined {
+    const both = [...a.keys()].filter((k) => a[k] & b[k]);
+    return both.length ? [0, 1].map((n) => both.reduce((sum, k) => sum + ((n ? Math.floor(k / columns) : k % columns) + 0.5) / scale, 0) / both.length) as Vec : undefined;
+  }
+
   /** Where an animal's legs, back and neck turn. */
   function skeleton() {
     const center: Vec = [(torso.minX + torso.maxX) / 2, (torso.minY + torso.maxY) / 2];
-    const shared = (a: Uint8Array, b: Uint8Array): Vec | undefined => {
-      const both = [...a.keys()].filter((k) => a[k] & b[k]);
-      return both.length ? [0, 1].map((n) => both.reduce((sum, k) => sum + ((n ? Math.floor(k / columns) : k % columns) + 0.5) / scale, 0) / both.length) as Vec : undefined;
-    };
     const legs = Object.fromEntries(LEGS.map((name) => {
       const long = lineOf(`${name}Leg`, center);
       const line = trim(long.points, long.thick / 2, 0);
-      const ankle = shared(mask(`${name}Leg`), mask(`${name}Paw`)) ?? line.at(-1)!;
+      const ankle = meeting(mask(`${name}Leg`), mask(`${name}Paw`)) ?? line.at(-1)!;
       const [hip] = line;
       const [dx, dy] = [ankle[0] - hip[0], ankle[1] - hip[1]];
       const size = Math.hypot(dx, dy);
@@ -415,7 +422,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
     })) as Record<string, { hip: Vec; hock?: Vec; ankle: Vec; stub: boolean; thick: number }>;
     const x = LEGS.reduce((sum, name) => sum + legs[name].hip[0] / 4, 0);
     const column = [...mask("torso").keys()].filter((k) => k % columns === Math.floor(x * scale) && mask("torso")[k]).map((k) => Math.floor(k / columns) / scale);
-    const neck = shared(mask("head"), mask("torso")) ?? shared(mask("head"), mask("neck")) ?? ([box("head").minX, box("head").maxY] as Vec);
+    const neck = meeting(mask("head"), mask("torso")) ?? meeting(mask("head"), mask("neck")) ?? ([box("head").minX, box("head").maxY] as Vec);
     return { legs, neck, back: [x, column[0] + (column.at(-1)! - column[0]) * 0.4] as Vec };
   }
 

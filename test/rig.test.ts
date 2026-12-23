@@ -20,6 +20,9 @@ const biscuit = readFileSync(new URL("../examples/biscuit/biscuit.svg", import.m
 /** A dog on long legs, the hind ones with a heel. */
 const hound = readFileSync(new URL("drawings/hound.svg", import.meta.url), "utf8");
 
+/** The same person in trousers with a wide hem. */
+const wide = mia.replace("M445.5 1055H485.5V1333H445.5Z", "M445 1000H498V1335L330 1310Z").replace("M554.5 1055H514.5V1333H554.5Z", "M555 1000H502V1335L670 1310Z");
+
 const rig = (svg: string, kind: Kind = "biped") => {
   const art = load(importSvg(svg, "art").source);
   const made = rigArt(art.source!, art.doc!, kind);
@@ -327,6 +330,16 @@ test("what it carries keeps its shape, and hangs on the chest in one piece", () 
   const { source } = rig(bear.replace(/(<svg[^>]*>\s*<g[^>]*>)/, `$1<g id="pack"><rect id="flap" x="50" y="362" width="98" height="40"/><rect id="pocket" x="60" y="370" width="30" height="20"/></g>`));
   const part = (id: string) => source!.parts.find((p) => p.id === id)!;
   assert.deepEqual([part("pack").parent, part("flap").parent, part("flap").bones], ["chest", "pack", undefined]);
+});
+
+test("a bag at the hip hangs on the body, though more of it lies over the leg behind", () => {
+  const { source } = rig(wide.replace('<g id="head">', '<g id="bag"><path d="M540 1000H640V1150H540Z" fill="#fff"/><path d="M540 1040H640" stroke="#000"/></g><g id="head">'));
+  assert.equal(source!.parts.find((p) => p.id === "bag")!.parent, "chest");
+});
+
+test("in trousers with a wide hem the ankle stays over the foot", () => {
+  const [left, right] = ["footL", "footR"].map((id) => rig(wide).source!.parts.find((p) => p.id === id)!.pivot![0]);
+  assert.ok(left > 413 && left < 489 && right > 511 && right < 587, `${left} ${right}`);
 });
 
 test("a character in a scene is rigged where it stands, and the scene stays as it is", () => {
