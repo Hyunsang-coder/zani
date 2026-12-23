@@ -23,9 +23,9 @@ const hound = readFileSync(new URL("drawings/hound.svg", import.meta.url), "utf8
 /** The same person in trousers with a wide hem. */
 const wide = mia.replace("M445.5 1055H485.5V1333H445.5Z", "M445 1000H498V1335L330 1310Z").replace("M554.5 1055H514.5V1333H554.5Z", "M555 1000H502V1335L670 1310Z");
 
-const rig = (svg: string, kind: Kind = "biped") => {
+const rig = (svg: string, kind: Kind = "biped", style?: string) => {
   const art = load(importSvg(svg, "art").source);
-  const made = rigArt(art.source!, art.doc!, kind);
+  const made = rigArt(art.source!, art.doc!, kind, undefined, style);
   return { ...made, art: art.doc!, ...load(made.source, true) };
 };
 
@@ -133,8 +133,7 @@ test("what the names say decides how each piece moves", () => {
 });
 
 test("eyes are out of sight while the lids are shut, and an open hand takes the place of a closed one", () => {
-  const hands = mia.replace(/<g id="hand([LR])">\n([^]*?)<\/g>/g, (_, s, drawn) => `<g id="hand${s}"><g id="fist${s}">${drawn}</g><g id="palm${s}" display="none"><circle cx="${s === "L" ? 370 : 630}" cy="1000" r="30"/></g></g>`);
-  const { doc, source } = rig(hands);
+  const { doc, source } = rig(mia);
   assert.deepEqual({ ...source!.looks!.lids }, { open: source!.rig!.eyes, shut: ["lids"] });
   assert.deepEqual({ ...source!.looks!["hand*"] }, { rest: ["fist*"], open: ["palm*"] });
   const [wave, palm] = [doc!.motions.findIndex((m) => m.id === "wave"), doc!.parts.findIndex((p) => p.id === "palmL")];
@@ -220,6 +219,23 @@ test("an arm over the body turns round its shoulder, and one behind it bends out
   };
   assert.deepEqual(bones(mia), ["armL", "armL:end"]);
   assert.deepEqual({ ...(bones(fox) as object) }, { chest: 0.5, armL: 1, "armL:end": 1 });
+});
+
+test("the outline of a sleeve stays on the body beside the neck and in the armpit, however far the arm goes up", () => {
+  const { source, doc } = rig(mia, "biped", "natural");
+  assert.deepEqual(source!.parts.filter((p) => /^arm[LR]$/.test(p.id)).map((p) => p.hose!.shoulder), [[[452, 801], [433, 882]], [[548, 801], [567, 882]]]);
+  const starting = (at: string) => doc!.parts.findIndex((p) => p.id === source!.parts.find((q) => q.stroke && !q.fill && String(q.shape).startsWith(at))!.id);
+  const [sleeve, collar, side] = [doc!.parts.findIndex((p) => p.id === "armL-2"), starting("M452 801L"), starting("M433 882")];
+  for (const id of ["wave", "cheer", "surprise", "dance"]) {
+    const index = doc!.motions.findIndex((m) => m.id === id);
+    const player = new Player(solo(doc!, index));
+    for (let t = 0; t < doc!.motions[index].duration * 120; t++) {
+      player.step();
+      const [arm, neck, under] = [sleeve, collar, side].map((i) => player.outline(i)[0]);
+      const gap = Math.max(Math.hypot(arm[0] - neck[0], arm[1] - neck[1]), Math.hypot(arm.at(-2)! - under[0], arm.at(-1)! - under[1]));
+      assert.ok(gap < 4, `the sleeve is ${gap} away from the body at ${t} of ${id}`);
+    }
+  }
 });
 
 test("a neck stays with the chest, and the head turns in the middle of it", () => {

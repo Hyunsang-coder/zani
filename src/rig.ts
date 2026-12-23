@@ -173,12 +173,18 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
     }
     // An arm turns in the middle of its round shoulder. A tail that did would push the end it hides under the body into view.
     const line = trim(long.points, id === "tail" ? 0 : long.thick / 2, long.thick * 0.2);
+    // One that lies over the body stays on it at both ends of its outline, and turns close to the upper one, so that the shoulder goes up with it.
+    const over = !side && parts.findIndex((p) => pieceOf(p) === id) > parts.findIndex((p) => pieceOf(p) === "torso");
+    const ends = over && endsOf(id);
+    if (ends) {
+      const [[x, y], [ax, ay]] = ends;
+      const out = Math.sign((ax - x) * (line.at(-1)![1] - y) - (ay - y) * (line.at(-1)![0] - x)) * 0.04;
+      line.splice(0, 1, [x + (ax - x) * 0.05 - (ay - y) * out, y + (ay - y) * 0.05 + (ax - x) * out]);
+    }
     own.set(id, {
-      parent, hose: { path: curve(line, round), joints: 8 },
+      parent, hose: { path: curve(line, round), joints: 8, ...(ends && { shoulder: ends.map(([x, y]) => at(x, y)) as [Vec, Vec] }) },
       ...(id === "tail" && { jiggle: { stiffness: 110, damping: 7, amount: 0.12, limit: 10 } }),
     });
-    // One that lies over the body turns round its shoulder like a wheel, so that its outline goes on from that of the shoulder at any height.
-    const over = !side && parts.findIndex((p) => pieceOf(p) === id) > parts.findIndex((p) => pieceOf(p) === "torso");
     flat.set(id, { parent, bones: id === "tail" ? [id] : over ? [id, `${id}:end`] : { chest: GIVE, [id]: 1, [`${id}:end`]: 1 } });
     const hand = `hand${id.at(-1)}`;
     if (has(hand)) own.set(hand, { parent: id, pivot: at(...line.at(-1)!) });
@@ -403,6 +409,15 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
     const outline = (d: string) => parsePath(d).flatMap((c) => Array.from({ length: 60 }, (_, k) => measure(shut(c))(k / 59)));
     const line = outline(shape);
     return parts.find((p) => p.parent === byId.get(id)!.parent && p.fill && !p.stroke && typeof p.shape === "string" && ((round) => line.filter(([x, y]) => round.some(([a, b]) => Math.hypot(a - x, b - y) < stroke.width)).length > line.length * 0.9)(outline(p.shape)))?.id;
+  }
+
+  /** The two ends of the outline of a sleeve that is open at the shoulder: at the neck and in the armpit. */
+  function endsOf(arm: string): [Vec, Vec] | undefined {
+    const line = shapes(arm).map((id) => byId.get(id)!).find((p) => !p.fill && edgeOf(p));
+    const outline = line && parsePath(line.shape as string)[0];
+    if (!outline || outline.closed) return;
+    const ends: [Vec, Vec] = [outline.pts.slice(0, 2) as Vec, outline.pts.slice(-2) as Vec];
+    return ends[0][1] <= ends[1][1] ? ends : [ends[1], ends[0]];
   }
 
   /** Whether this is a leg without an outline and with a knee, which would show a hole where it folds. */

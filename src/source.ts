@@ -75,6 +75,8 @@ export interface Hose {
   bend?: number;
   /** 1 spreads a curl over the whole length. Lower values gather it into an elbow at `bend`. */
   soft?: number;
+  /** For an arm drawn over the body: where its outline begins at the neck and ends in the armpit. Both stay on the body, and between them the shoulder rounds as the arm turns. */
+  shoulder?: [Vec, Vec];
 }
 
 export type SourcePaint =

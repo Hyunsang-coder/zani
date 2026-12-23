@@ -119,7 +119,7 @@ With these names, `zani rig` finds the joints and lends the character its moves.
 
 ### The joints
 
-An arm goes on inside the body, with a round end, about as far as it is wide. The piece in front hides it. In a front view the arms come after `torso` and before `head`, with [no line across the shoulder](#the-shoulder). Arms without an outline can also go behind the body.
+An arm goes on inside the body, with a round end, about as far as it is wide. The piece in front hides it. In a front view the arms come after `torso` and before `head`, and [bring the shoulder along](#the-shoulder) if they have an outline. Arms without an outline can also go behind the body.
 
 ```
 wrong   body | arm          the arm stops at the edge of the body
@@ -128,19 +128,26 @@ right   body (  arm         the arm's round end lies on or under the body
 
 #### The shoulder
 
-When the character has an outline, each piece has its own, and the shoulder needs care: the arm turns there like a wheel, round the middle of its round end. This is `armL` of [Mia](../examples/mia/mia.svg), drawn over the torso:
+When the character has an outline, each piece has its own, and the shoulder needs care: with a line of its own on the body it comes apart as soon as the arm goes up. **So the arm brings the shoulder along: its outline is one line, from beside the neck over the shoulder, down the outside, round the cuff and up the inside to the armpit.** This is `armL` of [Mia](../examples/mia/mia.svg), drawn over the torso:
 
 ```svg
+<g id="torso">
+  <path d="M465 798L452 801L441 822L428 858L433 882C434 900 ... Z" fill="#f6b72f" stroke="none"/>
+  <path d="M452 801L465 798C474 825 526 825 535 798L548 801" fill="none"/>
+  <path d="M433 882C434 900 ... 567 882" fill="none"/>
+</g>
 <g id="armL">
   <g id="handL">...</g>
-  <path d="M404.5 856C392 897 ... 447 886 457 855C463 838 458 828 444 828C432 828 422 838 416 850Z" fill="#f6b72f" stroke="none"/>
-  <path d="M404.5 856C392 897 ... 447 886 457 855" fill="none"/>
+  <path d="M452 801C430 807 ... 430 935 433 882L450 881L456 855L452 801Z" fill="#f6b72f" stroke="none"/>
+  <path d="M452 801C430 807 ... 430 935 433 882" fill="none"/>
 </g>
 ```
 
-- **The sleeve is a fill without a line, and over it the same outline as an open stroke**: from the shoulder down the outside, round the cuff and up the inside to the armpit. Nothing goes across the round end.
-- Both ends of the stroke lie on the wheel, across from each other. The round end stays inside the line of the shoulder by at least the width of a line, or it covers that line up.
-- The torso has its own lines, also as open strokes. The line of the shoulder ends exactly where the outside of the sleeve begins. The one down the side begins just below the wheel, under the sleeve. The fill of the torso goes on to both.
+- **The sleeve is a fill without a line, and over it the same outline as an open stroke.** Between its two ends the fill goes a little way into the body, and the stroke leaves that side open.
+- **Both ends stay on the body, exactly where its lines begin**: the collar ends at the upper one, and the side of the torso starts at the lower one. `zani rig` finds them, writes them down as `shoulder`, and lets the arm turn close to the upper one.
+- The torso has no line over the shoulder. Its fill there stays under the sleeve and goes past the straight line between the two ends by a few units, or a thin gap shows.
+- Keep the outline simple: one long curve down the outside and one up the inside. Every extra point in it is a bump once the arm bends.
+- A strap that crosses the shoulder is drawn after the arms.
 - Under a hood or a wide collar, let the sleeve go on well beneath it instead, and close the lower edge of the hood with its own outline.
 
 Film a wave and a cheer with `--crop` on the shoulder and the elbow before you call an arm done. In the whole picture, a bad one is easy to miss.
@@ -359,7 +366,7 @@ Front view, head and body facing the viewer, standing straight, centered on x = 
 Flat colors, one outline color and width, rounded shapes, big head, at most 50 shapes. No filters, masks, text, CSS or clip paths.
 Use groups or shapes with exactly these ids: shadow, hairBack (if the hair is longer than the chin), tail (if it has one), legL (containing footL), legR (containing footR), neck (if one shows), torso, armL (containing handL), armR (containing handR), head.
 L is the left side of the picture. That is also their order, from back to front: long hair hangs behind the whole body, the neck is behind the torso, and the arms are over it.
-Each leg is an even tube that continues under the torso by about its own width. Each arm is an even tube with a round end that lies on the torso by about its own width: a fill without an outline, and over it the same outline as an open stroke that leaves the round end at the shoulder free, so that no line crosses the shoulder. The line along the shoulder of the torso ends where that stroke begins. The arms are long enough for a raised hand to show beside the head. Draw the torso complete, also where it is covered.
+Each leg is an even tube that continues under the torso by about its own width. Each arm lies over the torso and brings the shoulder along: a fill without an outline, and over it the same outline as one open stroke, from beside the neck over the shoulder, down the outside, round the cuff and up the inside to the armpit. The torso has no line over the shoulder, and the line of its side begins where that stroke ends, in the armpit. The arms are long enough for a raised hand to show beside the head. Draw the torso complete, also where it is covered.
 Never put two separate things, such as both eyes, into one path.
 Inside head, draw the skull, hair, ears and nose, then four groups in the same place: calm, happy, shocked and sad, each with only the eyes, brows and mouth of that expression. Inside calm, add a group called lids with only the closed eyes. Give lids and all but calm display="none".
 ```

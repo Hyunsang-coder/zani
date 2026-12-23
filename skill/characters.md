@@ -122,6 +122,7 @@ A look you leave out falls back to the one at rest. `calm`, `happy`, `shocked` a
 - Move it with `armL.rotate` (the whole arm, from the shoulder), `armL.curl` (degrees it bends along its length) and `armL.stretch` (0.2 is 20% longer).
 - Whatever sits on it uses `{"along": "armL"}` as its shape, with `span` for the stretch it covers and `width` for a tube, or without `width` for a line. `ends` rounds each end (0 straight, 1 half circle), and `"open": true` leaves the outline open at the root so that no line cuts the shoulder.
 - A child of a hose, such as a hand, hangs on its end. To hang something further up, name the joint: `"parent": "armL:2"`. There are 4, counted from the root, or as many as `joints` says: `zani rig` gives arms and tails 8, so that an elbow bends round. A cuff, a bracelet or a sleeve is best bound to the arm instead, with `"bones": ["armL"]` or as a tube with `"ends": [0, 0]`: its straight edges stay straight, and it goes along when the arm gets longer.
+- `"shoulder": [[452, 801], [433, 882]]` in `hose` keeps the outline of a sleeve on the body at two points, beside the neck and in the armpit, however far the arm turns. The shape needs the hose in its `bones`. See [the shoulder](art.md#the-shoulder).
 - `soft` and `bend` in `hose` gather the curl into an elbow: `"soft": 0.4, "bend": 0.5`.
 - With `twin`, a positive value does the mirrored thing on the other side only if you write `arm*`. `armR.rotate` alone is plain degrees, clockwise.
 

@@ -29,7 +29,7 @@ const FIELDS = {
   text: "value at size weight font align width lines valign decimals max zero",
   stroke: "color width cap join dash",
   limb: "from to bend slack",
-  hose: "path width joints bend soft",
+  hose: "path width joints bend soft shoulder",
   route: "path along turn",
   repeat: "times by",
   turn: "ball skull by",
@@ -70,6 +70,8 @@ export function compile(source: unknown, libraries: Record<string, Source> = {})
 
 interface HoseRig {
   joints: string[];
+  /** A bone across its root that stays with the body. */
+  shoulder?: string;
   end: string;
   points: Vec[];
   line: (t: number) => Vec;
@@ -259,7 +261,7 @@ class Compiler {
         add({ id: `${part.id}:lower`, parent: part.parent, pivot: part.limb.from }, path, flipped);
       }
       if (part.hose) {
-        const { joints, end, points } = this.hose(part, path, flipped);
+        const { joints, end, points, shoulder } = this.hose(part, path, flipped);
         const jiggle = part.jiggle === true ? HOSE_JIGGLE : part.jiggle && { ...HOSE_JIGGLE, ...part.jiggle };
         joints.forEach((id, k) => add({
           id, parent: k ? joints[k - 1] : part.parent, pivot: points[k], tip: points[k + 1], ...(k === 0 && { offset: part.offset, rotate: part.rotate, opacity: part.opacity, route: part.route }),
@@ -267,6 +269,10 @@ class Compiler {
           ...(k > joints.length / 4 && { jiggle }),
         }, path, flipped));
         const [last, stop] = points.slice(-2);
+        if (shoulder) {
+          const [from, to] = part.hose.shoulder!.map(([x, y]): Vec => [flipped ? 2 * this.axis - x : x, y]);
+          add({ id: shoulder, parent: part.parent, pivot: from, tip: to }, path, flipped);
+        }
         add({ id: end, parent: joints.at(-1), pivot: stop, tip: [2 * stop[0] - last[0], 2 * stop[1] - last[1]] }, path, flipped);
         const drawn = part.fill || part.stroke ? { along: part.id, width: part.hose.width } : undefined;
         part = { ...part, parent: joints[0], pivot: points[0], offset: undefined, rotate: undefined, opacity: undefined, route: undefined, jiggle: undefined, shape: part.shape ?? drawn };
@@ -383,7 +389,8 @@ class Compiler {
     // Every joint after the first takes an equal share when soft is 1. The lower it is, the more goes to the joints near the bend.
     const pull = Array.from({ length: count - 1 }, (_, k) => Math.exp(-(((k + 1) / count - (1 / count + bend * (1 - 2 / count))) ** 2) * (1 / Math.max(soft, 0.02) - 1) * 30));
     const total = pull.reduce((a, b) => a + b, 0);
-    const rig: HoseRig = { joints: Array.from({ length: count }, (_, k) => `${part.id}:${k + 1}`), end: `${part.id}:end`, points, line, share: pull.map((v) => v / total) };
+    if (hose.shoulder && !(Array.isArray(hose.shoulder) && hose.shoulder.length === 2 && hose.shoulder.every(isVec))) this.stop([...at, "shoulder"], "must be [[x, y], [x, y]]: the two points where its outline begins and ends on the body");
+    const rig: HoseRig = { shoulder: hose.shoulder && `${part.id}:root`, joints: Array.from({ length: count }, (_, k) => `${part.id}:${k + 1}`), end: `${part.id}:end`, points, line, share: pull.map((v) => v / total) };
     this.hoses.set(part.id, rig);
     return rig;
   }
@@ -572,7 +579,10 @@ class Compiler {
     const shares = Object.entries(part.bones && !Array.isArray(part.bones) ? part.bones : {});
     for (const [id, share] of shares) if (!(share >= 0 && share <= 1)) this.stop([...path, "bones", id], "must be from 0 to 1: how far the shape goes along with this bone at most");
     if (shares.length && !shares.some(([, share]) => share === 1)) this.stop([...path, "bones"], "needs a bone with 1, which holds what the others leave");
-    const joints = (id: string) => this.hoses.get(id)?.joints ?? [id];
+    const joints = (id: string) => {
+      const hose = this.hoses.get(id);
+      return hose ? [...(hose.shoulder ? [hose.shoulder] : []), ...hose.joints] : [id];
+    };
     const bent = part.bones ? named(part.bones).flatMap(joints) : this.follows(part)?.joints;
     let bones = bent?.map((id) => this.part(id, [...path, "bones"]));
     let contours = part.shape === undefined ? undefined : this.outline(i, part.shape, [...path, "shape"]);
@@ -843,12 +853,14 @@ class Compiler {
 
   private weights(bones: number[], contours: Contour[], path: Path, shares: number[], spine: boolean): number[][] {
     const segments = this.segments(bones, path);
+    // What stays on the body has to end exactly where the lines of the body begin.
+    const held = new Set([...this.hoses.values()].map(({ shoulder }) => shoulder));
     const at = (x: number, y: number): number[] => {
-      const near = segments.map(([ax, ay, bx, by]) => {
+      const near = segments.map(([ax, ay, bx, by], b) => {
         const length = (bx - ax) ** 2 + (by - ay) ** 2;
         const u = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length));
         const gap = (x - ax - u * (bx - ax)) ** 2 + (y - ay - u * (by - ay)) ** 2;
-        return 1 / (gap + 0.02 * length) ** 2;
+        return 1 / (gap + (held.has(this.sources[bones[b]].id) ? 0.002 : 0.02) * length) ** 2;
       });
       const total = near.reduce((a, b) => a + b, 0);
       if (!shares.length) return near.map((w) => w / total);
