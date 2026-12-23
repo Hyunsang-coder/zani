@@ -8,6 +8,7 @@ import type { Loaded } from "./file.ts";
 import { spritesheet } from "./spritesheet.ts";
 import { film } from "./film.ts";
 import type { FilmOptions } from "./film.ts";
+import { beside, isPicture, measured } from "./picture.ts";
 import { checkArt } from "./art.ts";
 import { importSvg } from "./import-svg.ts";
 import { redraw } from "./redraw.ts";
@@ -43,6 +44,8 @@ const HELP = `zani: character animation that agents can write, see and fix
       --back <#rrggbb>       What to draw it on, such as the color of a dark screen. Default: white
       --reduced              Show what people who ask for reduced motion get
       --rest                 Show the drawing at rest, without any motion
+      --beside picture.png   Show the drawing at rest next to the picture it was drawn after, both as tall as --width says
+  zani film <picture.png> [--crop "x,y,w,h"] [--width <px>]   Lay a grid with the picture's own coordinates over it, to measure by
   zani preview <file> [--port 4810]             Open a page to play, tweak and comment
   zani notes <file> [--done <id>]               Read people's comments, or mark one as dealt with
   zani build <file> [-o file.json]              Compile for the web and Swift players
@@ -63,7 +66,7 @@ const { values, positionals } = parseArgs({
     out: { type: "string", short: "o" }, json: { type: "boolean" }, motion: { type: "string" }, play: { type: "string" }, inputs: { type: "string" }, back: { type: "string" }, crop: { type: "string" }, into: { type: "string" },
     fps: { type: "string" }, columns: { type: "string" }, format: { type: "string" }, transparent: { type: "boolean" },
     from: { type: "string" }, to: { type: "string" }, frames: { type: "string" }, trail: { type: "string" },
-    width: { type: "string" }, port: { type: "string" }, done: { type: "string" }, for: { type: "string" }, part: { type: "string" }, reduced: { type: "boolean" }, rest: { type: "boolean" }, fit: { type: "string" }, help: { type: "boolean", short: "h" },
+    width: { type: "string" }, port: { type: "string" }, done: { type: "string" }, for: { type: "string" }, part: { type: "string" }, reduced: { type: "boolean" }, rest: { type: "boolean" }, fit: { type: "string" }, beside: { type: "string" }, help: { type: "boolean", short: "h" },
   },
 });
 const [command, file, detail] = positionals;
@@ -238,6 +241,16 @@ if (values.help || !command) {
     throw error;
   }
   console.log(`Wrote ${resolve(out)} and ${resolve(atlas)}`);
+} else if (command === "film" && (isPicture(readFileSync(file)) || values.beside)) {
+  const crop = values.crop?.split(/[\s,]+/).map(Number);
+  if (crop && !(crop.length === 4 && crop.every(Number.isFinite) && crop[2] > 0 && crop[3] > 0)) fail('--crop must be "x,y,width,height" in the picture');
+  const picture = readFileSync(values.beside ?? file);
+  if (!isPicture(picture)) fail(`${values.beside} is no PNG, JPEG or WebP picture`);
+  if (values.beside && isPicture(readFileSync(file))) fail(`${file} is a picture too. --beside compares a drawing with one: zani film art.svg --beside picture.png`);
+  const out = values.out ?? "film.png";
+  if ([file, values.beside].some((f) => f && resolve(f) === resolve(out))) fail(`${out} is the picture itself. Pick another name with -o`);
+  writeFileSync(out, values.beside ? await beside(picture, open().doc, number("width", 900)) : await measured(picture, number("width", 1200), crop));
+  console.log(`Wrote ${resolve(out)}`);
 } else if (command === "film") {
   const { doc } = open();
   const motion = values.motion === undefined ? -1 : doc.motions.findIndex((m) => m.id === values.motion);
