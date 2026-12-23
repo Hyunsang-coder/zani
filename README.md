@@ -41,11 +41,24 @@ mkdir -p ~/.claude/skills && ln -s "$PWD/skill" ~/.claude/skills/zani
 | `zani check file` | Validates, then plays everything looking for mistakes |
 | `zani film file --motion hop` | Draws frames into one PNG. Shows what an SVG looks like, too |
 | `zani film file --play "0.3:poke,1:lookX=0.8"` | The same, live, with triggers and inputs. `--inputs "unread=5"` opens it with values |
+| `zani export file --motion walk -o walk.png` | Packs one motion into a transparent sprite sheet and writes a JSON atlas |
 | `zani preview file` | Opens the page for people |
 | `zani notes file` | Lists their notes |
 | `zani build file` | Compiles for the players |
 | `zani verbs` | Lists the motion verbs |
 | `zani moves` | Lists the moves a character can borrow |
+
+## Sprite sheets
+
+```sh
+zani export examples/gami/gami.motion.json --motion hop --fps 30 --width 256 --columns 6 -o hop.png
+```
+
+This writes `hop.png` and `hop.atlas.json`. Pick a fresh name for each export. The grid has no labels or gutters. Each frame keeps the full canvas, scaled to the requested width, so the character keeps its position. Unused cells stay transparent.
+
+The atlas names the image and motion, with `fps`, `duration` in seconds, `loop`, `columns`, `rows` and a `frames` array in playback order. Each frame has `x`, `y`, `w`, `h` in pixels from the top left and `time` in seconds. A loop omits the repeated endpoint. A one-shot adds its final pose at exactly `duration` for you to hold.
+
+Defaults are 30 fps, 256 pixels per frame across and a roughly square grid. Choose an integer rate from 1 to 120. Sheets are limited to 16,777,216 pixels and 16,384 pixels per side.
 
 ## Playing it
 
