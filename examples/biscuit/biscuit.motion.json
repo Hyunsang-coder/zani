@@ -10,7 +10,9 @@
     "mouth": { "rest": ["mouth"], "talk": ["talk"] }
   },
   "motions": {
-    // Its own way down, worked out from its measures. "walk", "run" and the rest are borrowed.
+    // Short legs trot. Without this line it walks slowly, one foot after the other.
+    "walk": { "loop": true, "beats": [{ "do": "trot", "for": 0.56 }], "tracks": { "head.rotate": [[0, 1], [0.14, 3, "sine"], [0.28, 1, "sine"], [0.42, 3, "sine"], [0.56, 1, "sine"]], "head.y": [[0, 2.15], [0.14, -4.3, "sine"], [0.28, 2.15, "sine"], [0.42, -4.3, "sine"], [0.56, 2.15, "sine"]] } },
+    // Its own way down, worked out from its measures. The rest is borrowed.
     "sit": { "beats": [{ "for": 0.55, "ease": "inOut", "pose": { "body.x": 48.2, "body.y": 23.3, "body.rotate": -19.6, "hips.rotate": -8.4, "head.rotate": 17.6, "tail.rotate": 8.4 } }, { "at": 0.02, "for": 0.12, "ease": "sineOut", "pose": { "hindFarPaw.y": -9.4 } }, { "at": 0.28, "for": 0.12, "ease": "sineIn", "pose": { "hindFarPaw.y": 0 } }, { "at": 0.02, "for": 0.38, "ease": "sine", "pose": { "hindFarPaw.x": 171.3 } }, { "at": 0.14, "for": 0.12, "ease": "sineOut", "pose": { "hindNearPaw.y": -9.4 } }, { "at": 0.4, "for": 0.12, "ease": "sineIn", "pose": { "hindNearPaw.y": 0 } }, { "at": 0.14, "for": 0.38, "ease": "sine", "pose": { "hindNearPaw.x": 180.8 } }] }
   },
   "parts": [

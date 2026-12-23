@@ -186,7 +186,7 @@ A dog, a cat, a horse or a fox from the side, facing right. `zani rig art.svg --
 
 | Input | What it does |
 |---|---|
-| `walking`, `running` | One foot after the other, or a gallop with a back that bends. All that is said [above](#from-the-side) about the ground and about [setting off and coming to a stand](#setting-off-and-coming-to-a-stand) holds here too, `halt` included, and `zani check` says how fast it goes |
+| `walking`, `running` | Walks and gallops. An animal on short legs trots instead of walking, with the two legs across from each other going together: `zani rig` gives it a `"walk"` of its own, one line in `"motions"`. Take that line out for a slow walk, one foot after the other, or put it into the file of an animal on longer legs to make that one trot. All that is said [above](#from-the-side) about the ground and about [setting off and coming to a stand](#setting-off-and-coming-to-a-stand) holds here too, `halt` included, and `zani check` says how fast it goes |
 | `sitting` | Sits down, and gets up again by itself before it walks or runs |
 | `wagging` | Wags its tail, whatever else it does |
 | `cheer` (trigger) | Jumps for joy, or throws up its head if it is sitting |

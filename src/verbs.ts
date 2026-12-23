@@ -144,19 +144,23 @@ const swung = ([x, y]: Vec, [px, py]: Vec, degrees: number): Vec => {
   return [px + (x - px) * cos - (y - py) * sin, py + (x - px) * sin + (y - py) * cos];
 };
 
-/** For two feet, and for four. */
+/** For two feet, and for four. A trot takes four. */
 export const GAITS = {
   walk: [
     { stance: 0.6, strike: 20, push: 42, stride: 1.9, lift: 0.1, bob: 0.05, low: 0.1 },
     { stance: 0.64, strike: 8, push: 34, stride: 1.5, lift: 0.12, bob: 0.015, low: 0.1, rock: [1.2, 0.2] },
   ],
+  trot: [
+    undefined,
+    { stance: 0.44, strike: 4, push: 40, stride: 2.25, lift: 0.22, bob: 0.045, low: 0.2, falls: [0, 0, 0.5, 0.5], rock: [0.8, 0.2] },
+  ],
   run: [
     { stance: 0.36, strike: 8, push: 50, stride: 2.9, lift: 0.34, bob: 0.08, low: 0.16 },
     { stance: 0.26, strike: 4, push: 44, stride: 3.2, lift: 0.3, bob: 0.06, low: 0.14, falls: [0, 0.55, 0.1, 0.45], rock: [6, 0.17], arch: [8, 0.92] },
   ],
-} satisfies Record<string, [Gait, Gait]>;
+} satisfies Record<string, [Gait | undefined, Gait]>;
 
-const gaitFor = (name: keyof typeof GAITS, feet: number): Gait => GAITS[name][feet === 4 ? 1 : 0];
+const gaitFor = (name: keyof typeof GAITS, feet: number): Gait => GAITS[name][feet === 4 ? 1 : 0]!;
 
 /** How far into its own round each foot is when a round starts. */
 const phase = ({ falls }: Gait, feet: number, n: number) => (falls ? 1 - falls[n] : n / feet);
@@ -615,6 +619,13 @@ export const VERBS: Record<string, Verb> = {
     help: "One round of two steps on the spot, or four with four feet, seen from the side: feet that roll from heel to toe and stay with the ground, knees that bend, a body that rises and falls. Loops cleanly. The ground goes back by \"distance\" in that time, 1.9 times the length of a leg if you don't say, and 1.5 times with four feet.",
     run: steps("walk"),
   },
+  trot: {
+    for: 0.56,
+    options: { distance: 0, height: 0 },
+    needs: ["body", "feet"],
+    help: "The same for four feet only, between a walk and a run: the two legs that lie across from each other go together. It is how most animals get along, and short legs look best at it. The ground goes back by \"distance\", 2.25 times the length of a leg if you don't say.",
+    run: steps("trot"),
+  },
   run: {
     for: 0.6,
     options: { distance: 0, height: 0 },
@@ -626,7 +637,7 @@ export const VERBS: Record<string, Verb> = {
     for: 0.5,
     options: {},
     needs: ["body", "feet"],
-    help: "The last steps of a walk or a run, from the moment that a \"foot\" comes down until all of them stand. The ground slows down evenly in the meantime. \"after\" is the motion it follows, \"walk\" if you don't say. Takes as long as it takes.",
+    help: "The last steps of a walk, a trot or a run, from the moment that a \"foot\" comes down until all of them stand. The ground slows down evenly in the meantime. \"after\" is the motion it follows, \"walk\" if you don't say. Takes as long as it takes.",
     lasts: ({ foot, steps }, beat, feet) => {
       const walk = steps(beat.after ?? "walk");
       return walk && feet.includes(beat.foot!) ? stopping(foot, walk, feet, feet.indexOf(beat.foot!)).length : undefined;
@@ -643,7 +654,7 @@ export const VERBS: Record<string, Verb> = {
     for: 0.4,
     options: {},
     needs: ["body", "feet"],
-    help: "The first steps of a walk or a run, from standing still until the round of steps begins. The ground gets up to speed evenly in the meantime. \"before\" is the motion that follows, \"walk\" if you don't say. Takes as long as it takes.",
+    help: "The first steps of a walk, a trot or a run, from standing still until the round of steps begins. The ground gets up to speed evenly in the meantime. \"before\" is the motion that follows, \"walk\" if you don't say. Takes as long as it takes.",
     lasts: ({ foot, steps }, beat, feet) => {
       const walk = steps(beat.before ?? "walk");
       return walk && feet.length ? starting(foot, walk, feet).length : undefined;

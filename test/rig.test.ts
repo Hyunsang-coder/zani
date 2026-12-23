@@ -89,6 +89,23 @@ for (const [name, svg] of [["short", biscuit], ["long", hound]]) test(`an animal
   }
 });
 
+test("an animal on short legs trots, with the legs across from each other going together", () => {
+  const { source, doc } = rig(biscuit, "quadruped");
+  const player = new Player(solo(doc!, doc!.motions.findIndex((m) => m.id === "walk")));
+  const [hindNear, foreFar, hindFar, foreNear] = ["hindNearPaw", "foreFarPaw", "hindFarPaw", "foreNearPaw"].map((id) => doc!.parts.findIndex((p) => p.id === `${id}-1`));
+  const still = new Player({ ...doc!, layers: [], drives: [] });
+  const moved = (part: number) => bounds(player.outline(part)).minX - bounds(still.outline(part)).minX;
+  for (let t = 0; t < 67; t++) {
+    player.step();
+    for (const [a, b] of [[hindNear, foreFar], [hindFar, foreNear]]) assert.ok(Math.abs(moved(a) - moved(b)) < 6, `they part at ${t}`);
+  }
+  assert.ok(source!.motions!.walk);
+  assert.equal(rig(hound, "quadruped").source!.motions!.walk, undefined);
+  const walker = rig(courier, "side").source!;
+  const { problems } = load(JSON.stringify({ ...walker, motions: { ...walker.motions, walk: { loop: true, beats: [{ do: "trot" }] } } }));
+  assert.match(problems[0].message, /"trot" takes four feet/);
+});
+
 test("how a leg is drawn decides which joints it gets", () => {
   const straight = hound.replace(/M197\.5 583\.5C201[^"]*/, "M190 560C190 520 250 520 250 560L235 819H180Z").replace(/M197\.5 583\.5C200[^"]*/, "M190 560L180 819M250 560L235 819");
   const limbs = (svg: string) => {

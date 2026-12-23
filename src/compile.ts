@@ -1213,6 +1213,7 @@ class Compiler {
       if (!value?.length) this.stop([...path, "do"], `"${beat.do}" needs "rig": {"${role}": ...} to say which part is the ${role}`);
       parts.push(...(typeof value === "string" ? [value] : value));
     }
+    if (beat.do === "trot" && this.rig.feet!.length !== 4) this.stop([...path, "do"], `"trot" takes four feet, and "rig" has ${this.rig.feet!.length}. Use "walk" or "run"`);
     return [{ parts, sign: 1 }];
   }
 

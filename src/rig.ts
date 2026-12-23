@@ -359,7 +359,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
       ...(source.colors ? [`"colors": ${inline(source.colors)}`] : []),
       ...(eyes.length ? [named(`"rig": ${inline({ eyes })}`)] : []),
       ...(Object.keys(looks).length ? [named(`"looks": {\n${Object.entries(looks).map(([name, l]) => `    "${name}": ${inline(l)}`).join(",\n")}\n  }`)] : []),
-      ...(animal ? [`"motions": {\n    // Its own way down, worked out from its measures. "walk", "run" and the rest are borrowed.\n    "sit": ${inline(sit(animal))}\n  }`] : []),
+      ...(animal ? [`"motions": {${LEGS.every((leg) => animal.legs[leg].stub) ? `\n    // Short legs trot. Without this line it walks slowly, one foot after the other.\n    "walk": ${inline(trot(animal))},` : ""}\n    // Its own way down, worked out from its measures. The rest is borrowed.\n    "sit": ${inline(sit(animal))}\n  }`] : []),
       `"parts": [\n${scene?.behind.length ? `    // What is behind it.\n${write(scene.behind)},\n\n` : ""}    // What it turns and bends around. None of these is drawn.\n${named(write(all.slice(0, handles.length)))},\n\n    // The drawing, from back to front.\n${named(write(all.slice(handles.length)))}${scene?.before.length ? `,\n\n    // What is in front of it.\n${write(scene.before)}` : ""}\n  ]`,
     ];
     return `{\n  ${fields.join(",\n  ")}\n}\n`;
@@ -417,6 +417,14 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
     const column = [...mask("torso").keys()].filter((k) => k % columns === Math.floor(x * scale) && mask("torso")[k]).map((k) => Math.floor(k / columns) / scale);
     const neck = shared(mask("head"), mask("torso")) ?? shared(mask("head"), mask("neck")) ?? ([box("head").minX, box("head").maxY] as Vec);
     return { legs, neck, back: [x, column[0] + (column.at(-1)! - column[0]) * 0.4] as Vec };
+  }
+
+  /** The head nods with each pair of feet. */
+  function trot({ legs }: ReturnType<typeof skeleton>): SourceMotion {
+    const { hip, ankle } = legs.foreNear;
+    const nod = round(Math.hypot(ankle[0] - hip[0], ankle[1] - hip[1]) * 0.03);
+    const sway = (low: number, high: number): [number, number, "sine"?][] => [[0, low], [0.14, high, "sine"], [0.28, low, "sine"], [0.42, high, "sine"], [0.56, low, "sine"]];
+    return { loop: true, beats: [{ do: "trot", for: 0.56 }], tracks: { "head.rotate": sway(1, 3), "head.y": sway(nod / 2, -nod) } };
   }
 
   /** Sits it down: the back leans until the rump is on the ground, and the hind feet lie flat up to the heel. */
