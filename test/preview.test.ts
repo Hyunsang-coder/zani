@@ -33,7 +33,7 @@ test("a person can put a rig right with the mouse", { skip: !chrome && "there is
     const undo = async (to: string) => {
       await page.until("Undo", () => page.run<boolean>('!document.querySelector("#undo").disabled'));
       await page.press("Undo");
-      await page.until("the change to be undone", () => now() === to);
+      await page.until("the page to show the change undone", async () => now() === to && (await page.run<boolean>('document.querySelector("#saved").textContent === "Undone"')));
     };
 
     // A click alone changes nothing. It selects the leg.
