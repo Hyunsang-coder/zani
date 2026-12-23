@@ -1,6 +1,6 @@
 import { DRIVEN, END, MORPH, NUMBER, OPACITY, TRAVEL } from "./doc.ts";
 import type { Condition, Doc, Key, Limb, Motion, Paint, Part, Slot, Text } from "./doc.ts";
-import { borrow, turn } from "./moves.ts";
+import { borrow, far, turn } from "./moves.ts";
 import type { Line, Loan } from "./moves.ts";
 import { along, bounds, contains, ellipse, flatten, inset, join, limbCurve, measure, parsePath, rect, reflect, shut, subdivide } from "./path.ts";
 import type { Contour } from "./path.ts";
@@ -19,7 +19,7 @@ const HOSE_LAG = 0.08;
 const HOSE_JIGGLE = { stiffness: 150, damping: 9, amount: 0.1, limit: 10 };
 
 const FIELDS = {
-  file: "format name size colors use axis parts looks rig motions inputs layers drives taps",
+  file: "format name size colors use style axis parts looks rig motions inputs layers drives taps",
   part: "id parent pivot tip offset rotate shape evenOdd fill stroke opacity clip morphs bones limb hose route mirror jiggle text repeat turn depth stiff edge",
   text: "value at size weight font align width lines valign decimals max zero",
   stroke: "color width cap join dash",
@@ -372,7 +372,8 @@ class Compiler {
     const line = measure((flipped ? reflect(contours, this.axis) : contours)[0]);
     const count = hose.joints ?? JOINTS;
     if (!Number.isInteger(count) || count < 2 || count > 16) this.stop([...at, "joints"], "must be a whole number from 2 to 16");
-    const [bend, soft] = [hose.bend ?? 0.5, hose.soft ?? 1];
+    const spread = /^arm/.test(part.id) ? this.src.use?.map((u) => this.libraries[typeof u === "string" ? u : u.from]?.styles?.[this.src.style!]?.soft).find((v) => v !== undefined) : undefined;
+    const [bend, soft] = [hose.bend ?? 0.5, hose.soft ?? spread ?? 1];
     for (const [name, v] of Object.entries({ bend, soft })) if (!(v >= 0 && v <= 1)) this.stop([...at, name], "must be between 0 and 1");
     const points = Array.from({ length: count + 1 }, (_, k) => line(k / count).map((v) => round(v)) as Vec);
     // Every joint after the first takes an equal share when soft is 1. The lower it is, the more goes to the joints near the bend.
@@ -1355,11 +1356,11 @@ class Compiler {
   }
 
   /** The properties a name stands for: both sides of "hand*", both scales of "scale", and every joint of a hose. */
-  private expand(name: string, path: Path, unit = this.loan?.scale ?? 1): Move[] {
+  private expand(name: string, path: Path, unit?: number): Move[] {
     const [part, prop, extra] = String(name).split(".");
     if (!prop || extra !== undefined) this.stop(path, `"${name}" should look like "part.property", for example "head.rotate"`);
     return this.sides(part, path).flatMap(({ id, sign }): Move[] => {
-      const by = (isSided(prop) ? sign : 1) * (prop === "x" || prop === "y" ? unit : turn(this.loan, id, prop));
+      const by = (isSided(prop) ? sign : 1) * (prop === "x" || prop === "y" ? unit ?? (this.loan ? far(this.loan, id) : 1) : turn(this.loan, id, prop));
       const hose = this.hoses.get(id);
       if (hose && prop === "curl") return hose.joints.slice(1).map((joint, k) => ({ prop: `${joint}.rotate`, by: by * hose.share[k] }));
       if (hose && prop === "stretch")

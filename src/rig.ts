@@ -55,7 +55,7 @@ export function takeOut(source: Source, id: string): { character: Source; scene:
 }
 
 /** Turns an imported drawing whose pieces have the usual names into a character that can borrow moves. */
-export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { source: string; notes: string[] } {
+export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, style?: string): { source: string; notes: string[] } {
   const four = kind === "quadruped";
   const side = kind === "side" || four;
   if (side) source = { ...source, parts: source.parts.map((p) => ({ ...p, id: toSides(p.id), ...(p.parent && { parent: toSides(p.parent) }) })) };
@@ -266,7 +266,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   const tall = face.maxY - face.minY;
   const rest = faces.includes("calm") ? box("calm") : undefined;
   group("face", rest ? (rest.minY + rest.maxY) / 2 : face.minY + tall * 0.58);
-  own.set("head", { parent: "chest", pivot: animal ? at(...animal.neck) : at(middle, neck), ...(!side && { turn: ball() }) });
+  own.set("head", { parent: "chest", pivot: animal ? at(...animal.neck) : at(middle, neck), ...(!side && { turn: glance(ball()) }) });
   for (const id of ["face", "front", "fringe"]) if (byId.has(id)) own.set(id, { parent: "head" });
   for (const [id, depth] of [["ears", EARS], ["hairBack", BEHIND]] as const) if (byId.has(id)) own.set(id, { parent: "head", ...(!side && { depth }) });
   if (has("neck")) {
@@ -355,7 +355,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   const file = ([left, up, right, down]: number[]) => {
     const all = [...handles, ...out].map((p) => (p.parent || !(left || up) ? p : { ...p, offset: [left, up] as Vec }));
     const fields = [
-      `"format": 1`, `"name": ${JSON.stringify(source.name)}`, `"size": ${inline([width + left + right, height + up + down])}`, `"use": ["${kind}"]`,
+      `"format": 1`, `"name": ${JSON.stringify(source.name)}`, `"size": ${inline([width + left + right, height + up + down])}`, `"use": ["${kind}"]`, ...(style ? [`"style": "${style}"`] : []),
       ...(source.colors ? [`"colors": ${inline(source.colors)}`] : []),
       ...(eyes.length ? [named(`"rig": ${inline({ eyes })}`)] : []),
       ...(Object.keys(looks).length ? [named(`"looks": {\n${Object.entries(looks).map(([name, l]) => `    "${name}": ${inline(l)}`).join(",\n")}\n  }`)] : []),
@@ -474,6 +474,11 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     ];
     const rest = Object.fromEntries(Object.entries(pose).filter(([prop]) => !prop.endsWith("Paw.x")).map(([prop, v]) => [prop, round(v)]));
     return { beats: [{ for: 0.55, ease: "inOut", pose: rest }, ...step("hindFar", 0.02), ...step("hindNear", 0.14)] };
+  }
+
+  /** A quarter of the ball, which is the usual way, takes the far eye over the edge of a face as wide as it is high. */
+  function glance(turn: NonNullable<SourcePart["turn"]>): NonNullable<SourcePart["turn"]> {
+    return { ...turn, by: [round(turn.ball[2] * 0.17), round(turn.ball[3] * 0.14)] };
   }
 
   /** The oval that the face fills. What stands up beside the middle of the skull, such as ears drawn in one piece with it, isn't part of it. */

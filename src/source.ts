@@ -6,6 +6,10 @@ export interface Source {
   colors?: Record<string, string>;
   /** Moves to borrow: a built-in set such as "biped", or a file such as "./moves.json". */
   use?: (string | { from: string; only?: string[]; scale?: number })[];
+  /** How the moves it borrows look: "natural" keeps its limbs their length, with elbows, and moves little. "bouncy" gives more. Without one, moves come as they were written. */
+  style?: string;
+  /** For a file of moves: what each style makes of them. */
+  styles?: Record<string, Style>;
   /** The x that mirrored parts are mirrored around. Default: the middle of the canvas. */
   axis?: number;
   /** Back to front. */
@@ -21,6 +25,20 @@ export interface Source {
   drives?: SourceDrive[];
   /** null takes a borrowed tap away. */
   taps?: Record<string, SourceTap | null>;
+}
+
+/** How much of a borrowed motion is left, from 0 to 1. */
+export interface Style {
+  /** How far arms get longer. */
+  stretch: number;
+  /** How far the body is squashed. */
+  squash: number;
+  /** How far the body, the head and the feet go and turn. */
+  sway: number;
+  /** For hoses that don't say so themselves: how far the bend of an arm spreads along it. 1 bends like rubber, and lower gives an elbow. */
+  soft?: number;
+  /** Motions that need a version of their own. */
+  motions?: Record<string, SourceMotion>;
 }
 
 export type Vec = [number, number];

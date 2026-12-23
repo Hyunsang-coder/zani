@@ -26,6 +26,7 @@ const HELP = `zani: character animation that agents can write, see and fix
   zani rig <file> --for biped|pet|side|quadruped
                                                 Give a drawing whose pieces are named its joints, so that it can move at once
       --part child           The group that is the character, if there is a scene around it. For zani art as well
+      --style bouncy         For biped and pet. Default: natural, whose arms keep their length. bouncy is for what has no bones
   zani check <file> [--json]                    Validate, then play every motion looking for mistakes
   zani export <file> --motion <name> [-o sheet.png]   Write a transparent sprite sheet and sheet.atlas.json
       --format spritesheet --transparent   The default output
@@ -66,7 +67,7 @@ const { values, positionals } = parseArgs({
     out: { type: "string", short: "o" }, json: { type: "boolean" }, motion: { type: "string" }, play: { type: "string" }, inputs: { type: "string" }, back: { type: "string" }, crop: { type: "string" }, into: { type: "string" },
     fps: { type: "string" }, columns: { type: "string" }, format: { type: "string" }, transparent: { type: "boolean" },
     from: { type: "string" }, to: { type: "string" }, frames: { type: "string" }, trail: { type: "string" },
-    width: { type: "string" }, port: { type: "string" }, done: { type: "string" }, for: { type: "string" }, part: { type: "string" }, reduced: { type: "boolean" }, rest: { type: "boolean" }, fit: { type: "string" }, beside: { type: "string" }, help: { type: "boolean", short: "h" },
+    width: { type: "string" }, port: { type: "string" }, done: { type: "string" }, for: { type: "string" }, part: { type: "string" }, reduced: { type: "boolean" }, rest: { type: "boolean" }, fit: { type: "string" }, beside: { type: "string" }, style: { type: "string" }, help: { type: "boolean", short: "h" },
   },
 });
 const [command, file, detail] = positionals;
@@ -187,6 +188,9 @@ if (values.help || !command) {
   }
 } else if (command === "rig") {
   if (values.for !== "biped" && values.for !== "pet" && values.for !== "side" && values.for !== "quadruped") fail('say what it is: --for biped, --for pet, --for side for a person seen from the side, or --for quadruped for an animal on four legs seen from the side');
+  const styles = values.for === "biped" || values.for === "pet" ? ["natural", "bouncy"] : [];
+  const style = values.style ?? styles[0];
+  if (style && !styles.includes(style)) fail(styles.length ? `there is no style "${style}". Choose natural or bouncy` : "--style is for biped and pet");
   const text = readFileSync(file, "utf8");
   const isSvg = /<svg[\s>]/.test(text);
   let art = load(isSvg ? importSvg(text, basename(file, ".svg")).source : text, false, file);
@@ -199,7 +203,7 @@ if (values.help || !command) {
   try {
     const { character, scene } = values.part ? takeOut(art.source!, values.part) : { character: art.source!, scene: undefined };
     if (scene) art = load(JSON.stringify(character));
-    rigged = rigArt(character, art.doc!, values.for, scene);
+    rigged = rigArt(character, art.doc!, values.for, scene, style);
   } catch (error) {
     fail((error as Error).message);
   }

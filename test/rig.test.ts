@@ -133,6 +133,29 @@ test("two legs get the same joints, also if only one is drawn evenly", () => {
   assert.deepEqual(["thighL", "thighR"].map((id) => source!.parts.some((p) => p.id === id)), [true, true]);
 });
 
+test("a natural character keeps its arms their length and its elbows, and a bouncy one doesn't", () => {
+  const drawing = load(importSvg(mia, "mia").source, false);
+  const moved = (style: string) => {
+    const doc = load(rigArt(drawing.source!, drawing.doc!, "biped", undefined, style).source).doc!;
+    const joints = ["armL:1", "armL:2", "armL:3", "armL:4", "armL:end"].map((id) => doc.parts.findIndex((p) => p.id === id));
+    const player = new Player(solo(doc, doc.motions.findIndex((m) => m.id === "cheer")));
+    const at = (part: number) => [player.world[part * 6 + 4], player.world[part * 6 + 5]];
+    const head = doc.parts.findIndex((p) => p.id === "head");
+    const chest = doc.parts.findIndex((p) => p.id === "chest");
+    const spans = Array.from({ length: 200 }, () => {
+      player.step();
+      const points = joints.map(at);
+      const long = points.slice(1).reduce((sum, [x, y], k) => sum + Math.hypot(x - points[k][0], y - points[k][1]), 0);
+      return [long, Math.hypot(at(head)[0] - at(chest)[0], at(head)[1] - at(chest)[1])];
+    });
+    return [0, 1].map((k) => Math.max(...spans.map((s) => s[k])) / spans[0][k]);
+  };
+  const [natural, bouncy] = [moved("natural"), moved("bouncy")];
+  assert.ok(natural[0] < 1.08, `the arm is ${natural[0]} times as long`);
+  assert.ok(bouncy[0] > 1.15, `the arm is ${bouncy[0]} times as long`);
+  assert.ok(natural[1] < 1.1, `the head is ${natural[1]} times as far from the waist`);
+});
+
 test("glasses belong to the face and keep their shape", () => {
   const { source } = rig(mia.replace(`<g id="fringe">`, `<g id="glasses"><circle cx="455" cy="680" r="30" fill="none"/><circle cx="545" cy="680" r="30" fill="none"/></g>\n<g id="fringe">`));
   const { parent, stiff } = source!.parts.find((p) => p.id === "glasses")!;

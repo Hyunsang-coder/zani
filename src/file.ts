@@ -6,7 +6,7 @@ import { dirname, resolve } from "node:path";
 import { checkMotion } from "./checks.ts";
 import { compile } from "./compile.ts";
 import type { Doc } from "./doc.ts";
-import { fit } from "./moves.ts";
+import { fit, inStyle } from "./moves.ts";
 import type { Loan } from "./moves.ts";
 import type { Path, Problem, Rig, Source, SourceMotion } from "./source.ts";
 
@@ -103,7 +103,7 @@ export function writeMotion(motion: SourceMotion, indent = ""): string {
 export function fitted({ source, doc, libraries, loans, rig }: Loaded, id: string): SourceMotion {
   const loan = loans.get(id);
   if (!loan) throw new Error(source!.motions?.[id] ? `The file already has its own "${id}"` : `The file doesn't borrow "${id}"`);
-  return fit(libraries[loan.from].motions![id], loan, doc!.parts.map((p) => p.id), rig, source!.looks);
+  return fit(inStyle(libraries[loan.from], id, loan.style), loan, doc!.parts.map((p) => p.id), rig, source!.looks);
 }
 
 /** Copies a borrowed motion into the file, to change it there for this character alone. */

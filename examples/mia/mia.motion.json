@@ -3,6 +3,7 @@
   "name": "mia",
   "size": [1120, 1460],
   "use": ["biped"],
+  "style": "natural",
   "rig": { "eyes": ["calm-1", "calm-2"] },
   "looks": {
     "face": { "calm": ["calm"], "happy": ["happy"], "shocked": ["shocked"], "sad": ["sad"], "laugh": ["happy"], "scared": ["shocked"] },
@@ -46,7 +47,7 @@
     { "id": "sweater", "parent": "body", "shape": "M465 798C444 803 424 816 413 836L431.5 865C432 895 434 915 435 933C434 955 429 975 438 996C479.33 1010.67 520.67 1010.67 562 996C571 975 566 955 565 933C566 915 568 895 568.5 865L587 836C576 816 556 803 535 798C526 825 474 825 465 798Z", "fill": "#f6b72f", "bones": { "hips": 1, "chest": 1, "thighL:upper": 0.3, "thighR:upper": 0.3 } },
     { "id": "torso-1", "parent": "body", "shape": "M413 836C424 816 444 803 465 798C474 825 526 825 535 798C556 803 576 816 587 836", "stroke": { "color": "#451a03", "width": 9, "cap": "round", "join": "round" }, "bones": { "hips": 1, "chest": 1, "thighL:upper": 0.3, "thighR:upper": 0.3 } },
     { "id": "torso-2", "parent": "body", "shape": "M431.5 865C432 895 434 915 435 933C434 955 429 975 438 996C479.33 1010.67 520.67 1010.67 562 996C571 975 566 955 565 933C566 915 568 895 568.5 865", "stroke": { "color": "#451a03", "width": 9, "cap": "round", "join": "round" }, "bones": { "hips": 1, "chest": 1, "thighL:upper": 0.3, "thighR:upper": 0.3 } },
-    { "id": "head", "parent": "chest", "pivot": [500.5, 780.5], "turn": { "ball": [500.5, 666.8, 112, 99.8], "skull": "skull" } },
+    { "id": "head", "parent": "chest", "pivot": [500.5, 780.5], "turn": { "ball": [500.5, 666.8, 112, 99.8], "skull": "skull", "by": [19, 14] } },
     { "id": "face", "parent": "head", "pivot": [500.5, 708.8] },
     { "id": "ears", "parent": "head", "pivot": [500.5, 646.8] },
     { "id": "earL", "parent": "ears", "shape": "M387 662C397.49 662 406 672.75 406 686C406 699.25 397.49 710 387 710C376.51 710 368 699.25 368 686C368 672.75 376.51 662 387 662Z", "fill": "#ffd5b0", "stroke": { "color": "#451a03", "width": 9, "cap": "round", "join": "round" }, "pivot": [399.3, 681.7], "depth": -0.18, "tip": [379.8, 712.3], "jiggle": { "stiffness": 240, "damping": 11, "amount": 0.35, "limit": 16 } },

@@ -8,6 +8,10 @@
     "kneading": false, "crying": false, "panicking": false, "thinking": false, "listening": false, "loafing": false,
     "talking": false, "lookX": 0, "lookY": 0
   },
+  "styles": {
+    "natural": { "stretch": 0, "squash": 0.3, "sway": 0.55, "soft": 0.3 },
+    "bouncy": { "stretch": 0.5, "squash": 1, "sway": 1, "soft": 1 }
+  },
   "motions": {
     "idle": {
       "loop": true,

@@ -41,7 +41,7 @@ mkdir -p ~/.claude/skills && ln -s "$PWD/skill" ~/.claude/skills/zani
 |---|---|
 | `zani art art.svg --for biped` | Says what in a drawing will get in the way of moving it |
 | `zani import art.svg` | Turns an SVG into named parts. `--into file` puts a new version of a drawing into a file that is rigged already |
-| `zani rig art.svg --for biped` | Gives a drawing whose pieces are named its joints, so that it can move at once. `--part child` rigs one group of a larger scene |
+| `zani rig art.svg --for biped` | Gives a drawing whose pieces are named its joints, so that it can move at once. `--part child` rigs one group of a larger scene, and `--style bouncy` makes a mascot without bones squash and stretch |
 | `zani check file` | Validates, then plays everything looking for mistakes |
 | `zani film file --motion hop` | Draws frames into one PNG. Shows what an SVG looks like, too. `--beside picture.png` puts it next to the picture it was drawn after |
 | `zani film picture.png` | Lays a grid with coordinates over a picture, to measure by |
