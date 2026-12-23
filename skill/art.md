@@ -211,13 +211,84 @@ Give the first drawing that turned out well along with it: "in exactly the style
 
 ## With an image model
 
-An image model paints better than anyone writes SVG, and a language model cuts up better than anyone traces. If you can reach both, let each do its part:
+An image model paints better than anyone writes SVG, and a language model cuts up better than anyone traces. If you can reach both, let each do its part. The picture never moves itself: it is the example that you draw from. Proportions, pose and colors come through to the end. Texture, soft light and fine detail don't, so a dear model is wasted on them, and three cheap pictures to choose from are worth more than one fine one.
 
-1. Write down the [style](#a-set-that-belongs-together) and the list of pieces first. They go into every order.
-2. Have a picture painted, with the prompt below for what it is, without the lines about ids, paths and attributes. Add: "Plain white background. All of it in the picture, with arms and legs apart from the body." Ask for two or three and take the one that you still recognize at 60 pixels.
-3. Look at the picture and [draw it again](#a-picture-that-was-traced) as an SVG with exactly the pieces on your list. The picture says what it looks like, this page says how it is cut up.
-4. `zani art`, then `zani rig` or `zani import`, and film it beside the picture.
-5. For the next thing in the set, or another expression, send the first picture along: "the same character, laughing".
+1. Write down the [style](#a-set-that-belongs-together) and the list of pieces first.
+2. Have the picture painted, with [a prompt for pictures](#prompts-for-a-picture). Two or three of the same, at the shape of your canvas.
+3. [Choose one](#choosing-the-picture). If none will do, change the prompt and try once more. If you work for somebody, show them the pictures: they see at once what you may miss.
+4. [Draw it again](#a-picture-that-was-traced) as an SVG with exactly the pieces on your list. The picture says what it looks like, this page says how it is cut up. Where they disagree about a proportion, the picture is right. Where they disagree about a joint or an overlap, this page is.
+5. `zani film art.svg --width 800 -o art.png`, and look at it beside the picture until the silhouettes agree. Then `zani art`, and `zani rig` or `zani import`.
+
+**Calling the model.** Any will do that paints flat illustrations. Look up the call in the documentation of the one you can reach. Read the key from the environment, and never write it into a file of the project. Pictures cost money: say what it will cost and have that agreed, make one, compare the bill, and only then make the others. Keep each picture together with the prompt it came from.
+
+### Prompts for a picture
+
+They say what it looks like, in plain sentences. No ids, coordinates, layers or SVG: an image model paints such words into the picture or ignores them. Replace what is in brackets, and keep the last lines, which make the picture easy to draw again.
+
+For a person or anything on two legs, from the front:
+
+```
+[A cheerful young woman], full body, strict front view, standing straight and symmetrical, looking at the viewer. Big head, about one third of the whole height. [Long auburn hair that falls behind her shoulders, with a side-swept fringe]; the neck is clearly visible. Simple dot-like eyes, small nose, gentle smile. [Mustard yellow sweater, teal knee-length skirt, white sneakers.] Both arms hang down a little away from the body, with a gap between arm and body, empty hands. The legs stand apart.
+Flat 2D vector illustration for a mobile app, solid flat colors with no gradients and no texture, [one even dark brown outline], large simple rounded shapes, few details.
+Plain white background, no ground, no shadow, no text, nothing else in the picture.
+```
+
+From the side, the first lines become:
+
+```
+[A girl with a backpack], full body, exact side view in profile facing right, head, body and feet all pointing right, one eye visible. Standing straight, both feet flat on the ground. Big head, about one third of the whole height. The near arm hangs straight down beside the body in a color that stands out from the clothes.
+```
+
+For an animal on four legs:
+
+```
+A cute small [puppy], full body, strict side view facing right, standing still on all four legs. A big round head almost as tall as the body with its legs, a short plump body, very short stubby soft legs only about a quarter of the total height, the belly close to the ground, small round paws. All four legs are visible: the two far legs a darker shade and slightly offset from the near ones. [Caramel brown fur with a cream muzzle, belly and paws, one floppy ear, a red collar, a short tail pointing up], mouth closed. Not a horse, no long legs, no hooves.
+```
+
+For an object or an icon:
+
+```
+[A closed gift box with a big bow], one single object, seen straight from the front, upright and centered, all of it in the picture with free space around it. Large simple parts that are easy to tell apart: [box, lid, ribbon, bow].
+```
+
+For a scene, order the background without whoever acts in it, and the actor in a picture of its own:
+
+```
+[A small harbor in the evening], a wide scene in clear layers: [sky, far hills, houses, quay, water in front]. Seen straight from the side at eye level. The further away, the paler and plainer. One light from the upper left. Room in the middle for [a boat]. No people, no animals, no vehicles, no text.
+```
+
+End every one with the same two lines about the style and the background, a scene without the white background. Put the colors of your set in words and as hex codes: a model comes close, and you put them right when you draw it again.
+
+### Choosing the picture
+
+Look at each at full size, and answer all of these:
+
+- Do you still recognize it at 60 pixels, and do you like it? Charm can't be added later.
+- Is the view exact? In a front view both ears, shoulders and feet are at the same height. In a side view one eye shows, and no chest.
+- Is all of it there, with nothing cut off at the edge?
+- Can you see where each arm and leg begins and ends? White between arm and body, between the legs, and nothing in the hands.
+- Are the proportions those of a character that can move: a big head, short even limbs, a neck that shows if the head has to turn?
+- Is every area one color? If not, can you say which one it should be?
+
+A no to the first three is a reason for another picture. The rest can be put right as you draw: move the arm off the body, leave out a detail.
+
+| What went wrong | Put into the prompt |
+|---|---|
+| The animal looks like a horse | "very short stubby soft legs only about a quarter of the total height, the belly close to the ground", and "not a horse, no long legs" |
+| The thigh is a ball stuck to the body | "smooth hind legs that go on from the rump in one line, no circle on the thigh" |
+| Hair covers the neck and the shoulders | "the hair falls behind her shoulders, the slim neck is clearly visible" |
+| Half turned instead of from the side | "exact side view in profile, only one eye visible, both feet pointing right" |
+| Arms lie on the body, hands in pockets | "both arms a little away from the body, empty open hands" |
+| Shine, fur, gradients | "solid flat colors with no gradients and no texture, few details" |
+| A ground, a frame, letters, a second figure | "nothing else in the picture", and name the thing: "no ground, no text" |
+
+If the same thing goes wrong twice, take the best picture and put it right in the drawing. More pictures seldom help.
+
+### The same character again
+
+Pictures of the same prompt show different characters. For another view or pose, send the chosen picture along, if the model takes one: "Exactly the character in this picture, same proportions, colors and outline, now in exact side view facing right." If it takes none, repeat the whole prompt word for word and change only the view.
+
+For another **expression** or a raised arm you need no picture. Draw the new eyes and mouth into the SVG, in the style that is there, and leave the pose to the rig. That always fits, and costs nothing.
 
 ## To give to an image tool
 
@@ -226,7 +297,7 @@ What comes back depends on how the tool works:
 - **It writes the SVG as text**, as language models do, you perhaps among them: it follows these prompts well and gives every piece its name. Render it and look: what is wrong is usually a proportion, and is put right in a second round.
 - **It paints a picture and traces it, or draws vectors of its own**: it looks richer, but one thing is spread over many nameless shapes, nothing is drawn behind anything, and a promise of layers often means one for each color. Take such a picture as the example for the look, and have it [drawn again](#a-picture-that-was-traced) by the first kind: "Redraw this picture as an SVG with exactly these pieces". Cut up the file itself only if it has few shapes.
 
-Every prompt starts with the same lines. Put your [style](#a-set-that-belongs-together) in the third.
+These prompts order an SVG. A model that paints needs [a prompt for a picture](#prompts-for-a-picture) instead. Every prompt starts with the same lines. Put your [style](#a-set-that-belongs-together) in the third.
 
 ```
 Draw [a closed gift box with a big bow] as one SVG, viewBox 0 0 [320 320]. [The box] is [150] tall and stands on y = [276], in the middle.
