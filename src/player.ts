@@ -103,6 +103,8 @@ export class Player {
   private inputs = new Map<string, number>();
   /** The inputs as they were at the last step, to tell which way they went. */
   private last: Map<string, number>;
+  /** What each input was when it was last not 0. */
+  private kept = new Map<string, number>();
   private texts = new Map<string, string>();
   private fired = new Set<string>();
   private layers: LayerRun[];
@@ -162,6 +164,7 @@ export class Player {
   set(input: string, value: number | boolean | string) {
     if (typeof value === "string") this.texts.set(input, value);
     else this.inputs.set(input, Number(value));
+    if (Number(value)) this.kept.set(input, Number(value));
   }
 
   get(input: string): number {
@@ -258,8 +261,10 @@ export class Player {
 
   /** What a text part says now. */
   words(i: number): string {
-    const { words, decimals } = this.doc.parts[i].text!;
-    const said = (name: string) => (name === "number" ? digits(this.props[i][NUMBER], decimals) : this.texts.get(name) ?? digits(this.get(name), decimals));
+    const { words, decimals, max, zero } = this.doc.parts[i].text!;
+    const count = (value: number) => (max !== undefined && value > max ? `${digits(max, decimals)}+` : digits(value, decimals));
+    const input = (name: string) => (zero === false ? this.get(name) || (this.kept.get(name) ?? 0) : this.get(name));
+    const said = (name: string) => (name === "number" ? count(this.props[i][NUMBER]) : this.texts.get(name) ?? count(input(name)));
     return words.map((word, k) => (k % 2 ? said(word) : word)).join("");
   }
 

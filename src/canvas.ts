@@ -1,11 +1,14 @@
 import type { Doc, Paint, Text } from "./doc.ts";
 import type { Contour } from "./path.ts";
 import type { Player } from "./player.ts";
+import { wrap } from "./wrap.ts";
 
 type Context = CanvasRenderingContext2D;
 
 /** Text is set at one size and scaled from there, so that it comes out the same whatever the units of the canvas are. */
 const SET = 100;
+/** From one line to the next. */
+const LINE = 1.25 * SET;
 
 /** Draws the current frame in canvas units. Set the context's transform first to place and scale it. */
 export function draw(ctx: Context, player: Player) {
@@ -21,12 +24,12 @@ export function draw(ctx: Context, player: Player) {
     const o = i * 6;
     if (part.text) {
       const words = player.words(i);
-      const { scale, down } = set(ctx, part.text, words);
+      const { rows, scale, down } = set(ctx, part.text, words);
       ctx.transform(world[o], world[o + 1], world[o + 2], world[o + 3], world[o + 4], world[o + 5]);
       ctx.translate(...part.text.at);
       ctx.scale(scale, scale);
       ctx.fillStyle = mix(part.fill!.color!, player.tints(i, "fill"));
-      ctx.fillText(words, 0, down);
+      rows.forEach((row, k) => ctx.fillText(row, 0, down + (k - (rows.length - 1) / 2) * LINE));
       ctx.restore();
       return;
     }
@@ -60,23 +63,28 @@ export function textBox(ctx: Context, player: Player, i: number): number[][] {
   const text = player.doc.parts[i].text!;
   const words = player.words(i);
   ctx.save();
-  const { scale, down } = set(ctx, text, words);
-  const { width } = ctx.measureText(words);
+  const { rows, scale, down } = set(ctx, text, words);
+  const width = Math.max(...rows.map((row) => ctx.measureText(row).width));
   ctx.restore();
   if (!width) return [];
   const [a, b, c, d, tx, ty] = player.world.subarray(i * 6, i * 6 + 6);
   const left = text.at[0] - width * scale * { left: 0, center: 0.5, right: 1 }[text.align];
-  const [right, half] = [left + width * scale, down * scale];
+  const [right, half] = [left + width * scale, (down + ((rows.length - 1) / 2) * LINE) * scale];
   const corners = [[left, -half], [right, -half], [right, half], [left, half], [left, -half]].map(([x, y]) => [a * x + c * (y + text.at[1]) + tx, b * x + d * (y + text.at[1]) + ty]);
   return [corners.flatMap((p, k) => (k ? [...corners[k - 1], ...p, ...p] : p))];
 }
 
 /** Gets the font ready. `scale` brings it to its size, and `down` is from the middle of the capitals to the line they stand on. */
-function set(ctx: Context, { size, weight, font, align, width }: Text, words: string): { scale: number; down: number } {
+function set(ctx: Context, { size, weight, font, align, width, lines = 1 }: Text, words: string): { rows: string[]; scale: number; down: number } {
   ctx.font = `${weight} ${SET}px ${font ? `"${font}", ` : ""}-apple-system, BlinkMacSystemFont, "Helvetica Neue", system-ui, sans-serif`;
   ctx.textAlign = align;
-  const full = (ctx.measureText(words).width * size) / SET;
-  return { scale: (size / SET) * (width && full > width ? width / full : 1), down: ctx.measureText("H").actualBoundingBoxAscent / 2 };
+  const measure = (text: string) => ctx.measureText(text).width;
+  const down = ctx.measureText("H").actualBoundingBoxAscent / 2;
+  const room = width ? (width * SET) / size : Infinity;
+  const full = measure(words);
+  if (full <= room) return { rows: [words], scale: size / SET, down };
+  const { rows, widest } = lines > 1 ? wrap(words, room, lines, measure) : { rows: [words], widest: full };
+  return { rows, scale: (size / SET) * Math.min(1, room / widest), down };
 }
 
 const outline = (doc: Doc, player: Player, i: number): Contour[] =>

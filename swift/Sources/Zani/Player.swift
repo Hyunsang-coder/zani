@@ -56,6 +56,8 @@ public final class ZaniPlayer {
     private var inputs: [String: Double] = [:]
     /// The inputs as they were at the last step, to tell which way they went.
     private var last: [String: Double] = [:]
+    /// What each input was when it was last not 0.
+    private var kept: [String: Double] = [:]
     private var texts: [String: String] = [:]
     private var fired: Set<String> = []
     private var layers: [LayerRun] = []
@@ -83,6 +85,7 @@ public final class ZaniPlayer {
         restY = Array(repeating: 0, count: count)
         for input in doc.inputs { (inputs[input.id], texts[input.id]) = (input.value, input.text) }
         inputs.merge(given) { $1 }
+        kept = inputs.filter { $1 != 0 }
         last = inputs
         texts.merge(words) { $1 }
         for i in doc.order {
@@ -111,10 +114,11 @@ public final class ZaniPlayer {
 
     public func set(_ input: String, _ value: Double) {
         inputs[input] = value
+        if value != 0 { kept[input] = value }
     }
 
     public func set(_ input: String, _ value: Bool) {
-        inputs[input] = value ? 1 : 0
+        set(input, value ? 1 : 0)
     }
 
     public func set(_ input: String, _ words: String) {
@@ -172,10 +176,16 @@ public final class ZaniPlayer {
     /// What a text part says now.
     func words(_ i: Int) -> String {
         guard let text = doc.parts[i].text else { return "" }
+        let count = { (value: Double) -> String in
+            if let max = text.max, value > max { return self.digits(max, text.decimals) + "+" }
+            return self.digits(value, text.decimals)
+        }
         return text.words.enumerated().map { k, word in
             if k % 2 == 0 { return word }
-            if word == "number" { return digits(props[i][Prop.number], text.decimals) }
-            return texts[word] ?? digits(inputs[word] ?? 0, text.decimals)
+            if word == "number" { return count(props[i][Prop.number]) }
+            if let words = texts[word] { return words }
+            let now = inputs[word] ?? 0
+            return count(now == 0 && text.zero == false ? kept[word] ?? 0 : now)
         }.joined()
     }
 
@@ -276,7 +286,7 @@ public final class ZaniPlayer {
     private func touch(_ input: String, _ value: Double?) {
         if value == nil, doc.inputs.first(where: { $0.id == input })?.type == "trigger" { return fire(input) }
         let now = value ?? (inputs[input] ?? 0 == 0 ? 1 : 0)
-        inputs[input] = now
+        set(input, now)
         onChange?(input, now)
     }
 

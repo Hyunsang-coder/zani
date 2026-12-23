@@ -49,7 +49,7 @@ export interface Part {
   jiggle?: { stiffness: number; damping: number; amount: number; limit: number; length: number; angle: number };
 }
 
-/** One line in the device's own font, or in one that the app has loaded. */
+/** Words in the device's own font, or in one that the app has loaded. */
 export interface Text {
   /** Every second entry is a name whose value goes there: "number" for the part's own, or an input. */
   words: string[];
@@ -59,8 +59,13 @@ export interface Text {
   weight: number;
   font?: string;
   align: "left" | "center" | "right";
-  /** Anything wider shrinks to this. */
+  /** Anything wider goes on to the next line while there is one, and then shrinks. */
   width?: number;
+  lines?: number;
+  /** A number above this shows as this and a plus. */
+  max?: number;
+  /** An input at 0 goes on showing what it was before. */
+  zero?: false;
   decimals: number;
 }
 

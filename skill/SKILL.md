@@ -92,11 +92,13 @@ Set up a standing character like this: `root` with its pivot on the floor, `body
 { "id": "label", "text": { "value": "{label}", "at": [120, 194], "size": 18, "width": 200 }, "fill": "$ink" }
 ```
 
-One line, in one color. `at` is where it goes, with y halfway up the capitals: give it the centre of a button or a ring and it sits in the middle. Also `weight` (100 to 900, default 700), `align` (`"left"`, `"center"`, `"right"`), `decimals` and `font`, a family the app has loaded. The default is the device's own font, which writes every language and looks a little different on each platform.
+In one color. `at` is where it goes, with y halfway up the capitals: give it the centre of a button or a ring and it sits in the middle. Also `weight` (100 to 900, default 700), `align` (`"left"`, `"center"`, `"right"`), `decimals` and `font`, a family the app has loaded. The default is the device's own font, which writes every language and looks a little different on each platform.
 
 - `{number}` is the part's own number. Count with `"pose": { "total.number": 50 }`, or have it roll to whatever the app sets: `{ "input": "points", "move": "total.number", "from": [0, 100000], "to": [0, 100000], "smooth": 0.7 }`. Changing back to a state that doesn't mention it takes it back to 0, so stay in the state or hide the text first. `settle` leaves it alone. To count up to what the app sets, see [Values from the app](#values-from-the-app).
 - `{name}` is an input: a number as it is, or words. `"inputs": { "label": "Nice work!" }` declares words, and the app sets them: `set("label", "...")`.
-- Words belong to the app, in the person's language. Write only a stand-in here, and give the text a `width`: anything longer shrinks to fit. Film the longest one you expect with `--play "0:label=..."`.
+- Words belong to the app, in the person's language. Write only a stand-in here, and give the text a `width`: anything longer shrinks to fit. For titles and sentences add `"lines": 2`, so that it goes on to a second line before it shrinks; the lines spread evenly around `at`. Film the longest ones you expect, in German for one, with `--inputs "label=..."`: below about 11 points nobody can read them.
+- Units belong to the app too, along with their space: `"{number}{unit}"`, where the app sets `" min"` or `"분"`.
+- `"max": 99` shows anything above it as 99+. `"zero": false` lets an input that goes to 0 go on showing what it was, for a badge that shrinks away.
 - Numbers get the separators of the device's language. For a year, or anything else that shouldn't have them, use words.
 - Taps go through a text to what is behind it.
 

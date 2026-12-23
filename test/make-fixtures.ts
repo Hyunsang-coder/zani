@@ -165,7 +165,7 @@ const words = built({
     { id: "label", parent: "card", text: { value: "{label}!", at: [100, 34], size: 18, width: 150 }, fill: "#1d2433" },
     { id: "count", parent: "card", text: { value: "+{number}", at: [100, 64], size: 30, weight: 800 }, fill: "#c62536", opacity: 0 },
     { id: "share", text: { value: "{number}%", at: [20, 96], size: 12, align: "left", decimals: 1 }, fill: "#4a5270" },
-    { id: "lives", text: { value: "x{lives}", at: [180, 96], size: 12, align: "right" }, fill: "#4a5270" },
+    { id: "lives", text: { value: "x{lives}", at: [180, 96], size: 12, align: "right", max: 9, zero: false }, fill: "#4a5270" },
   ],
   inputs: { label: "Level up", lives: 3, done: 0, earn: "trigger" },
   motions: { earn: { beats: [{ pose: { "count.opacity": 1 }, for: 0.1 }, { pose: { "count.number": 50, "card.scale": 1.1 }, for: 0.5 }, { do: "settle" }] } },
@@ -275,7 +275,7 @@ const cases: { name: string; doc: Doc; inputs?: Record<string, number>; texts?: 
   },
   {
     name: "words", doc: words, inputs: { lives: 2 }, texts: { label: "레벨 업" },
-    steps: [[0, "look"], [5, "fire", "earn"], [6, "set", "done", 0.456], [40, "look"], [41, "set", "label", "Done"], [90, "look"], [150, "look"], [160, "fire", "earn"], [170, "look"], [175, "reduce"], [176, "fire", "earn"], [180, "look"]],
+    steps: [[0, "look"], [5, "fire", "earn"], [6, "set", "done", 0.456], [40, "look"], [41, "set", "label", "Done"], [90, "look"], [150, "look"], [160, "fire", "earn"], [170, "look"], [171, "set", "lives", 12], [175, "reduce"], [176, "fire", "earn"], [180, "look"], [181, "set", "lives", 4], [182, "set", "lives", 0], [183, "look"]],
   },
   {
     name: "opened", doc: opened, inputs: { tab: 3, level: 0.7 },

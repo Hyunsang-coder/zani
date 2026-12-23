@@ -7,6 +7,7 @@ import { compile } from "../src/compile.ts";
 import { bounds } from "../src/path.ts";
 import { Player, solo } from "../src/player.ts";
 import type { Source, SourcePart } from "../src/source.ts";
+import { pieces, wrap } from "../src/wrap.ts";
 import { built } from "./helpers.ts";
 
 const sign = (part: Partial<SourcePart>, extra: Partial<Source> = {}): Source => ({
@@ -61,6 +62,32 @@ test("a motion on its own still shows the number the app set", () => {
   assert.equal(says(new Player(solo(doc, 0))), "70");
 });
 
+/** The Swift tests ask for the same rows. */
+test("long words go on to the next line, as evenly as they fit", () => {
+  const cases: [string, number, number, string[]][] = [
+  ["Herzlichen Glückwunsch zum Quiz", 20, 2, ["Herzlichen", "Glückwunsch zum Quiz"]],
+  ["Herzlichen Glückwunsch zum Quiz", 12, 3, ["Herzlichen", "Glückwunsch", "zum Quiz"]],
+  ["단어 시험을 모두 끝냈어요", 8, 2, ["단어 시험을", "모두 끝냈어요"]],
+  ["単語テスト、よくできました。", 8, 2, ["単語テスト、よ", "くできました。"]],
+  ["Glückwunsch", 5, 2, ["Glückwunsch"]],
+  ["one  two ", 5, 2, ["one", "two"]],
+];
+  for (const [text, room, lines, rows] of cases) assert.deepEqual(wrap(text, room, lines, (t) => [...t].length).rows, rows, text);
+  assert.deepEqual(pieces("「単語」 ok"), ["「単", "語」 ", "ok"]);
+  const near = (a: number, b: number, by: number) => assert.ok(Math.abs(a - b) <= by, `${a} should be ${b}`);
+  const { seen, box } = ink(sign({ text: { value: "HHHH HHHH", at: [100, 50], size: 20, width: 80, lines: 2 } }));
+  near((seen.minY + seen.maxY) / 2, 50, 1);
+  near(seen.maxY - seen.minY, 25 + 14, 2);
+  near(box.maxY - box.minY, seen.maxY - seen.minY, 2);
+  near((seen.minX + seen.maxX) / 2, 100, 1);
+});
+
+test("a count can stop at 99+, and a badge on its way out keeps its number", () => {
+  const player = new Player(built(sign(words("{unread}", { max: 99, zero: false }), { inputs: { unread: 0 } })));
+  const show = (value: number) => { player.set("unread", value); return says(player); };
+  assert.deepEqual([says(player), show(5), show(0), show(99), show(100), show(0)], ["0", "5", "5", "99", "99+", "99+"]);
+});
+
 test("numbers are rounded and never minus zero", () => {
   const at = (value: number, decimals: number) => says(new Player(built(sign(words("{n}", { decimals }), { inputs: { n: 0 } })), { n: value }));
   assert.deepEqual([at(2.5, 0), at(-0.2, 0), at(12.345, 1), at(7, 2)], ["3", "0", "12.3", "7.00"].map((v) => v.replace(".", (1.5).toLocaleString().charAt(1))));
@@ -81,6 +108,8 @@ test("mistakes with texts are explained", () => {
     [sign(words("Hi", { size: 0 })), /text\.size: must be a number above 0/],
     [sign(words("Hi"), { motions: { a: { beats: [{ pose: { "sign.number": 5 } }] } } }), /"sign" shows no number/],
     [sign(words("Hi"), { inputs: { on: false }, taps: { sign: "on" } }), /lets taps through/],
+    [sign(words("Hi", { lines: 2 })), /lines: need a "width"/],
+    [sign(words("{number}", { zero: false })), /zero: is for inputs/],
     [sign(words("{number}")), /\{number\} stays 0/],
     [sign(words("Hi"), { inputs: { poke: "Trigger" } }), /is words that no text shows.*write "trigger"/],
     [sign(words("{hey}"), { inputs: { hey: "Hey" }, taps: { board: "hey" } }), /"hey" is words for a text to show/],

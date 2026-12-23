@@ -53,9 +53,14 @@ public struct ZaniDoc: Decodable, Sendable {
         let size, weight: Double
         let font: String?
         let align: String
-        /// Anything wider shrinks to this.
+        /// Anything wider goes on to the next line while there is one, and then shrinks.
         let width: Double?
+        let lines: Int?
         let decimals: Int
+        /// A number above this shows as this and a plus.
+        let max: Double?
+        /// If false, an input at 0 goes on showing what it was before.
+        let zero: Bool?
     }
 
     struct Route: Decodable, Sendable {

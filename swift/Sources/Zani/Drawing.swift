@@ -47,19 +47,28 @@ extension ZaniPlayer {
 
     private func write(_ words: String, _ text: ZaniDoc.Text, _ color: CGColor?, in context: CGContext) {
         let font = text.typeface
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: words, attributes: [
-            NSAttributedString.Key(kCTFontAttributeName as String): font,
-            NSAttributedString.Key(kCTForegroundColorAttributeName as String): color as Any,
-        ]))
-        let width = CTLineGetTypographicBounds(line, nil, nil, nil)
-        var scale = text.size / ZaniDoc.Text.set
-        if let most = text.width, width * scale > most { scale = most / width }
+        let line = { (words: String) in
+            CTLineCreateWithAttributedString(NSAttributedString(string: words, attributes: [
+                NSAttributedString.Key(kCTFontAttributeName as String): font,
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): color as Any,
+            ]))
+        }
+        let measure = { (words: String) in CTLineGetTypographicBounds(line(words), nil, nil, nil) }
+        var (rows, scale) = ([words], text.size / ZaniDoc.Text.set)
+        if let room = text.width.map({ $0 / scale }), case let full = measure(words), full > room {
+            var widest = full
+            if let lines = text.lines { (rows, widest) = wrap(words, room: room, lines: lines, measure: measure) }
+            scale *= min(1, room / widest)
+        }
         context.translateBy(x: text.at[0], y: text.at[1])
         // Core Text writes with y pointing up.
         context.scaleBy(x: scale, y: -scale)
         context.textMatrix = .identity
-        context.textPosition = CGPoint(x: -width * (text.align == "left" ? 0 : text.align == "right" ? 1 : 0.5), y: -CTFontGetCapHeight(font) / 2)
-        CTLineDraw(line, context)
+        for (k, row) in rows.enumerated() {
+            let down = (Double(k) - Double(rows.count - 1) / 2) * 1.25 * ZaniDoc.Text.set
+            context.textPosition = CGPoint(x: -measure(row) * (text.align == "left" ? 0 : text.align == "right" ? 1 : 0.5), y: -CTFontGetCapHeight(font) / 2 - down)
+            CTLineDraw(line(row), context)
+        }
     }
 
     func path(_ i: Int) -> CGPath {
@@ -119,8 +128,8 @@ extension ZaniDoc.Text {
     var typeface: CTFont {
         // What Core Text calls the weights from 100 to 900.
         let weights = [-0.8, -0.6, -0.4, 0, 0.23, 0.3, 0.4, 0.56, 0.62]
-        let place = min(8, max(0, weight / 100 - 1))
-        let (low, high) = (weights[Int(place)], weights[min(8, Int(place) + 1)])
+        let place = Swift.min(8, Swift.max(0, weight / 100 - 1))
+        let (low, high) = (weights[Int(place)], weights[Swift.min(8, Int(place) + 1)])
         let traits = [kCTFontWeightTrait: low + (high - low) * (place - place.rounded(.down))]
         if let font {
             let own = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: font, kCTFontTraitsAttribute: traits] as CFDictionary)

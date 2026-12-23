@@ -76,6 +76,12 @@ export interface SourceText {
   font?: string;
   align?: "left" | "center" | "right";
   width?: number;
+  /** How many lines it may take before it shrinks. Default: 1. */
+  lines?: number;
+  /** A number above this shows as this and a plus: 99+. */
+  max?: number;
+  /** false: an input that goes to 0 goes on showing what it was, for a badge on its way out. */
+  zero?: false;
   decimals?: number;
 }
 

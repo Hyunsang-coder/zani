@@ -47,9 +47,27 @@ final class MatchesWebTests: XCTestCase {
         XCTAssertEqual(middle.height, 40 * 0.7, accuracy: 2)
         XCTAssertEqual(try ink(text("left", "")).minX, 100, accuracy: 5)
         XCTAssertEqual(try ink(text("right", "")).maxX, 100, accuracy: 5)
+        let two = try ink(text("center", #","width":60,"lines":2"#).replacingOccurrences(of: "HHHH", with: "HH HH"))
+        XCTAssertEqual(two.midX, 100, accuracy: 1)
+        XCTAssertEqual(two.midY, 50, accuracy: 1)
+        XCTAssertEqual(two.height, 40 * (0.7 + 1.25), accuracy: 3)
         let narrow = try ink(text("center", #","width":50"#))
         XCTAssertEqual(narrow.width, 50, accuracy: 5)
         XCTAssertEqual(narrow.midY, 50, accuracy: 1)
+    }
+
+    /// The same rows as in `test/text.test.ts`.
+    func testLongWordsGoOnToTheNextLine() {
+        let cases: [(String, Double, Int, [String])] = [
+            ("Herzlichen Glückwunsch zum Quiz", 20, 2, ["Herzlichen", "Glückwunsch zum Quiz"]),
+            ("Herzlichen Glückwunsch zum Quiz", 12, 3, ["Herzlichen", "Glückwunsch", "zum Quiz"]),
+            ("단어 시험을 모두 끝냈어요", 8, 2, ["단어 시험을", "모두 끝냈어요"]),
+            ("単語テスト、よくできました。", 8, 2, ["単語テスト、よ", "くできました。"]),
+            ("Glückwunsch", 5, 2, ["Glückwunsch"]),
+            ("one  two ", 5, 2, ["one", "two"]),
+        ]
+        for (text, room, lines, rows) in cases { XCTAssertEqual(wrap(text, room: room, lines: lines) { Double($0.count) }.rows, rows) }
+        XCTAssertEqual(pieces("「単語」 ok"), ["「単", "語」 ", "ok"])
     }
 
     private struct Expected: Decodable {
