@@ -1,5 +1,12 @@
 import type { Beat, Rig, SourceEase } from "./source.ts";
 
+/** The parts that a name such as "dot#" stands for: dot1, dot2 and so on, in the order of their numbers. */
+export function numbered(name: string, ids: Iterable<string>): string[] {
+  const stem = name.slice(0, -1);
+  const number = (id: string) => (id.startsWith(stem) && /^\d+$/.test(id.slice(stem.length)) ? Number(id.slice(stem.length)) : -1);
+  return [...ids].filter((id) => number(id) >= 0).sort((a, b) => number(a) - number(b));
+}
+
 /** What a verb can do to the timeline. `to` moves a property from wherever it is at `start`. */
 export interface Stage {
   rig: Rig;

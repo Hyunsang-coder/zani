@@ -1,4 +1,4 @@
-import { VERBS } from "./verbs.ts";
+import { VERBS, numbered } from "./verbs.ts";
 import type { Beat, Rig, Source, SourceLayer, SourceMotion, SourceState, Vec } from "./source.ts";
 
 /** Where a borrowed motion came from, and how much larger this character is than the one it was made for. */
@@ -36,7 +36,7 @@ function clear([root, end]: Line, behind: (x: number, y: number) => boolean): nu
 export function fit(motion: SourceMotion, loan: Loan, parts: string[], rig: Rig, looks: NonNullable<Source["looks"]> = {}): SourceMotion {
   const round = (v: number) => Math.round(v * 1000) / 1000;
   const sides = (name: string) => (name.endsWith("*") ? ["*", "L", "R"].map((side) => name.slice(0, -1) + side) : [name]);
-  const has = (part: string) => sides(part).some((id) => parts.includes(id) || parts.includes(`${id}:1`));
+  const has = (part: string) => (part.endsWith("#") ? numbered(part, parts).length > 0 : sides(part).some((id) => parts.includes(id) || parts.includes(`${id}:1`)));
   const group = (name: string) => looks[[...sides(name), name.replace(/[LR]$/, "*")].find((id) => looks[id])!];
   const dressed = (look?: Record<string, string>) => only(look, (name) => !!group(name), (name, id) => (group(name)[id] ? id : Object.keys(group(name))[0]));
   const by = (name: string) => {

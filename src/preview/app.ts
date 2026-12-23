@@ -5,7 +5,7 @@ import type { Note } from "../file.ts";
 import { bounds } from "../path.ts";
 import { Player, TICK, solo } from "../player.ts";
 import type { Beat, Path, Problem, Source } from "../source.ts";
-import { EASES, VERBS } from "../verbs.ts";
+import { EASES, VERBS, numbered } from "../verbs.ts";
 
 interface Remote {
   file: string;
@@ -247,13 +247,20 @@ $("#write .cancel").addEventListener("click", () => {
 /** The beats of the motion on show. A borrowed motion has them in the file it comes from. */
 const beats = (): Beat[] => (source.motions?.[view] ?? Object.values(remote.libraries).find((l) => l.motions?.[view])?.motions![view])?.beats ?? [];
 
+/** How long it takes until the last of a beat's numbered parts has had its turn. */
+function spread(b: Beat): number {
+  const row = (names: string[]) => Math.max(0, ...names.map((n) => n.split(".")[0]).filter((n) => n.endsWith("#")).map((n) => numbered(n, doc.parts.map((p) => p.id)).length - 1));
+  const names = (of: Beat) => [...Object.keys(of.pose ?? {}), of.part ?? ""];
+  return Math.abs(b.stagger ?? 0) * (row(names(b)) || row(beats().flatMap(names)));
+}
+
 /** The same start-time rule the compiler uses: each beat follows the one before it unless it says otherwise. */
 function schedule(): { start: number; end: number; lane: number }[] {
   let clock = 0;
   const lanes: number[] = [];
   return beats().map((b) => {
     const start = b.at ?? clock;
-    clock = start + (b.for ?? (b.do ? VERBS[b.do].for : b.pose ? 0.3 : 0));
+    clock = start + (b.for ?? (b.do ? VERBS[b.do].for : b.pose ? 0.3 : 0)) + spread(b);
     let lane = lanes.findIndex((end) => end <= start + 1e-6);
     if (lane < 0) lane = lanes.length;
     lanes[lane] = clock;
@@ -393,7 +400,7 @@ function swatch(label: string, path: Path, value: string) {
   return input;
 }
 
-const LABELS = { for: "Length", at: "Starts at", amount: "Amount", height: "Height", angle: "Angle", times: "Times" };
+const LABELS = { for: "Length", at: "Starts at", amount: "Amount", height: "Height", angle: "Angle", times: "Times", stagger: "Stagger" };
 
 function beatPanel(): HTMLElement {
   const path: Path = ["motions", view, "beats", beat];
@@ -403,6 +410,7 @@ function beatPanel(): HTMLElement {
   if (verb) section.append(el("p", { class: "hint" }, verb.help));
   section.append(slider(LABELS.for, [...path, "for"], b.for ?? verb?.for ?? 0.3, 0.03, 3, 0.01));
   if (b.at !== undefined) section.append(slider(LABELS.at, [...path, "at"], b.at, 0, motion().duration, 0.01));
+  if (b.stagger !== undefined) section.append(slider(LABELS.stagger, [...path, "stagger"], b.stagger, -0.5, 0.5, 0.01));
   const limits = { amount: [0, 0.6, 0.005], height: [0, Math.round(doc.size[1] / 2), 1], angle: [0, 60, 0.5], times: [0.5, 8, 0.5] } as const;
   for (const [name, fallback] of Object.entries(verb?.options ?? {}) as [keyof typeof limits, number][]) {
     const [min, max, step] = name === "amount" && b.do === "blink" ? [0, 1, 0.01] : limits[name];

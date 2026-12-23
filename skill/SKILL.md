@@ -20,7 +20,7 @@ You can't feel motion from numbers. Never call an animation finished until you h
 7. **Hand over**: `limber preview a.limber.json` opens a page where a person can play, tweak and leave notes. For a borrowed motion the page offers to copy it into the file first, so expect motions there that you didn't write. `limber notes a.limber.json` lists the notes. Fix each one, then mark it with `--done 1`.
 8. **Ship**: `limber build a.limber.json`.
 
-[examples/ui](../examples/ui) has a toggle, a loader with success and failure, and a progress ring. Start from the nearest one.
+[examples/ui](../examples/ui) has a toggle, a star rating, typing dots, a loader with success and failure, and a progress ring. Start from the nearest one.
 
 People can change values from the preview page while you work, so read the file again before you edit it, and change only what you need to.
 
@@ -88,6 +88,7 @@ A motion is a list of beats that play one after another. A beat has a verb (`do`
 
 - `pose`: values to reach, as `"part.property": value`. Properties are `x`, `y` (distance from rest), `rotate` (degrees, clockwise), `scaleX`, `scaleY`, `scale` (1 is rest), `opacity`, any morph name (0 to 1), `fill` and `stroke` (a color: `"disc.fill": "$done"`), and `start` and `end`, which cut a stroke short (0 is its first point, 1 its last; an ellipse starts at the top and runs clockwise). There is no dash setting: write the dashes as separate `M…L` pieces of one path, and `start` and `end` run along all of them. Values are measured from rest, not from the previous beat.
 - `*` in a name means both sides: `"arm*.rotate": 20` lifts both arms outwards, because the right side is mirrored.
+- `#` in a name means every number: `"dot#.y": -8` moves `dot1`, `dot2`, `dot3` and so on. With `"stagger": 0.1` on the beat they take turns, 0.1 seconds apart in the order of their numbers, and the next beat waits for the last one. Below 0, the last goes first.
 - `for`: seconds. `at`: start time, to overlap an earlier beat.
 - `ease`: `inOut` (default), `in`, `out`, `sine`, `sineIn`, `sineOut`, `overshoot`, `linear`, `rise` and `fall` (the two halves of a throw), `hold` (stays, then switches at the end), a curve `[x1, y1, x2, y2]`, or `{"spring": 2}` for two wobbles.
 - `lag`: `{"armL": 0.05}` makes that part trail behind. Small lags of 0.02 to 0.08 on arms, heads and faces remove stiffness.
@@ -98,6 +99,7 @@ Beside `beats`, a motion can have:
 - `loop`, `duration`: for idles. A loop has to end where it starts.
 - `alternate`: plays it once more with left and right swapped, so a sway or a dance needs only half the work.
 - `lag`: the same as on a beat, for all of them.
+- `stagger`: each numbered part plays all of the motion a little after the one before it. In a loop the wave runs round without a seam. For typing dots, equalizer bars, and lists that appear row by row.
 - `essential`: see reduced motion below.
 - `tracks`: raw keys, `{"head.rotate": [[0, 0], [0.4, 12, "out"]]}`.
 
@@ -129,8 +131,8 @@ Every verb except `jump`, `settle` and `hold` takes `"part": "name"` to act on s
 - A state plays a `motion`, moves on to `then` when it ends, and leaves early by `on: {"trigger": "state"}` or `when: [{"input": "happy", "is": true, "to": "smile"}]` (`above` and `below` work for numbers). `on` beside `states` works from any state.
 - A motion that has ended holds its last pose until the state changes. A state without a `motion` does nothing but wait.
 - `fade`: seconds to blend into a state, 0.14 by default. Interruptions keep their speed, so nothing pops, and a steady growth that is left at full speed overshoots by itself. But a short fade yanks a character out of the air. Use about 0.3 for reactions that can interrupt a jump or a raised arm. It costs nothing when starting from rest.
-- `drives` is a list beside `layers`. Each lets a number move a property or morph directly: `{"input": "lookX", "move": "face.x", "from": [-1, 1], "to": [-10, 10], "smooth": 0.2}`. Use it for gazes, moods, progress and gauges. The input is held within `from`. Drives on the same property add up, so when the two halves of a -1 to 1 input differ, write one drive from `[-1, 0]` and one from `[0, 1]`.
-- `taps`: what a tap on a part does. `"body": "poke"` fires a trigger, or flips the input if it is `true` or `false`. `"plus": { "level": 3 }` sets inputs to values. The app hears about every input a tap has changed (`onChange`), and can set the same input itself. Children count as their parent unless they have their own. The hollow inside a line can't be tapped, nor a part with opacity 0: for a larger target, add a shape filled with `#ffffff00`. Try it with `--play "0.3:@60/40"`, which taps that point.
+- `drives` is a list beside `layers`. Each lets a number move a property or morph directly: `{"input": "lookX", "move": "face.x", "from": [-1, 1], "to": [-10, 10], "smooth": 0.2}`. Use it for gazes, moods, progress and gauges. The input is held within `from`. Drives on the same property add up, so when the two halves of a -1 to 1 input differ, write one drive from `[-1, 0]` and one from `[0, 1]`. With `#` in `move`, `stagger` is how much further the input has to be for each next part: `{"input": "stars", "move": "full#.scale", "from": [0, 1], "to": [0, 1], "stagger": 1}` fills star 3 between 2 and 3.
+- `taps`: what a tap on a part does. `"body": "poke"` fires a trigger, or flips the input if it is `true` or `false`. `"plus": { "level": 3 }` sets inputs to values, and in `"star#": { "stars": "#" }` every star sets its own number. The app hears about every input a tap has changed (`onChange`), and can set the same input itself. Children count as their parent unless they have their own. The hollow inside a line can't be tapped, nor a part with opacity 0: for a larger target, add a shape filled with `#ffffff00`. Try it with `--play "0.3:@60/40"`, which taps that point.
 
 A switch with two resting states, which can be flipped back at any moment, lets `fade` do the travelling. Each motion is just the place to be:
 

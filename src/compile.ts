@@ -6,7 +6,7 @@ import { along, bounds, contains, ellipse, join, limbCurve, measure, parsePath, 
 import type { Contour } from "./path.ts";
 import { TICK, sample } from "./player.ts";
 import type { Along, Beat, Path, Pose, Problem, Rig, Shape, Source, SourceEase, SourcePaint, SourcePart, SourceTap, Vec } from "./source.ts";
-import { EASES, VERBS, resolveEase } from "./verbs.ts";
+import { EASES, VERBS, numbered, resolveEase } from "./verbs.ts";
 import type { Stage } from "./verbs.ts";
 
 export const PROPS = ["x", "y", "rotate", "scaleX", "scaleY", "opacity", "start", "end"];
@@ -27,12 +27,12 @@ const FIELDS = {
   use: "from only scale",
   jiggle: "stiffness damping amount limit",
   rig: "root body eyes feet shadow",
-  motion: "loop alternate duration look lag beats tracks essential needs",
-  beat: "do pose at for ease lag part amount height angle times look send",
+  motion: "loop alternate duration look lag stagger beats tracks essential needs",
+  beat: "do pose at for ease lag stagger part amount height angle times look send",
   layer: "start states on",
   state: "motion then fade on when",
   when: "input is above below to",
-  drive: "input move from to smooth",
+  drive: "input move from to smooth stagger",
 };
 
 class Stop extends Error {}
@@ -60,6 +60,15 @@ interface HoseRig {
   line: (t: number) => Vec;
   /** How much of a curl each joint after the first takes. */
   share: number[];
+}
+
+/** Parts that take turns, and which place each has in the row. */
+type Row = Map<string, { place: number; of: number }>;
+
+/** How long a part has to wait for its turn. */
+function wait(row: Row, part: string, stagger = 0): number {
+  const turn = row.get(part.split(":")[0]);
+  return !turn ? 0 : stagger < 0 ? -stagger * (turn.of - 1 - turn.place) : stagger * turn.place;
 }
 
 /** One property that a name in the file stands for, and what its value is multiplied by. */
@@ -115,7 +124,7 @@ class Compiler {
     this.checkRig();
     if (src.use) {
       src.use.forEach((u, i) => typeof u === "string" || this.fields(u, ["use", i], "use"));
-      const has = (id: string) => (id.endsWith("*") ? this.index.has(`${id.slice(0, -1)}L`) || this.index.has(`${id.slice(0, -1)}R`) : this.index.has(id));
+      const has = (id: string) => (id.endsWith("#") ? numbered(id, this.index.keys()).length > 0 : id.endsWith("*") ? this.index.has(`${id.slice(0, -1)}L`) || this.index.has(`${id.slice(0, -1)}R`) : this.index.has(id));
       ({ source: src, loans: this.loans } = borrow(src, this.libraries, has, this.stature(), (id) => this.line(id), this.head(), (i, message) => this.stop(["use", i], message)));
       this.src = src;
     }
@@ -135,9 +144,12 @@ class Compiler {
       this.input(d.input, [...path, "input"], "number");
       if (!isVec(d.from) || d.from[0] === d.from[1]) this.stop([...path, "from"], "must be two different numbers: the input range");
       const move = String(d.move);
+      const row = this.row([move]);
+      this.checkStagger(d.stagger, row, path);
       const drive = (prop: string, to: Vec) => {
         const base = this.base(prop);
-        return { input: d.input, slot: this.slot(prop, [...path, "move"]), from: d.from, to: [to[0] - base, to[1] - base] as Vec, smooth: d.smooth ?? 0.2 };
+        const later = wait(row, prop.split(".")[0], d.stagger);
+        return { input: d.input, slot: this.slot(prop, [...path, "move"]), from: d.from.map((v) => round(v + later, 5)) as Vec, to: [to[0] - base, to[1] - base] as Vec, smooth: d.smooth ?? 0.2 };
       };
       if (isColorProp(move)) {
         if (!Array.isArray(d.to) || d.to.length !== 2) this.stop([...path, "to"], "must be two colors");
@@ -151,7 +163,7 @@ class Compiler {
       if (does === null) return [];
       const path = ["taps", name];
       // Everything drawn along a hose or hanging on it belongs to its first joint.
-      return this.sides(name, path).flatMap(({ id }) => this.tap(this.part(this.hoses.get(id)?.joints[0] ?? id, path), does, path));
+      return this.sides(name, path).flatMap(({ id }) => this.tap(this.part(this.hoses.get(id)?.joints[0] ?? id, path), does, path, name.endsWith("#") ? Number(id.slice(name.length - 1)) : undefined));
     });
     this.snapLooks(motions);
     return {
@@ -588,6 +600,8 @@ class Compiler {
     const placed = new Set<string>();
     const events: NonNullable<Motion["events"]> = [];
     const switches = new Map<string, [time: number, look: string][]>();
+    const row = this.row([...(source.beats ?? []).flatMap(movers), ...Object.keys(source.tracks ?? {})]);
+    this.checkStagger(source.stagger, row, path);
     const lags = new Map([...this.hoses.keys()].flatMap((hose) => [...this.trail({ [hose]: HOSE_LAG }, path)]).concat([...this.trail(source.lag, [...path, "lag"])]));
     const loop = source.loop ?? false;
     let clock = 0;
@@ -619,22 +633,27 @@ class Compiler {
       if (!(length > 0) && (verb || beat.pose)) this.stop([...at, "for"], "must be a number of seconds above 0");
       const start = beat.at ?? clock;
       if (!(start >= 0)) this.stop([...at, "at"], "must be 0 or later");
-      clock = start + length;
+      const mine = this.row(movers(beat));
+      const line = mine.size ? mine : row;
+      this.checkStagger(beat.stagger, line, at);
+      const until = start + length;
+      clock = until + Math.max(0, ...[...line.keys()].map((id) => wait(line, id, beat.stagger)));
       if (beat.send !== undefined) events.push({ t: round(start, 5), name: String(beat.send) });
       look(beat.look, start, [...at, "look"]);
 
       const own = this.trail(beat.lag, [...at, "lag"]);
+      const late = (part: string) =>
+        // Settling brings everything home together, unless the beat itself says otherwise.
+        (own.get(part) ?? (beat.do === "settle" ? 0 : lags.get(part) ?? 0)) + wait(line, part, beat.stagger) + wait(row, part, source.stagger);
       const to = (name: string, from: number, until: number, value: number, ease?: SourceEase, unit?: number) => {
         for (const { prop, by } of this.expand(name, at, unit)) {
-          const part = prop.split(".")[0];
-          // Settling brings everything home together, unless the beat itself says otherwise.
-          const lag = own.get(part) ?? (beat.do === "settle" ? 0 : lags.get(part) ?? 0);
+          const lag = late(prop.split(".")[0]);
           end = Math.max(end, loop ? until : until + lag);
           this.key(tracks, prop, from + lag, until + lag, value * by, ease ?? "inOut", at);
         }
       };
       const pose = () => {
-        const reach = verb?.peak?.(start, clock) ?? clock;
+        const reach = verb?.peak?.(start, until) ?? until;
         for (const [name, value] of Object.entries(beat.pose ?? {})) {
           const here = [...at, "pose", name];
           if (isColorProp(name)) {
@@ -665,7 +684,7 @@ class Compiler {
           from: (name, time, value) => {
             for (const { prop } of this.expand(name, at, 1)) {
               const keys = tracks.get(prop);
-              if (keys) keys.push(makeKey(Math.max(time, keys.at(-1)!.t + 1e-4), value, "hold"));
+              if (keys) keys.push(makeKey(Math.max(time + late(prop.split(".")[0]), keys.at(-1)!.t + 1e-4), value, "hold"));
               else tracks.set(prop, [{ t: 0, v: value }]);
               placed.add(prop);
             }
@@ -679,7 +698,7 @@ class Compiler {
         };
         const options = { amount: 0, height: 0, angle: 0, times: 1, ...verb.options, ...defined(beat) };
         options.height *= this.loan?.scale ?? 1;
-        for (const { parts, sign } of this.targets(beat, verb.needs, at)) verb.run(stage, { ...options, angle: options.angle * sign }, start, clock, parts);
+        for (const { parts, sign } of this.targets(beat, verb.needs, at)) verb.run(stage, { ...options, angle: options.angle * sign }, start, until, parts);
       }
       if (!verb?.peak) pose();
       if (beat.ease !== undefined) this.checkEase(beat.ease, [...at, "ease"]);
@@ -687,6 +706,7 @@ class Compiler {
     };
     source.beats?.forEach(play);
     for (const keys of Object.values(source.tracks ?? {})) if (Array.isArray(keys)) for (const [t] of keys) end = Math.max(end, t);
+    if (!loop && source.tracks) end += Math.max(0, ...[...row.keys()].map((id) => wait(row, id, source.stagger)));
     const half = source.duration ?? end;
     if (source.alternate) {
       clock = half;
@@ -715,7 +735,7 @@ class Compiler {
             if (!Number.isFinite(t) || !Number.isFinite(v)) this.stop([...at, k], "must be [time, value] or [time, value, ease]");
             if (k && t <= keys[k - 1][0]) this.stop([...at, k], "keys must be in time order");
             if (ease !== undefined) this.checkEase(ease, [...at, k, 2]);
-            return makeKey(t + turn, v * by, ease ?? "inOut");
+            return makeKey(t + turn + wait(row, prop.split(".")[0], source.stagger), v * by, ease ?? "inOut");
           }).filter((k) => !before.length || k.t > before.at(-1)!.t + 1e-6)));
         }
       }
@@ -865,8 +885,29 @@ class Compiler {
     return [...new Set(values)].filter((c) => typeof own !== "string" || c !== full(own)).map((c) => [`${prop}${c}`, values.map((v) => (v === c ? 1 : 0))]);
   }
 
-  /** The parts a name stands for. "hand*" is both hands. */
+  /** Every numbered part among these names, with its place among its likes. */
+  private row(names: string[]): Row {
+    const row: Row = new Map();
+    for (const name of names) {
+      const [part] = name.split(".");
+      if (part.endsWith("#")) numbered(part, this.index.keys()).forEach((id, place, all) => row.set(id, { place, of: all.length }));
+    }
+    return row;
+  }
+
+  private checkStagger(stagger: number | undefined, row: Row, path: Path) {
+    if (stagger === undefined) return;
+    if (!Number.isFinite(stagger)) this.stop([...path, "stagger"], "must be a number");
+    if (!row.size && !this.loan) this.stop([...path, "stagger"], 'needs numbered parts to take turns. Call them "dot1", "dot2" and so on, and name them all at once with "dot#"');
+  }
+
+  /** The parts a name stands for. "hand*" is both hands, and "dot#" every numbered dot. */
   private sides(name: string, path: Path): { id: string; sign: number }[] {
+    if (name.endsWith("#")) {
+      const ids = numbered(name, this.index.keys());
+      if (!ids.length && !this.loan) this.stop(path, `no parts called "${name.slice(0, -1)}1", "${name.slice(0, -1)}2" and so on`);
+      return ids.map((id) => ({ id, sign: 1 }));
+    }
     const ids = name.endsWith("*") ? ["L", "R"].map((side) => name.slice(0, -1) + side) : [name];
     const found = ids.filter((id) => this.index.has(id));
     if (!found.length && !this.loan) this.part(ids[0], path);
@@ -970,7 +1011,7 @@ class Compiler {
     };
   }
 
-  private tap(part: number, does: SourceTap, path: Path): Doc["taps"] {
+  private tap(part: number, does: SourceTap, path: Path, own?: number): Doc["taps"] {
     const { inputs = {} } = this.src;
     if (typeof does === "string") {
       this.input(does, path);
@@ -978,8 +1019,10 @@ class Compiler {
       return [[part, does]];
     }
     if (!isObject(does) || !Object.keys(does).length) this.stop(path, 'must be the name of a trigger or a true/false input, or values to set, such as {"open": true}');
-    return Object.entries(does).map(([name, value]) => {
+    return Object.entries(does).map(([name, given]) => {
       const at = [...path, name];
+      if (given === "#" && own === undefined) this.stop(at, `"#" is a part's own number, so it needs a name that ends in #, such as "star#"`);
+      const value = given === "#" ? own : given;
       this.input(name, at);
       if (inputs[name] === "trigger") this.stop(at, `"${name}" is a trigger and has no value. Write only its name: "${path[1]}": "${name}"`);
       if (typeof value !== typeof inputs[name]) this.stop(at, `must be ${typeof inputs[name] === "number" ? "a number" : "true or false"}, like "${name}" itself`);
@@ -1042,6 +1085,9 @@ function wrap(keys: Key[], duration: number): Key[] {
   const carried = straight.filter((k) => k.t >= duration - 1e-9).map((k) => ({ ...k, t: Math.max(0, k.t - duration) }));
   return [...carried, ...keys.slice(0, over).filter((k) => k.t > carried.at(-1)!.t + 1e-6), ...straight.filter((k) => k.t <= duration + 1e-9)];
 }
+
+/** The parts and properties that a beat names. */
+const movers = (beat: Beat) => (isObject(beat) ? [...Object.keys(beat.pose ?? {}), ...(typeof beat.part === "string" ? [beat.part] : [])] : []);
 
 /** Whether a part goes all the way round, and so ends where it began. */
 const turned = (prop: string, keys: Key[]) => {

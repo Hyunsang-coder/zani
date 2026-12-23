@@ -106,6 +106,8 @@ export interface Beat {
   ease?: SourceEase;
   /** Seconds each named part trails behind the rest. */
   lag?: Record<string, number>;
+  /** Seconds between one numbered part, such as "dot1", and the next. Below 0, the last goes first. The beat lasts until all are done. */
+  stagger?: number;
   /** Which look each group changes to when the beat starts. */
   look?: Record<string, string>;
   part?: string;
@@ -126,6 +128,8 @@ export interface SourceMotion {
   look?: Record<string, string>;
   /** Seconds each named part trails behind, in every beat. */
   lag?: Record<string, number>;
+  /** Each numbered part plays the whole motion this many seconds after the one before it. */
+  stagger?: number;
   /** In moves meant for sharing: parts without which the motion makes no sense. */
   needs?: string[];
   beats?: Beat[];
@@ -159,10 +163,12 @@ export interface SourceDrive {
   from: Vec;
   to: Vec | [string, string];
   smooth?: number;
+  /** How much further the input has to be for each next numbered part. */
+  stagger?: number;
 }
 
-/** A trigger to fire or a true/false input to flip, or the values to give to inputs: {"open": true}. */
-export type SourceTap = string | Record<string, number | boolean>;
+/** A trigger to fire or a true/false input to flip, or the values to give to inputs: {"open": true}. "#" is the part's own number. */
+export type SourceTap = string | Record<string, number | boolean | "#">;
 
 export type Path = (string | number)[];
 

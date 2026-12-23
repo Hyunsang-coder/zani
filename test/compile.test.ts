@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { compile } from "../src/compile.ts";
-import type { Source } from "../src/source.ts";
+import { Y } from "../src/doc.ts";
+import type { Doc } from "../src/doc.ts";
+import { Player, solo } from "../src/player.ts";
+import type { Source, SourceMotion } from "../src/source.ts";
 import { box, built } from "./helpers.ts";
 
 const message = (source: Source) => compile(source).problems.map((p) => `${p.path.join(".")}: ${p.message}`).join("\n");
@@ -55,6 +58,69 @@ test("a jump pushes off, then follows a true parabola back to the ground", () =>
   const doc = built(box({ motions: { a: { beats: [{ do: "jump", height: 60, for: 0.49 }] } } }));
   const y = doc.motions[0].tracks.find((t) => doc.slots[t.slot].part === 0)!.keys;
   assert.deepEqual(y.map((k) => [k.t, k.v]), [[0.09, 0], [0.29, -60], [0.49, 0]]);
+});
+
+/** Three dots in a row. */
+const dots = (motion: SourceMotion, extra: Partial<Source> = {}) => built({
+  limber: 1, name: "Dots", size: [100, 40], motions: { go: motion },
+  parts: [10, 1, 2].map((n) => ({ id: `dot${n}`, shape: { ellipse: [10 * n, 20, 4, 4] }, fill: "#336699" })), ...extra,
+});
+const times = (doc: Doc, id: string, prop = Y) => doc.motions[0].tracks.find((t) => doc.parts[doc.slots[t.slot].part].id === id && doc.slots[t.slot].prop === prop)!.keys.map((k) => k.t);
+
+test("numbered parts take turns, in the order of their numbers", () => {
+  const up = { pose: { "dot#.y": -5 }, for: 0.2 };
+  const doc = dots({ beats: [{ ...up, stagger: 0.1 }, { do: "hold", send: "done" }] });
+  assert.deepEqual(["dot1", "dot2", "dot10"].map((id) => times(doc, id)), [[0, 0.2], [0.1, 0.3], [0.2, 0.4]]);
+  assert.equal(doc.motions[0].events![0].t, 0.4, "the next beat waits for the last dot");
+  assert.deepEqual(times(dots({ beats: [{ ...up, stagger: -0.1 }] }), "dot1"), [0.2, 0.4], "below 0 the last goes first");
+  assert.deepEqual(times(dots({ beats: [{ do: "pop", part: "dot#", stagger: 0.1 }] }), "dot2", 3), [0, 0.1, 0.48]);
+
+  const whole = dots({ stagger: 0.1, beats: [up, { do: "settle", for: 0.3 }] });
+  assert.deepEqual(times(whole, "dot10"), [0.2, 0.4, 0.7]);
+  assert.equal(whole.motions[0].duration, 0.7);
+  assert.deepEqual(times(dots({ stagger: 0.1, tracks: { "dot#.y": [[0, 0], [0.2, -5]] } }), "dot2"), [0.1, 0.3]);
+  assert.throws(() => dots({ beats: [{ pose: { "dot1.y": 4 }, stagger: 0.1 }] }), /needs numbered parts/);
+  assert.throws(() => dots({ beats: [{ pose: { "star#.y": 4 } }] }), /no parts called "star1", "star2"/);
+});
+
+test("a borrowed stagger is left out with the parts it was for", () => {
+  const moves: Source = {
+    limber: 1, name: "Moves", size: [100, 40], parts: [], inputs: { go: "trigger" },
+    motions: { wave: { stagger: 0.1, beats: [{ pose: { "dot#.y": -5, "body.y": 2 }, for: 0.2, stagger: 0.1 }] } },
+    layers: { main: { start: "wave", states: { wave: { motion: "wave" } } } },
+  };
+  const { doc, problems } = compile({ limber: 1, name: "One", size: [100, 40], use: ["moves"], parts: [{ id: "body", shape: { rect: [0, 0, 9, 9] }, fill: "#336699" }] }, { moves });
+  assert.deepEqual(problems, []);
+  assert.deepEqual(times(doc!, "body"), [0, 0.2]);
+});
+
+test("a staggered loop goes round without a seam", () => {
+  const doc = dots({ loop: true, stagger: 0.15, beats: [{ pose: { "dot#.y": -5 }, for: 0.3 }, { pose: { "dot#.y": 0 }, for: 0.3 }] });
+  assert.equal(doc.motions[0].duration, 0.6);
+  const player = new Player(solo(doc, 0));
+  const heights: number[][] = doc.parts.map(() => []);
+  for (let i = 0; i < 144; i++) {
+    player.step();
+    doc.parts.forEach((_, p) => heights[p].push(player.world[p * 6 + 5]));
+  }
+  for (const row of heights) for (let i = 1; i < row.length; i++) assert.ok(Math.abs(row[i] - row[i - 1]) < 0.4, `jumps at ${i}`);
+  // dot1 is the second part in the list and dot2 the third: one does what the other did 18 steps before.
+  for (let i = 90; i < 144; i++) assert.ok(Math.abs(heights[2][i] - heights[1][i - 18]) < 0.05);
+});
+
+test("a drive fills numbered parts one after another, and a tap can set a part's own number", () => {
+  const doc = dots({ beats: [{ do: "hold" }] }, {
+    inputs: { level: 0 }, taps: { "dot#": { level: "#" } },
+    drives: [{ input: "level", move: "dot#.scale", from: [0, 1], to: [0.5, 1], smooth: 0, stagger: 1 }],
+  });
+  const player = new Player(doc);
+  assert.ok(player.tap(20, 20));
+  assert.equal(player.get("level"), 2);
+  player.step();
+  assert.deepEqual([1, 2, 0].map((p) => player.world[p * 6]), [1, 1, 0.5]);
+  assert.ok(player.tap(100, 20));
+  assert.equal(player.get("level"), 10);
+  assert.throws(() => dots({ beats: [{ do: "hold" }] }, { inputs: { level: 0 }, taps: { dot1: { level: "#" } } }), /own number/);
 });
 
 test("settle returns everything to rest, opacity included", () => {
