@@ -5,11 +5,13 @@ import type { Kind } from "../src/art.ts";
 import { load } from "../src/file.ts";
 import { importSvg } from "../src/import-svg.ts";
 import { bounds } from "../src/path.ts";
-import { Player } from "../src/player.ts";
+import { Player, solo } from "../src/player.ts";
 import { rigArt } from "../src/rig.ts";
 import { bear } from "./helpers.ts";
 
 const fox = readFileSync(new URL("../examples/fox/fox.svg", import.meta.url), "utf8");
+
+const courier = readFileSync(new URL("../examples/courier/courier.svg", import.meta.url), "utf8");
 
 const rig = (svg: string, kind: Kind = "biped") => {
   const art = load(importSvg(svg, "art").source);
@@ -51,6 +53,27 @@ test("what the names say decides how each piece moves", () => {
   assert.equal(part("lids").parent, "calm");
   assert.deepEqual(source!.rig!.eyes, ["calm-1", "calm-2"]);
   assert.deepEqual(source!.looks!.face.scared, ["shocked"]);
+});
+
+test("from the side, both legs bend forwards and the feet keep up with the ground", () => {
+  const { doc, source, problems } = rig(courier, "side");
+  assert.deepEqual(problems.filter((p) => p.level !== "hint"), []);
+  const part = (id: string) => source!.parts.find((p) => p.id === id)!;
+  assert.deepEqual(["farLeg", "nearLeg"].map((id) => part(id).limb!.bend), [1, 1]);
+  assert.deepEqual(part("nearLeg").limb!.from, [446, 706], "a leg drawn as a line starts where the line does");
+  assert.deepEqual(part("nearFoot").pivot, [446, 890]);
+  assert.equal(part("farHand").parent, "farArm");
+  assert.deepEqual(problems.map((p) => /every ([\d.]+)s/.exec(p.message)?.[1]), ["0.96", "0.6"], "walk and run say how fast the ground goes");
+  const standing = new Player({ ...doc!, layers: [], drives: [] });
+  const walking = new Player(solo(doc!, doc!.motions.findIndex((m) => m.id === "walk")));
+  const foot = doc!.parts.findIndex((p) => p.id === "nearFoot");
+  let [least, most] = [Infinity, -Infinity];
+  for (let t = 0; t < 115; t++) {
+    walking.step();
+    const by = walking.world[foot * 6 + 4] - standing.world[foot * 6 + 4];
+    [least, most] = [Math.min(least, by), Math.max(most, by)];
+  }
+  assert.ok(least < -60 && most > 60, `the foot goes from ${least} to ${most}`);
 });
 
 test("a piece without a usual name moves with what it covers, and that is said", () => {

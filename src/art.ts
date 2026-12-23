@@ -6,7 +6,12 @@ import { draw } from "./canvas.ts";
 import { Player } from "./player.ts";
 import type { Source } from "./source.ts";
 
-export type Kind = "biped" | "pet";
+export type Kind = "biped" | "pet" | "side";
+
+/** From the side, the left one of a pair is the far one. Everything here works with L and R, and only the names in the drawing differ. */
+export const toSides = (id: string) => id.replace(/^(near|far)(Arm|Hand|Leg|Foot)(?![a-z])/, (_, which, name) => `${name.toLowerCase()}${which === "far" ? "L" : "R"}`);
+export const fromSides = (text: string) => text.replace(/\b(arm|hand|leg|foot|thigh)([LR])(?![a-z])/g, (_, name, side) => `${side === "L" ? "far" : "near"}${name[0].toUpperCase()}${name.slice(1)}`);
+const renamed = <T extends { parts: { id: string }[] }>(all: T): T => ({ ...all, parts: all.parts.map((p) => ({ ...p, id: toSides(p.id) })) });
 
 /** Names that drawing tools make up. */
 const UNNAMED = /^(path|g|group|rect|rectangle|circle|ellipse|line|polygon|polyline|vector|layer|frame|union|subtract|intersect|exclude|clip-path-group|compound-path)[-_\d]*$/i;
@@ -34,7 +39,9 @@ const JOINTS: { piece: RegExp; to: (id: string) => string[]; depth: number }[] =
 const FACES = ["happy", "shocked", "sad"];
 
 /** Looks for what will get in the way of moving a drawing. Nothing here is an error: it is what to ask of whoever draws it. */
-export function checkArt(doc: Doc, source: Source, kind?: Kind, viewBox?: number[]): string[] {
+export function checkArt(given: Doc, source: Source, kind?: Kind | "scene", viewBox?: number[]): string[] {
+  const side = kind === "side";
+  const doc = side ? renamed(given) : given;
   const out: string[] = [];
   const list = (ids: string[]) => (ids.length > 6 ? `${ids.slice(0, 6).join(", ")} and ${ids.length - 6} more` : ids.join(", "));
   const { parts, size: [width, height] } = doc;
@@ -51,8 +58,23 @@ export function checkArt(doc: Doc, source: Source, kind?: Kind, viewBox?: number
     out.push(`Separate shapes drawn as one can only move together: ${list(joined.map(({ id, count }) => `${id} (${count} pieces)`))}. Split whichever should move on its own, such as two legs, or two eyes that wink`);
 
   const unnamed = drawn.map((i) => parts[i].id).filter((id) => UNNAMED.test(id));
+  if (unnamed.length > 100) {
+    out.push(`${unnamed.length} of ${drawn.length} shapes have no name, so this is a picture that was traced: things are cut up by color, and nothing is drawn behind anything. Don't name the pieces. Take it as the example for the look and draw it again, as "A picture that was traced" in the guide's art.md says`);
+    return out;
+  }
   if (unnamed.length) out.push(`${unnamed.length} of ${drawn.length} shapes have no real name: ${list(unnamed)}`);
 
+  if (kind === "scene") {
+    const spare = 0.05 * width;
+    const short = parts.map((_, i) => i).filter((i) => parts[i].parent < 0).flatMap((i) => {
+      const inside = drawn.filter((k) => k === i || within(doc, k, [parts[i].id]));
+      if (!inside.length) return [];
+      const box = bounds(inside.flatMap((k) => player.outline(k)));
+      return box.minX <= 1 && box.maxX >= width - 1 && (box.minX > -spare || box.maxX < width + spare) ? [parts[i].id] : [];
+    });
+    if (short.length) out.push(`${list(short)} end${short.length > 1 ? "" : "s"} at the edge of the picture, so a gap opens there when it slides. Go on past both sides by about ${Math.round(width / 100) * 10}`);
+    return out;
+  }
   if (kind && free < 0.3) {
     const more = Math.ceil(((0.5 - free) * (box.maxY - box.minY)) / 10) * 10;
     const how = viewBox ? `Change the SVG's viewBox to "${viewBox[0]} ${viewBox[1] - more} ${viewBox[2]} ${viewBox[3] + more}"` : `Add ${more} to the height in "size" and give every part without a parent an "offset" of [0, ${more}]`;
@@ -61,10 +83,10 @@ export function checkArt(doc: Doc, source: Source, kind?: Kind, viewBox?: number
 
   if (!kind) return out;
   if (drawn.length < 4) out.push(`The drawing is only ${drawn.length} shape${drawn.length > 1 ? "s" : ""}, so there is nothing to move separately`);
-  const absent = PIECES.filter(({ names, only }) => (!only || only === kind) && names.some((id) => find(id) < 0));
+  const absent = PIECES.filter(({ names, only }) => (!only || only === (side ? "biped" : kind)) && names.some((id) => find(id) < 0));
   if (absent.length)
     out.push(`No part is called ${absent.map(({ names, lost }) => `${names.filter((id) => find(id) < 0).join(" or ")} (needed for ${lost})`).join(", ")}. Name it if it is there, and cut it out if it is one shape with its neighbor`);
-  for (const id of ["arm", "leg", "hand", "foot", "ear", "brow"]) {
+  if (!side) for (const id of ["arm", "leg", "hand", "foot", "ear", "brow"]) {
     const [l, r] = [`${id}L`, `${id}R`].map((name) => middle(player, find(name)));
     if (l !== null && r !== null && l > r) out.push(`${id}L is on the right of the picture. L means the left as you look at it, so swap the names`);
   }
@@ -102,8 +124,9 @@ export function checkArt(doc: Doc, source: Source, kind?: Kind, viewBox?: number
 
   const faces = source.looks?.face ? Object.keys(source.looks.face) : parts.flatMap((p) => FACES.filter((f) => new RegExp(`(^|[-_])${f}$`, "i").test(p.id)));
   const missing = FACES.filter((f) => !faces.includes(f));
-  if (missing.length) out.push(`No face for ${missing.join(", ")}. The character keeps the same expression through those reactions`);
-  return out;
+  if (missing.length && !side) out.push(`No face for ${missing.join(", ")}. The character keeps the same expression through those reactions`);
+  if (side && missing.includes("happy")) out.push("No face for happy. It keeps the same expression when it cheers");
+  return side ? out.map(fromSides) : out;
 }
 
 function within(doc: Doc, i: number, ids: string[]): boolean {

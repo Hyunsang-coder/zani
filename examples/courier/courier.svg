@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1000">
+  <ellipse id="shadow" cx="456" cy="942" rx="120" ry="13" fill="#1f2a4d" fill-opacity="0.14"/>
+
+  <g id="farArm">
+    <path id="farSleeve" d="M470 586 L470 700" fill="none" stroke="#86aae0" stroke-width="44" stroke-linecap="round"/>
+    <path id="farHand" d="M449 708 C447 696 493 696 493 708 C495 714 507 717 507 729 C507 739 497 740 493 735 C492 750 483 757 471 757 C455 757 448 744 449 708 Z" fill="#dd9f78"/>
+  </g>
+
+  <path id="farLeg" d="M462 706 L462 890" fill="none" stroke="#2a3767" stroke-width="54" stroke-linecap="round"/>
+  <g id="farFoot">
+    <path id="farShoe" d="M432 930 L432 896 Q432 876 448 876 L478 876 Q488 876 491 885 C498 900 542 896 544 930 Z" fill="#7a3a26"/>
+    <path id="farSole" d="M432 926 L544 926 Q546 940 532 940 L442 940 Q431 940 432 926 Z" fill="#c9b9a4"/>
+  </g>
+
+  <path id="nearLeg" d="M446 706 L446 890" fill="none" stroke="#3d4f8c" stroke-width="54" stroke-linecap="round"/>
+  <g id="nearFoot">
+    <path id="nearShoe" d="M416 930 L416 896 Q416 876 432 876 L462 876 Q472 876 475 885 C482 900 526 896 528 930 Z" fill="#a9532f"/>
+    <path id="nearSole" d="M416 926 L528 926 Q530 940 516 940 L426 940 Q415 940 416 926 Z" fill="#f3e6d2"/>
+  </g>
+
+  <g id="torso">
+    <path id="vest" d="M410 512 C384 560 364 640 366 712 Q366 742 396 742 L506 742 Q538 742 538 712 C540 640 530 560 496 512 Z" fill="#2f63d6"/>
+    <path id="hem" d="M366 708 L538 708 L538 712 Q538 742 506 742 L396 742 Q366 742 366 712 Z" fill="#234fb3"/>
+    <path id="collar" d="M398 522 Q452 548 508 522 L516 548 Q452 578 390 548 Z" fill="#c9defc"/>
+  </g>
+
+  <g id="bag">
+    <path id="strap" d="M474 552 L356 700" fill="none" stroke="#8f4f22" stroke-width="13" stroke-linecap="round"/>
+    <path id="letterBack" d="M344 662 L404 650 L416 716 L356 726 Z" fill="#ffb9a6"/>
+    <path id="letter" d="M366 652 L434 658 L428 726 L360 720 Z" fill="#fff6e6"/>
+    <path id="pouch" d="M324 694 L444 694 L444 768 Q444 790 422 790 L346 790 Q324 790 324 768 Z" fill="#e0832a"/>
+    <path id="flap" d="M319 694 Q319 682 331 682 L437 682 Q449 682 449 694 L449 712 Q449 746 415 746 L353 746 Q319 746 319 712 Z" fill="#f6a645"/>
+    <circle id="clasp" cx="384" cy="744" r="10" fill="#8f4f22"/>
+  </g>
+
+  <g id="head" transform="translate(455 540) scale(1.08) translate(-455 -540)">
+    <path id="neck" d="M424 500 L486 500 L486 540 Q454 558 424 540 Z" fill="#e9ab84"/>
+    <path id="skull" d="M330 404 C330 320 380 290 450 290 C522 290 562 322 566 374 C567 396 567 410 571 420 C584 422 597 432 596 446 C595 460 583 466 570 464 C566 506 538 538 462 538 C376 538 330 484 330 404 Z" fill="#fbc9a3"/>
+    <path id="hair" d="M326 346 C302 430 318 506 378 526 C400 532 408 514 404 492 C400 470 400 452 402 440 C404 414 428 402 444 414 L455 452 C470 436 478 404 478 366 Z" fill="#5b3324"/>
+    <ellipse id="ear" cx="426" cy="450" rx="24" ry="29" fill="#f3b086"/>
+    <ellipse id="cheek" cx="494" cy="484" rx="25" ry="16" fill="#f79f86"/>
+    <g id="calm">
+      <path id="brow" d="M508 404 Q524 394 541 401" fill="none" stroke="#5b3324" stroke-width="9" stroke-linecap="round"/>
+      <g id="eye">
+        <ellipse id="iris" cx="526" cy="441" rx="15" ry="22" fill="#26203a"/>
+        <circle id="glint" cx="531" cy="432" r="5.5" fill="#ffffff"/>
+      </g>
+      <path id="mouth" d="M518 492 Q534 508 552 494" fill="none" stroke="#26203a" stroke-width="8" stroke-linecap="round"/>
+    </g>
+    <g id="happy" display="none">
+      <path id="browHappy" d="M506 398 Q523 386 541 394" fill="none" stroke="#5b3324" stroke-width="9" stroke-linecap="round"/>
+      <path id="eyeHappy" d="M508 448 Q526 420 545 448" fill="none" stroke="#26203a" stroke-width="9" stroke-linecap="round"/>
+      <path id="grin" d="M510 486 L556 486 Q556 520 532 520 Q510 518 510 486 Z" fill="#8c2f3a"/>
+    </g>
+    <g id="cap">
+      <path id="crown" d="M314 350 C276 296 312 222 428 222 C540 222 616 256 598 318 C594 336 586 348 578 356 Z" fill="#2f63d6"/>
+      <path id="shine" d="M328 296 C332 262 366 244 408 240 C380 254 352 270 346 300 C343 312 327 310 328 296 Z" fill="#ffffff" fill-opacity="0.28"/>
+      <path id="band" d="M312 334 L590 334 Q588 356 578 370 L322 370 Q313 354 312 334 Z" fill="#1f3f96"/>
+      <path id="peak" d="M486 368 C536 344 626 346 668 386 C678 398 668 408 654 404 C606 386 548 386 486 368 Z" fill="#17306f"/>
+      <g id="badge">
+        <path id="badgeCard" d="M508 272 L552 272 Q560 272 560 280 L560 306 Q560 314 552 314 L508 314 Q500 314 500 306 L500 280 Q500 272 508 272 Z" fill="#ffd257"/>
+        <path id="badgeFold" d="M506 281 L530 299 L554 281" fill="none" stroke="#c98a1b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+  </g>
+
+  <g id="nearArm">
+    <path id="nearSleeve" d="M452 588 L452 700" fill="none" stroke="#c9defc" stroke-width="48" stroke-linecap="round"/>
+    <path id="nearHand" d="M429 708 C427 695 477 695 477 708 C479 714 492 717 492 730 C492 741 481 742 477 736 C476 752 466 760 453 760 C436 760 428 746 429 708 Z" fill="#fbc9a3"/>
+  </g>
+</svg>

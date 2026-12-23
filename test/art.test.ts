@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { checkArt } from "../src/art.ts";
 import type { Kind } from "../src/art.ts";
@@ -6,7 +7,7 @@ import { load } from "../src/file.ts";
 import { importSvg } from "../src/import-svg.ts";
 import { bear } from "./helpers.ts";
 
-const advice = (svg: string, kind?: Kind) => {
+const advice = (svg: string, kind?: Kind | "scene") => {
   const { doc, source } = load(importSvg(svg, "art").source);
   return checkArt(doc!, source!, kind);
 };
@@ -60,4 +61,24 @@ test("shapes in a named group don't need a name of their own", () => {
   const nameless = (id: string) => advice(`<svg viewBox="0 0 100 100"><g id="${id}"><path d="M0 0H9V9Z"/><path d="M20 0H29V9Z"/></g></svg>`);
   assert.deepEqual(nameless("cup"), []);
   assert.match(nameless("Group 7").join(), /2 of 2 shapes have no real name: Group-7-1, Group-7-2/);
+});
+
+const courier = readFileSync(new URL("../examples/courier/courier.svg", import.meta.url), "utf8");
+
+test("a character from the side has a near and a far side", () => {
+  assert.deepEqual(advice(courier, "side").filter((a) => !a.includes("room for a jump")), []);
+  assert.match(advice(courier.replace('id="farLeg"', 'id="Group 4"'), "side").join(), /No part is called farLeg/);
+});
+
+test("a scene's layers have to reach past the picture", () => {
+  const scene = (hill: string) => `<svg viewBox="0 0 200 100"><rect id="sky" width="200" height="100" fill="#cde"/><path id="hill" d="${hill}" fill="#7a5"/></svg>`;
+  assert.match(advice(scene("M0 60H200V100H0Z"), "scene").join(), /hill/);
+  assert.doesNotMatch(advice(scene("M-30 60H230V120H-30Z"), "scene").join(), /hill/);
+});
+
+test("a traced picture is one to draw again, not one to name", () => {
+  const pieces = Array.from({ length: 120 }, (_, i) => `<path d="M${i} 0h5v5Z" fill="#345"/>`).join("");
+  const found = advice(`<svg viewBox="0 0 200 100">${pieces}</svg>`);
+  assert.equal(found.length, 1);
+  assert.match(found[0], /120 of 120 shapes have no name, so this is a picture that was traced/);
 });

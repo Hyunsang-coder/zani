@@ -1,8 +1,9 @@
-import { paint } from "./art.ts";
+import { fromSides, paint, toSides } from "./art.ts";
 import type { Kind } from "./art.ts";
 import { reach } from "./checks.ts";
 import type { Doc } from "./doc.ts";
 import { inline, load } from "./file.ts";
+import { measure, parsePath } from "./path.ts";
 import { Player } from "./player.ts";
 import type { Source, SourcePart, Vec } from "./source.ts";
 
@@ -25,13 +26,16 @@ interface Area {
 
 /** Turns an imported drawing whose pieces have the usual names into a character that can borrow moves. */
 export function rigArt(source: Source, doc: Doc, kind: Kind): { source: string; notes: string[] } {
+  const side = kind === "side";
+  if (side) source = { ...source, parts: source.parts.map((p) => ({ ...p, id: toSides(p.id), ...(p.parent && { parent: toSides(p.parent) }) })) };
+  const named = (text: string) => (side ? fromSides(text) : text);
   if (source.parts.some((p) => p.hose || p.limb || p.bones || p.mirror || p.id === "root")) throw new Error("this file has been rigged already");
   const kept = (["motions", "inputs", "layers", "looks", "drives", "taps", "use", "rig"] as const).filter((key) => Object.keys(source[key] ?? {}).length);
   if (kept.length) throw new Error(`this file already has ${kept.join(", ")}, which rigging would overwrite. Rig the drawing first and add them after`);
   const notes: string[] = [];
   const parts = untangle(source.parts);
   const byId = new Map(parts.map((p) => [p.id, p]));
-  const drawn = new Map(parts.map((p) => [p.id, doc.parts.findIndex((d) => d.id === p.from)]));
+  const drawn = new Map(parts.map((p) => [p.id, doc.parts.findIndex((d) => (side ? toSides(d.id) : d.id) === p.from)]));
   const [width, height] = source.size;
   const scale = 400 / Math.max(width, height);
   const columns = Math.ceil(width * scale);
@@ -93,13 +97,17 @@ export function rigArt(source: Source, doc: Doc, kind: Kind): { source: string; 
     { id: "hips", parent: "body", pivot: at(middle, waist), tip: at(middle, torso.maxY) },
     { id: "chest", parent: "body", pivot: at(middle, waist), tip: at(middle, torso.minY) },
   ];
+  const lineOf = (piece: string, near: Vec) => {
+    const [only, ...more] = shapes(piece).map((id) => byId.get(id)!);
+    return (!more.length && !only.fill && pen(only, near)) || spine(mask(piece), columns, scale, near);
+  };
   const own = new Map<string, Partial<SourcePart>>();
   /** Groups whose shapes bend, so that the group itself has nothing left to do. */
   const flat = new Map<string, Partial<SourcePart>>([["torso", { parent: "body", bones: ["hips", "chest"] }]]);
   const lines: SourcePart[] = [];
 
   for (const id of ["armL", "armR", "tail"].filter(has)) {
-    const long = spine(mask(id), columns, scale, id === "tail" ? center : [middle, torso.minY]);
+    const long = lineOf(id, id === "tail" ? center : [middle, torso.minY]);
     const parent = id === "tail" ? "hips" : "chest";
     if (long.length < long.thick * 1.6) {
       own.set(id, { parent, pivot: at(...long.points[0]), tip: at(...long.points.at(-1)!), jiggle: id === "tail" || undefined });
@@ -117,26 +125,38 @@ export function rigArt(source: Source, doc: Doc, kind: Kind): { source: string; 
     if (has(hand)) own.set(hand, { parent: id, pivot: at(...line.at(-1)!) });
   }
 
-  for (const side of ["L", "R"]) {
-    const [leg, foot, thigh] = [`leg${side}`, `foot${side}`, `thigh${side}`];
+  for (const which of ["L", "R"]) {
+    const [leg, foot, thigh] = [`leg${which}`, `foot${which}`, `thigh${which}`];
     if (!has(leg)) {
       if (!has(foot)) continue;
       const a = area(mask(foot));
       own.set(foot, { parent: "spin", pivot: at((a.minX + a.maxX) / 2, a.maxY - (a.maxY - a.minY) * 0.6) });
       continue;
     }
-    const long = spine(mask(leg), columns, scale, center);
+    const long = lineOf(leg, center);
     const [hip, end] = [trim(long.points, long.thick / 2, 0)[0], long.points.at(-1)!];
     const sole = has(foot) ? area(mask(foot)).maxY : area(mask(leg)).maxY;
     const ankle = at(end[0], Math.min(end[1], sole) - long.thick / 2);
     const only = shapes(leg).length === 1 ? byId.get(shapes(leg)[0])! : undefined;
-    const line = only?.stroke;
+    const line = only?.fill ? only.stroke : undefined;
+    // From the side both knees bend the same way, and a bow in a standing leg shows.
+    const bend = side || which === "R" ? 1 : -1;
+    const slack = side ? 0.006 : 0.02;
+    if (has(foot) && side && !(only && long.even && (!only.fill || typeof only.fill === "string"))) {
+      // Whatever a leg looks like, it needs a knee to walk with. The first shape bends in two, and the others go along with it.
+      const [first] = shapes(leg);
+      own.set(first, { parent: "hips", limb: { from: at(...hip), to: foot, bend, slack } });
+      for (const id of shapes(leg).slice(1)) own.set(id, { parent: "hips", bones: [`${first}:upper`, `${first}:lower`] });
+      own.set(foot, { parent: "spin", pivot: ankle });
+      flat.set(leg, { parent: "hips" });
+      continue;
+    }
     // An even tube can be drawn as a limb, which has a knee. Anything else keeps its shape and is squeezed.
-    if (has(foot) && only && typeof only.fill === "string" && long.even && long.length > long.thick * 1.3) {
-      const limb = { from: at(...hip), to: foot, bend: side === "L" ? -1 : 1, slack: 0.02 } as const;
+    if (has(foot) && only && (typeof only.fill === "string" || !only.fill) && long.even && long.length > long.thick * 1.3) {
+      const limb = { from: at(...hip), to: foot, bend, slack } as const;
       const wide = round(long.thick);
       if (line) lines.push({ id: `${leg}Line`, parent: "hips", limb, stroke: { color: line.color, width: wide } });
-      lines.push({ id: leg, parent: "hips", limb, stroke: { color: only.fill, width: round(wide - (line ? line.width * 2 : 0)) } });
+      lines.push({ id: leg, parent: "hips", limb, stroke: { color: (only.fill as string) ?? only.stroke!.color, width: round(wide - (line ? line.width * 2 : 0)) } });
       own.set(foot, { parent: "spin", pivot: ankle });
       flat.set(leg, {});
       continue;
@@ -228,15 +248,15 @@ export function rigArt(source: Source, doc: Doc, kind: Kind): { source: string; 
       ...(Object.keys(looks).length ? [`"looks": {\n${Object.entries(looks).map(([name, l]) => `    "${name}": ${inline(l)}`).join(",\n")}\n  }`] : []),
       `"parts": [\n    // What it turns and bends around. None of these is drawn.\n${write(all.slice(0, handles.length))},\n\n    // The drawing, from back to front.\n${write(all.slice(handles.length))}\n  ]`,
     ];
-    return `{\n  ${fields.join(",\n  ")}\n}\n`;
+    return named(`{\n  ${fields.join(",\n  ")}\n}\n`);
   };
   // Room for its widest somersault and highest jump, which nobody draws an empty margin for.
   const still = load(file([0, 0, 0, 0])).doc;
-  if (!still) return { source: file([0, 0, 0, 0]), notes };
+  if (!still) return { source: file([0, 0, 0, 0]), notes: notes.map(named) };
   const far = reach(still);
   const spare = Math.max(width, height) * 0.02;
   const room = [-far.minX, -far.minY, far.maxX - width, far.maxY - height].map((over) => Math.max(0, Math.ceil((over + spare) / 10) * 10));
-  return { source: file(room), notes };
+  return { source: file(room), notes: notes.map(named) };
 
   /** The largest thing in the head that isn't hair or a whole expression. */
   function skullOf(): string {
@@ -298,6 +318,23 @@ interface Spine {
   thick: number;
   /** Whether it is about as thick all along. */
   even: boolean;
+}
+
+/** The middle line of something drawn as a line already. */
+function pen({ shape, stroke }: SourcePart, near: Vec): Spine | undefined {
+  const contours = typeof shape === "string" ? parsePath(shape) : [];
+  if (contours.length !== 1 || contours[0].closed || typeof stroke?.width !== "number") return;
+  const { width } = stroke;
+  const at = measure(contours[0]);
+  const points = Array.from({ length: 25 }, (_, k): Vec => at(k / 24));
+  if (Math.hypot(points[0][0] - near[0], points[0][1] - near[1]) > Math.hypot(points[24][0] - near[0], points[24][1] - near[1])) points.reverse();
+  // With its round ends.
+  const beyond = ([x, y]: Vec, [px, py]: Vec): Vec => {
+    const step = width / 2 / (Math.hypot(x - px, y - py) || 1);
+    return [x + (x - px) * step, y + (y - py) * step];
+  };
+  const line = [beyond(points[0], points[1]), ...points, beyond(points[24], points[23])];
+  return { points: line, length: line.reduce((sum, [x, y], k) => (k ? sum + Math.hypot(x - line[k - 1][0], y - line[k - 1][1]) : 0), 0), thick: width, even: true };
 }
 
 /** The middle line of a long shape, however it curves. */
