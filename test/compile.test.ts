@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { compile } from "../src/compile.ts";
 import { Y } from "../src/doc.ts";
 import type { Doc } from "../src/doc.ts";
-import { Player, solo } from "../src/player.ts";
+import { Player, sample, solo } from "../src/player.ts";
 import type { Source, SourceMotion } from "../src/source.ts";
 import { box, built } from "./helpers.ts";
 
@@ -106,6 +106,21 @@ test("a staggered loop goes round without a seam", () => {
   for (const row of heights) for (let i = 1; i < row.length; i++) assert.ok(Math.abs(row[i] - row[i - 1]) < 0.4, `jumps at ${i}`);
   // dot1 is the second part in the list and dot2 the third: one does what the other did 18 steps before.
   for (let i = 90; i < 144; i++) assert.ok(Math.abs(heights[2][i] - heights[1][i - 18]) < 0.05);
+});
+
+test("staggered loops that turn all the way round, or start afresh, never run backwards", () => {
+  const path = (prop: string, value: number) => {
+    const doc = dots({ loop: true, stagger: 0.2, beats: [{ pose: { [`dot#.${prop}`]: value }, for: 1, ease: "linear" }] }, { parts: [1, 2].map((n) => ({ id: `dot${n}`, shape: { rect: [10 * n, 20, 4, 4] }, stroke: { color: "#336699", width: 1 } })) });
+    const { keys } = doc.motions[0].tracks.find((t) => doc.slots[t.slot].part === 1)!;
+    return Array.from({ length: 121 }, (_, i) => sample(keys, i / 120));
+  };
+  const spin = path("rotate", 360);
+  for (let i = 1; i < spin.length; i++) assert.ok(Math.abs(spin[i] - spin[i - 1] - 3) < 0.01, `turns by ${spin[i] - spin[i - 1]} at ${i}`);
+  assert.ok(Math.abs(spin[120] - spin[0] - 360) < 0.01);
+
+  const drawn = path("start", 1);
+  const falls = drawn.filter((v, i) => i && v < drawn[i - 1] - 1e-6);
+  assert.ok(falls.length === 1 && falls[0] < 0.02, `goes back in one step, not through ${falls}`);
 });
 
 test("a drive fills numbered parts one after another, and a tap can set a part's own number", () => {

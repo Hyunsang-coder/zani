@@ -751,7 +751,7 @@ class Compiler {
       tracks: [...tracks].map(([prop, keys]) => {
         const slot = this.slot(prop, path);
         const base = this.base(prop);
-        return { slot, keys: (loop ? wrap(keys, duration) : keys).map((k) => ({ ...k, t: round(k.t, 5), v: round(k.v - base, 5) })) };
+        return { slot, keys: (loop ? wrap(keys, duration, turned(prop, keys)) : keys).map((k) => ({ ...k, t: round(k.t, 5), v: round(k.v - base, 5) })) };
       }),
     };
     this.loan = undefined;
@@ -1074,15 +1074,20 @@ function makeKey(t: number, v: number, ease: SourceEase): Key {
   return e ? { t, v, e: e.map((n) => round(n, 5)) } : { t, v };
 }
 
-/** Moves the end of a loop that runs past `duration`, because its part trails behind, to the start of the next round. */
-function wrap(keys: Key[], duration: number): Key[] {
+/**
+ * Moves the end of a loop that runs past `duration`, because its part trails behind, to the start of the next round.
+ * What comes round again there goes on from where it was. Anything else goes back to its first value at once.
+ */
+function wrap(keys: Key[], duration: number, round: boolean): Key[] {
   const over = keys.findIndex((k) => k.t > duration + 1e-6);
   if (over < 1) return keys;
   const STEP = 1 / 60;
   const from = keys[over - 1].t;
   const times = Array.from({ length: Math.ceil((keys.at(-1)!.t - from) / STEP) }, (_, k) => from + (k + 1) * STEP).concat(duration, keys.at(-1)!.t).sort((a, b) => a - b);
   const straight = times.filter((t, k) => t <= keys.at(-1)!.t && (!k || t - times[k - 1] > 1e-6)).map((t): Key => ({ t, v: sample(keys, t) }));
-  const carried = straight.filter((k) => k.t >= duration - 1e-9).map((k) => ({ ...k, t: Math.max(0, k.t - duration) }));
+  const gap = keys.at(-1)!.v - keys[0].v;
+  const carried = straight.filter((k) => k.t >= duration - 1e-9).map((k): Key => ({ t: Math.max(0, k.t - duration), v: k.v - (round ? gap : 0) }));
+  if (!round && Math.abs(gap) > 1e-6) carried.push({ t: Math.max(keys[0].t, carried.at(-1)!.t) + 1e-4, v: keys[0].v, e: [] });
   return [...carried, ...keys.slice(0, over).filter((k) => k.t > carried.at(-1)!.t + 1e-6), ...straight.filter((k) => k.t <= duration + 1e-9)];
 }
 
