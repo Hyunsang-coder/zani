@@ -10,6 +10,9 @@ import type { Path, Source, SourcePaint, SourcePart, Vec } from "./source.ts";
 export function redraw(text: string, source: Source, drawing: SourcePart[]): { text: string; notes: string[] } {
   const { colors = {} } = source;
   const old = new Map(source.parts.map((p) => [p.id, p]));
+  // What repeats in the file was drawn once, and an SVG has no "#" in its names.
+  const now = (id: string) => (!old.has(id) && old.has(`${id}#`) ? `${id}#` : id);
+  drawing = drawing.map((p) => ({ ...p, id: now(p.id), ...(p.parent && { parent: now(p.parent) }) }));
   const place = new Map(source.parts.map((p, i) => [p.id, i]));
   const [changed, added, bent, notes]: string[][] = [[], [], [], []];
   const put = (path: Path, value: unknown) => {

@@ -96,6 +96,13 @@ test("a new version of the drawing goes into a file that is rigged already", () 
   assert.equal(again.text, text);
 });
 
+test("a drawing finds its part again after that was made to repeat", () => {
+  const file = `{ "format": 1, "name": "Row", "size": [100, 100], "parts": [{ "id": "house#", "repeat": { "times": 3, "by": [30, 0] } }, { "id": "wall#", "parent": "house#", "shape": "M0 0L20 0L20 20Z", "fill": "#000000" }], "motions": {} }`;
+  const { text, notes } = redraw(file, load(file).source!, importSvg(`<svg viewBox="0 0 100 100"><g id="house"><path id="wall" d="M0 0L20 0L20 20Z" fill="#ff0000"/><path id="door" d="M5 5H9V9Z"/></g></svg>`, "art").parts);
+  assert.match(notes.join("\n"), /redrawn: wall#\nnew: door/);
+  assert.equal(load(text).source!.parts.find((p) => p.id === "door")!.parent, "house#");
+});
+
 test("a group that rigging took apart stays apart", () => {
   const svg = `<svg viewBox="0 0 100 100"><g id="cup"><path id="bowl" d="M10 10H50V50Z"/></g></svg>`;
   const loose = `{ "format": 1, "name": "Cup", "size": [100, 100], "parts": [{ "id": "bowl", "shape": "M10 10L50 10L50 50Z", "fill": "#000000" }], "motions": {} }`;
