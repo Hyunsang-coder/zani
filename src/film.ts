@@ -89,7 +89,10 @@ export function film(doc: Doc, options: FilmOptions): Buffer {
     ctx.font = "600 13px Helvetica, Arial, sans-serif";
     ctx.fillText(`${time.toFixed(2)}s`, x + 7, y + 17);
     ctx.font = "12px Helvetica, Arial, sans-serif";
-    ctx.fillText(telling.map((i) => (doc.layers.length > 1 ? `${doc.layers[i].id}: ${player.states[i]}` : player.states[i])).join(" · "), x + 52, y + 17, cellW - 58);
+    const states = (of: number[]) => of.map((i) => (doc.layers.length > 1 ? `${doc.layers[i].id}: ${player.states[i]}` : player.states[i])).join(" · ");
+    // Too much to read says only what isn't as it was to begin with.
+    const all = states(telling);
+    ctx.fillText(ctx.measureText(all).width <= cellW - 58 ? all : states(telling.filter((i) => player.states[i] !== doc.layers[i].states[doc.layers[i].start].id)), x + 52, y + 17, cellW - 58);
     if (sent.length) {
       ctx.fillStyle = "#b3261e";
       ctx.fillText(sent.join(", "), x + 7, y + 34, cellW - 14);
