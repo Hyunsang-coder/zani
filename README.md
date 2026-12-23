@@ -40,7 +40,7 @@ mkdir -p ~/.claude/skills && ln -s "$PWD/skill" ~/.claude/skills/zani
 | `zani rig art.svg --for biped` | Gives a drawing whose pieces are named its joints, so that it can move at once |
 | `zani check file` | Validates, then plays everything looking for mistakes |
 | `zani film file --motion hop` | Draws frames into one PNG |
-| `zani film file --play "0.3:poke,1:lookX=0.8"` | The same, live, with triggers and inputs |
+| `zani film file --play "0.3:poke,1:lookX=0.8"` | The same, live, with triggers and inputs. `--inputs "unread=5"` opens it with values |
 | `zani preview file` | Opens the page for people |
 | `zani notes file` | Lists their notes |
 | `zani build file` | Compiles for the players |
@@ -72,7 +72,7 @@ ZaniView(gami)          // handles taps by itself
 gami.fire("poke")
 ```
 
-[examples/web](examples/web/index.html) and [examples/ios](examples/ios/Sources/GamiExample.swift) play the same `gami.compiled.json`. [examples/fox](examples/fox) is a character that borrows its moves: `fox.svg` as it was drawn, and `fox.motion.json` just as `zani rig` made it. [examples/ui](examples/ui) has a toggle, a star rating, typing dots, a loader that ends in success or failure, a progress ring, a paper plane that flies a loop, and a reward whose points roll up.
+[examples/web](examples/web/index.html) and [examples/ios](examples/ios/Sources/GamiExample.swift) play the same `gami.compiled.json`. [examples/fox](examples/fox) is a character that borrows its moves: `fox.svg` as it was drawn, and `fox.motion.json` just as `zani rig` made it. [examples/ui](examples/ui) has a toggle, a star rating, typing dots, a loader that ends in success or failure, a progress ring, a paper plane that flies a loop, a reward whose points roll up, a week of bars that grow to what the app sets, and a bell with an unread badge.
 
 ## How it works
 
@@ -90,7 +90,7 @@ swift test
 
 Drawing. Make the art in Figma or any other tool, or have an agent write the SVG, and import it. How good a character looks, and how far it can move, depends on that drawing: [skill/art.md](skill/art.md) is a page to hand to whoever makes it.
 
-Not here yet: text on more than one line, rigging PNG art, Android and video export.
+Not here yet: shapes that fit themselves to the width of a text, rigging PNG art, Android and video export.
 
 ## License
 

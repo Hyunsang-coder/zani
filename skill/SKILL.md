@@ -16,11 +16,11 @@ You can't feel motion from numbers. Never call an animation finished until you h
 3. **Animate**. A character with the usual part names can borrow its moves, so for people and pets **read [characters.md](characters.md) now**. For everything else use verbs first, then poses, and raw `tracks` only when neither fits.
 4. **Check**: `zani check a.motion.json`. Errors stop the build. Warnings name a motion, a time and a part: go and look at that moment. Hints are a matter of taste, so look and decide.
 5. **Look**: `zani film a.motion.json --motion hop --frames 16 --width 220 -o hop.png`, then open the image. Zoom in on anything fast with `--from 0.3 --to 0.5`.
-6. **Look at it live**: `zani film a.motion.json --play "0.3:poke,0.6:poke" --to 1.6`. This runs the state machine, including interruptions, and marks what is sent to the app.
+6. **Look at it live**: `zani film a.motion.json --play "0.3:poke,0.6:poke" --to 1.6`. This runs the state machine, including interruptions, and marks what is sent to the app. `--inputs "unread=5,title=Well done, Mia"` opens it with values, the way an app does, while `--play "0:unread=5"` is a change right after opening, which plays. White or pale art needs `--back "#e5e8ef"` to be seen, and a dark color shows it on a dark screen.
 7. **Hand over**: `zani preview a.motion.json` opens a page where a person can play, tweak and leave notes. For a borrowed motion the page offers to copy it into the file first, so expect motions there that you didn't write. `zani notes a.motion.json` lists the notes. Fix each one, then mark it with `--done 1`.
 8. **Ship**: `zani build a.motion.json`.
 
-[examples/ui](../examples/ui) has a toggle, a star rating, typing dots, a loader with success and failure, a progress ring, and a paper plane that flies a loop. Start from the nearest one.
+[examples/ui](../examples/ui) has a toggle, a star rating, typing dots, a loader with success and failure, a progress ring, a paper plane that flies a loop, a reward whose points roll up, a week of bars and a bell with an unread badge. Start from the nearest one. If that folder isn't there, this page is enough.
 
 People can change values from the preview page while you work, so read the file again before you edit it, and change only what you need to.
 
@@ -68,7 +68,7 @@ Comments are allowed. All coordinates are canvas coordinates in the rest pose, y
 | `parent` | Moves with that part. Drawing order still follows the list |
 | `pivot` | The point it turns and scales around. Default: the centre of its shape |
 | `offset` | Nudges the part and its children without redrawing |
-| `opacity` | 0 to 1. A parent's passes on to its children. To hide a part, use the same property at rest and at the end of its motions: one that starts at opacity 0 and ends at scale 0 flashes up when both fade back |
+| `opacity` | 0 to 1. A parent's passes on to its children, each by itself, so parts that lie over each other show through while a group fades: keep such a fade under 0.2s, and let it move or grow as well. To hide a part, use the same property at rest and at the end of its motions: one that starts at opacity 0 and ends at scale 0 flashes up when both fade back |
 | `evenOdd` | `true` cuts holes where a path overlaps itself |
 | `text` | One line of words instead of a `shape`: see [Words and numbers](#words-and-numbers) |
 | `repeat` | `{"times": 7, "by": [46, 0]}` on a part called `bar#` makes `bar1` to `bar7`, each 46 to the right of the one before. Draw the first. Parts with a `#` name inside it need no `repeat` of their own: `{"id": "label#", "parent": "bar#", "text": {"value": "{day#}", …}}` shows `day1` in the first and so on |
@@ -185,10 +185,9 @@ Scores, percentages and charts end where the app says, so a motion can't name th
   { "input": "percent", "move": "ring.end", "from": [0, 100], "to": [0, 1], "smooth": 0 }
 ],
 "motions": {
-  "away": { "tracks": { "card.opacity": [[0, 0]], "card.driven": [[0, 0]] } },
-  "show": { "beats": [
-    { "pose": { "card.opacity": 1 }, "for": 0.2 },
-    { "do": "count", "part": "card", "for": 1 },
+  "away": { "tracks": { "card.opacity": [[0, 0]], "card.y": [[0, 20]], "card.driven": [[0, 0]] } },
+  "show": { "beats": [                                  // the "fade" of its state brings the card in
+    { "do": "count", "part": "card", "at": 0.25, "for": 1 },
     { "do": "pop", "part": "badge" }
   ] }
 }

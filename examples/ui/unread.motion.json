@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "name": "Unread",
+  "size": [120, 120],
+  "colors": { "bell": "#2f3850", "alert": "#d3232f", "paper": "#ffffff" },
+  "parts": [
+    { "id": "all", "pivot": [56, 60] },
+    { "id": "bell", "parent": "all", "pivot": [54, 24] },
+    { "id": "clapper", "parent": "bell", "pivot": [54, 30], "tip": [54, 94], "shape": { "ellipse": [54, 92, 9, 8] }, "fill": "$bell", "jiggle": { "amount": 0.3, "limit": 14 } },
+    { "id": "dome", "parent": "bell", "shape": "M54 24C36 24 30 40 30 56C30 72 24 78 20 84C18 88 20 92 24 92H84C88 92 90 88 88 84C84 78 78 72 78 56C78 40 72 24 54 24Z", "fill": "$bell" },
+    { "id": "badge", "parent": "all", "pivot": [82, 34] },
+    { "id": "pill", "parent": "badge", "shape": { "rect": [68, 20, 28, 28, 14] }, "morphs": { "wide": { "rect": [60, 20, 44, 28, 14] } }, "fill": "$alert", "stroke": { "color": "$paper", "width": 3 } },
+    // At 0 it goes on showing the last number while the badge shrinks.
+    { "id": "count", "parent": "badge", "text": { "value": "{unread}", "at": [82, 34], "size": 17, "width": 36, "max": 99, "zero": false }, "fill": "$paper" }
+  ],
+  "inputs": { "unread": 0 },
+  "motions": {
+    "ring": { "beats": [
+      { "do": "shake", "part": "bell", "for": 0.7, "angle": 14, "send": "ring" },
+      { "do": "pulse", "part": "badge", "at": 0, "for": 0.35, "amount": 0.18 }
+    ] },
+    "none": { "tracks": { "badge.scale": [[0, 0]] } },
+    "appear": { "beats": [{ "do": "pop", "part": "badge", "for": 0.3 }] },
+    "wide": { "tracks": { "pill.wide": [[0, 1]] } }
+  },
+  "layers": {
+    "bell": { "start": "still", "when": [{ "input": "unread", "rises": true, "to": "ring" }], "states": { "still": {}, "ring": { "motion": "ring", "then": "still" } } },
+    "badge": { "start": "none", "states": {
+      "none": { "motion": "none", "fade": 0.18, "when": [{ "input": "unread", "above": 0, "to": "some" }] },
+      "some": { "motion": "appear", "fade": 0, "when": [{ "input": "unread", "is": 0, "to": "none" }] }
+    } },
+    // Nothing is said about 0, so the badge keeps its width on the way out.
+    "width": { "start": "round", "when": [{ "input": "unread", "above": 9, "to": "wide" }, { "input": "unread", "above": 0, "to": "round" }], "states": { "round": {}, "wide": { "motion": "wide" } } }
+  },
+  "taps": { "all": { "unread": 0 } }
+}
