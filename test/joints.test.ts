@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { edit, load } from "../src/file.ts";
 import { Player } from "../src/player.ts";
 import { flipped, joints, moved, still, together } from "../src/preview/joints.ts";
+import { resume } from "../src/preview/resume.ts";
 import type { Joint } from "../src/preview/joints.ts";
 import type { Source } from "../src/source.ts";
 import { built, figure } from "./helpers.ts";
@@ -56,4 +57,23 @@ test("a hip takes every line of the leg along, and a wrist the hand", () => {
 
 test("a knee turns the other way for every line of the leg", () => {
   assert.deepEqual(flipped(example("fox").source!, "legR").map((e) => e.value), [-1, -1]);
+});
+
+test("a character that is being changed goes on with what it was doing", () => {
+  const player = new Player(built(figure()));
+  player.fire("cheer");
+  for (let i = 0; i < 60; i++) player.step();
+  const wider = figure();
+  wider.parts.find((p) => p.id === "head")!.pivot = [100, 84];
+  const next = resume(built(wider), player);
+  assert.deepEqual([next.states, next.ticks], [["cheer"], 60]);
+  const same = resume(built(figure()), player);
+  const again = new Player(built(figure()));
+  again.fire("cheer");
+  for (let i = 0; i < 90; i++) again.step();
+  for (let i = 0; i < 30; i++) same.step();
+  assert.deepEqual([...same.world], [...again.world]);
+
+  const other = figure({ inputs: { cheer: "trigger", happy: false } });
+  assert.deepEqual(resume(built(other), player).states, ["idle"]);
 });

@@ -8,6 +8,7 @@ import type { Beat, Path, Problem, Source } from "../source.ts";
 import { EASES, VERBS, numbered } from "../verbs.ts";
 import { flipped, joints, moved, owner, steers, still, together } from "./joints.ts";
 import type { Edit, Joint } from "./joints.ts";
+import { resume } from "./resume.ts";
 
 interface Remote {
   file: string;
@@ -49,8 +50,8 @@ let dots: Joint[] = [];
 /** The part of the canvas that the drawing at rest takes up, as [x, y, width, height]. */
 let close = [0, 0, 1, 1];
 let under: Joint | undefined;
-/** The joint being dragged. `from` and `to` are places of the pointer, and `to` waits for the next frame. */
-let drag: { group: Joint[]; from: [number, number]; to?: [number, number]; edits: Edit[] } | null = null;
+/** The joint being dragged. `from` and `to` are places of the pointer, and `to` waits for the next frame. A click without a drag selects `next`. */
+let drag: { group: Joint[]; from: [number, number]; to?: [number, number]; edits: Edit[]; next?: string } | null = null;
 
 const motionIndex = () => doc.motions.findIndex((m) => m.id === view);
 const motion = () => doc.motions[motionIndex()];
@@ -103,7 +104,7 @@ function recompile(next = source) {
   // The view stays where it is while a joint is on the move.
   if (!drag) close = closeUp();
   if (view !== LIVE && motionIndex() < 0) view = LIVE;
-  if (view === LIVE) live();
+  if (view === LIVE) live(player && resume(doc, player));
   else seek(Math.min(time, motion().duration));
 }
 
@@ -115,9 +116,9 @@ function closeUp() {
   return [minX - edge, minY - edge, maxX - minX + 2 * edge, maxY - minY + 2 * edge];
 }
 
-/** Starts the character from the beginning, with its controls following what taps change. */
-function live() {
-  player = new Player(doc);
+/** Lets the character run by itself, with its controls following what taps change. */
+function live(next = new Player(doc)) {
+  player = next;
   player.onChange = (input, value) => {
     const control = document.getElementById(`input-${input}`) as HTMLInputElement;
     if (control.type === "checkbox") control.checked = !!value;
@@ -200,6 +201,10 @@ function sheet(on: HTMLCanvasElement, shown: Player) {
   if (on.width !== Math.round(width * ratio) || on.height !== Math.round(height * ratio)) [on.width, on.height] = [Math.round(width * ratio), Math.round(height * ratio)];
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, width, height);
+  if (on === bench) {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+  }
   ctx.translate(x, y);
   ctx.scale(scale, scale);
   ctx.fillStyle = "#ffffff";
@@ -212,7 +217,8 @@ function sheet(on: HTMLCanvasElement, shown: Player) {
 function paintJoints() {
   const { ctx, scale } = sheet(bench, rest);
   const own = chosen();
-  const steady = dots.filter((d) => !steers(d) || d.part === own);
+  // The selected part goes on top, and the others step back.
+  const steady = dots.filter((d) => !steers(d) || d.part === own).sort((a, b) => Number(a.part === own) - Number(b.part === own));
   ctx.fillStyle = "#ffffff8c";
   ctx.fillRect(0, 0, ...doc.size);
   const stroke = (pts: number[][], color: string, width: number, curve = false) => {
@@ -232,6 +238,7 @@ function paintJoints() {
   for (const p of source.parts) {
     const mine = dots.filter((d) => d.part === p.id);
     const ink = p.id === own ? BLUE : "#5b6573";
+    ctx.globalAlpha = own && p.id !== own ? 0.4 : 1;
     const [pivot, tip] = ["pivot", "tip"].map((kind) => mine.find((d) => d.kind === kind)?.at);
     if (pivot && tip) stroke([pivot, tip], ink, 2);
     if (p.limb) stroke([mine[0].at, world(`${p.id.replace("#", "1")}:lower`), world(p.limb.to.replace("#", "1"))], ink, 2);
@@ -244,6 +251,7 @@ function paintJoints() {
   const lit = under ? together(under, dots) : [];
   for (const d of steady) {
     const size = (lit.includes(d) ? 7 : 5) / scale;
+    ctx.globalAlpha = own && d.part !== own && !lit.includes(d) ? 0.4 : 1;
     ctx.beginPath();
     if (steers(d)) ctx.rect(d.at[0] - size * 0.8, d.at[1] - size * 0.8, size * 1.6, size * 1.6);
     else ctx.arc(...d.at, size, 0, 7);
@@ -253,6 +261,7 @@ function paintJoints() {
     ctx.fill();
     ctx.stroke();
   }
+  ctx.globalAlpha = 1;
   if (!under) return;
   const names = [...new Set(lit.map((d) => d.part))].join(", ");
   ctx.font = `600 ${13 / scale}px system-ui, sans-serif`;
@@ -309,13 +318,16 @@ function pointed(event: PointerEvent, on = canvas): [number, number] {
   return [(event.clientX - box.left - x) / scale, (event.clientY - box.top - y) / scale];
 }
 
-/** The joint nearest to a point, if one is in reach. Those of the selected part come first. */
-function jointAt([x, y]: [number, number]): Joint | undefined {
+/** The joint nearest to a point, if one is in reach. Those of the selected part win when it is close. */
+const jointAt = (at: [number, number]): Joint | undefined => jointsAt(at, 6)[0];
+
+/** The joints in reach of a point, nearest first, with those of the selected part counted as this many pixels nearer. */
+function jointsAt([x, y]: [number, number], favor = 0): Joint[] {
   const own = chosen();
-  const reach = 12 / placement(bench).scale;
-  const far = (d: Joint) => Math.hypot(d.at[0] - x, d.at[1] - y) - (d.part === own ? reach / 2 : 0);
-  const [best] = dots.filter((d) => (!steers(d) || d.part === own) && Math.hypot(d.at[0] - x, d.at[1] - y) < reach).sort((a, b) => far(a) - far(b));
-  return best;
+  const { scale } = placement(bench);
+  const far = (d: Joint) => Math.hypot(d.at[0] - x, d.at[1] - y);
+  const rank = (d: Joint) => far(d) * scale - (d.part === own ? favor : 0);
+  return dots.filter((d) => (!steers(d) || d.part === own) && far(d) * scale < 12).sort((a, b) => rank(a) - rank(b));
 }
 
 /** The entry in the file that the selected part comes from. */
@@ -333,7 +345,10 @@ bench.addEventListener("pointerdown", (event) => {
   const at = pointed(event, bench);
   under = jointAt(at);
   if (!under) return select(doc.parts[rest.partAt(...at)]?.id ?? "");
-  drag = { group: together(under, dots), from: at, edits: [] };
+  // Where joints crowd, such as both arms of someone seen from the side, each click goes on to the next part.
+  const here = [...new Set(jointsAt(at).filter((d) => !steers(d)).map((d) => d.part))];
+  const turn = here.indexOf(chosen());
+  drag = { group: together(under, dots), from: at, edits: [], next: turn >= 0 ? here[(turn + 1) % here.length] : undefined };
   dragging = true;
   bench.setPointerCapture(event.pointerId);
   // Of several parts that share the joint, the one that was selected stays so.
@@ -353,12 +368,23 @@ bench.addEventListener("pointerleave", () => {
 });
 bench.addEventListener("lostpointercapture", () => {
   if (!drag) return;
-  const { group, from, to, edits } = drag;
+  const { group, from, to, edits, next } = drag;
   drag = null;
   dragging = false;
   const last = to ? moved(group, to[0] - from[0], to[1] - from[1]) : edits;
   if (last.length) void send("/edit", last);
-  else void refresh();
+  else {
+    if (next) select(next);
+    under = jointAt(from);
+    void refresh();
+  }
+});
+addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !drag) return;
+  drag = null;
+  dragging = false;
+  loaded = "";
+  void refresh();
 });
 
 canvas.addEventListener("pointerdown", (event) => {
@@ -745,7 +771,7 @@ function renderInputs() {
   $("#inputs").replaceChildren(...doc.inputs.map((input) => {
     if (input.type === "trigger") return el("button", { onclick: () => player.fire(input.id) }, input.id);
     if (input.type === "text") {
-      const words = el("input", { type: "text", value: input.text });
+      const words = el("input", { type: "text", value: player["texts"].get(input.id) ?? "" });
       words.addEventListener("input", () => player.set(input.id, words.value));
       return el("label", {}, input.id, words);
     }
@@ -754,8 +780,8 @@ function renderInputs() {
     const single = asked.flatMap((d) => d.is ?? []);
     const told = [input.value, ...single, ...asked.flatMap((d) => ("from" in d && d.from) || ("above" in d && d.above) || []), ...doc.taps.flatMap(([, id, value]) => (id === input.id ? value ?? [] : []))];
     const control = input.type === "boolean"
-      ? el("input", { type: "checkbox", id: `input-${input.id}`, checked: input.value === 1 })
-      : el("input", { type: "range", id: `input-${input.id}`, min: String(Math.min(0, ...told)), max: String(Math.max(...told) || 1), step: single.length ? "1" : "0.01", value: String(input.value) });
+      ? el("input", { type: "checkbox", id: `input-${input.id}`, checked: player.get(input.id) === 1 })
+      : el("input", { type: "range", id: `input-${input.id}`, min: String(Math.min(0, ...told)), max: String(Math.max(...told) || 1), step: single.length ? "1" : "0.01", value: String(player.get(input.id)) });
     control.addEventListener("input", () => player.set(input.id, input.type === "boolean" ? control.checked : Number(control.value)));
     return el("label", {}, input.id, control);
   }));

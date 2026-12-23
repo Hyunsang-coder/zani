@@ -2,7 +2,8 @@ import { existsSync, readFileSync, watchFile, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { stripTypeScriptTypes } from "node:module";
-import { basename, dirname, resolve, sep } from "node:path";
+import { Worker } from "node:worker_threads";
+import { basename, dirname, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { adopt, edit, load, notesPath, readNotes, writeNotes } from "../file.ts";
 import type { Note } from "../file.ts";
@@ -10,6 +11,10 @@ import type { Path } from "../source.ts";
 
 /** This package's own modules, which the page imports directly: `src` when developing, `dist` once built. */
 const root = fileURLToPath(new URL("..", import.meta.url));
+
+/** Watches every motion for mistakes, beside the server's own work. */
+const check = (text: string, file: string) =>
+  new Promise((done, failed) => new Worker(new URL(`./checker${extname(import.meta.url)}`, import.meta.url), { workerData: { text, file } }).once("message", done).once("error", failed));
 
 /** Serves the preview page for one file, on this machine only. */
 export function serve(file: string, port: number) {
@@ -71,7 +76,7 @@ export function serve(file: string, port: number) {
       const { source, problems, libraries } = load(read(), false, file);
       return send(200, "application/json", JSON.stringify({ file: basename(file), source, libraries, problems, notes: readNotes(file).filter((n) => !n.done), canUndo: undo.length > 0 }));
     }
-    if (pathname === "/problems") return send(200, "application/json", JSON.stringify(load(read(), true, file).problems));
+    if (pathname === "/problems") return send(200, "application/json", JSON.stringify(await check(read(), file)));
     if (pathname === "/events") {
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
       listeners.add(response);
