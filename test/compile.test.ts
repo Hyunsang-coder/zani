@@ -310,3 +310,22 @@ test("dashes are cut straight unless told otherwise, and have to show", () => {
   for (const [stroke, says] of [[{ dash: [6] }, /length of a gap/], [{ dash: [-1, 4] }, /length of a gap/], [{ dash: [6, 0] }, /no gaps/], [{ dash: [0, 8] }, /"cap": "round"/]] as const)
     assert.match(line(stroke).problems[0].message, says);
 });
+
+test("a shape covers its own edge, or the line that is said to be its edge", () => {
+  const line = { color: "#112233", width: 10 };
+  const part = (extra: object): Source => ({ format: 1, name: "E", size: [200, 100], axis: 100, parts: [{ id: "armL", shape: { rect: [20, 20, 40, 40] }, fill: "#336699", ...extra }] });
+  const doc = built(part({ mirror: "twin", stroke: line, edge: "armL" }));
+  assert.deepEqual(doc.parts.map((p) => `${p.id}${p.stroke ? " stroked" : ""}`), ["armL:edge stroked", "armR:edge stroked", "armL", "armR"]);
+  const player = new Player(doc);
+  const box = (id: string) => { const { minX, maxX } = bounds(player.outline(doc.parts.findIndex((p) => p.id === id))); return [minX, maxX].map((v) => Math.round(v * 10) / 10); };
+  assert.deepEqual([box("armL:edge"), box("armL"), box("armR")], [[20, 60], [24.8, 55.2], [144.8, 175.2]]);
+
+  const apart = part({});
+  apart.parts.push({ id: "line", shape: "M20 20V60M60 20V60", stroke: line, edge: "armL" });
+  const drawn = built(apart);
+  assert.deepEqual(drawn.parts.map((p) => p.id), ["armL:edge", "line", "armL"], "the line is drawn between the two");
+
+  assert.match(message(part({ edge: "armL" })), /"armL" has no stroke, so it has no edge of its own to draw/);
+  assert.match(message({ ...apart, parts: [apart.parts[0], { ...apart.parts[1], edge: "armK" }] }), /no part called "armK"/);
+  assert.match(message({ ...apart, parts: [{ ...apart.parts[0], stroke: line }, apart.parts[1]] }), /is for a stroke without a fill, around a shape with a fill and no stroke/);
+});

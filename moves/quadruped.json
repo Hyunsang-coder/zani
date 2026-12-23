@@ -56,6 +56,17 @@
         { "at": 1.2, "look": { "face": "calm" } }
       ]
     },
+    "joy": {
+      "look": { "face": "happy" },
+      "beats": [
+        { "for": 0.14, "ease": "sine", "pose": { "head.rotate": 6, "head.y": 5 } },
+        { "for": 0.2, "ease": "sineOut", "pose": { "head.rotate": -16, "head.y": -8 } },
+        { "for": 0.16, "ease": "sine", "pose": { "head.rotate": -5, "head.y": 2 } },
+        { "for": 0.18, "ease": "sineOut", "pose": { "head.rotate": -14, "head.y": -6 } },
+        { "for": 0.4, "ease": "sine", "pose": { "head.rotate": 0, "head.y": 0 } },
+        { "at": 1.2, "look": { "face": "calm" } }
+      ]
+    },
     "speak": {
       "loop": true,
       "beats": [
@@ -99,9 +110,13 @@
       }
     },
     "cheer": {
-      "start": "calm",
-      "on": { "cheer": "cheer" },
-      "states": { "calm": {}, "cheer": { "motion": "cheer", "fade": 0.3, "then": "calm" } }
+      "start": "up",
+      "states": {
+        "up": { "on": { "cheer": "cheer" }, "when": [{ "input": "sitting", "is": true, "to": "down" }] },
+        "down": { "on": { "cheer": "joy" }, "when": [{ "input": "sitting", "is": false, "to": "up" }] },
+        "cheer": { "motion": "cheer", "fade": 0.3, "then": "up", "on": { "cheer": "cheer" } },
+        "joy": { "motion": "joy", "fade": 0.2, "then": "down", "on": { "cheer": "joy" } }
+      }
     },
     "eyes": { "start": "blink", "states": { "blink": { "motion": "blink" } } },
     "mouth": {

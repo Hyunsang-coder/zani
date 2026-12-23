@@ -288,6 +288,32 @@ const turned = built({
   drives: (["X", "Y"] as const).flatMap((axis) => ["head", "ball"].map((part) => ({ input: `look${axis}`, move: `${part}.turn${axis}`, from: [-1, 1] as [number, number], to: [-1, 1] as [number, number] }))),
 });
 
+/** Four legs on hidden bones, the hind ones with a heel, whose edges lie under them. */
+const animal = built({
+  format: 1, name: "Animal", size: [240, 160],
+  parts: [
+    { id: "root", pivot: [110, 150] },
+    { id: "body", parent: "root", pivot: [110, 130] },
+    { id: "hips", parent: "body", pivot: [110, 70], tip: [70, 80] },
+    { id: "chest", parent: "body", pivot: [110, 70], tip: [160, 60] },
+    ...(["Far", "Near"] as const).flatMap((side, k): SourcePart[] => [
+      { id: `hind${side}Bones`, parent: "hips", limb: { from: [70 + k * 8, 84], to: `hind${side}Hock`, bend: 1, slack: 0.05 } },
+      { id: `fore${side}Bones`, parent: "chest", limb: { from: [150 + k * 8, 84], to: `fore${side}Paw`, bend: 1, slack: 0.02 } },
+      { id: `hind${side}Heel`, parent: `hind${side}Paw`, pivot: [66 + k * 8, 142], tip: [62 + k * 8, 116] },
+      { id: `hind${side}Hock`, parent: `hind${side}Heel`, pivot: [62 + k * 8, 116] },
+      { id: `hind${side}Leg`, parent: "hips", shape: { rect: [60 + k * 8, 72, 16, 72, 7] }, fill: "#cb741d", ...(k ? { stroke: { color: "#451a03", width: 4 }, edge: `hind${side}Leg` } : {}), bones: [`hind${side}Bones:upper`, `hind${side}Bones:lower`, `hind${side}Heel`] },
+      { id: `fore${side}Leg`, parent: "chest", shape: `M${142 + k * 8} 76H${158 + k * 8}V144H${142 + k * 8}Z`, fill: "#cb741d", bones: [`fore${side}Bones:upper`, `fore${side}Bones:lower`] },
+      ...(k ? [{ id: "line", parent: "chest", edge: "foreNearLeg", shape: "M150 76V144M166 76V144", stroke: { color: "#451a03", width: 4 }, bones: ["foreNearBones:upper", "foreNearBones:lower"] }] : []),
+      { id: `hind${side}Paw`, parent: "root", pivot: [66 + k * 8, 142], shape: { rect: [58 + k * 8, 138, 26, 12, 5] }, fill: "#ffe6b5" },
+      { id: `fore${side}Paw`, parent: "root", pivot: [150 + k * 8, 142], shape: { rect: [142 + k * 8, 138, 26, 12, 5] }, fill: "#ffe6b5" },
+    ]),
+    { id: "torso", parent: "body", shape: { rect: [56, 48, 120, 46, 22] }, fill: "#cb741d", bones: ["hips", "chest"] },
+  ],
+  inputs: { going: 0 },
+  motions: { walk: { loop: true, beats: [{ do: "walk", for: 1 }] }, run: { loop: true, beats: [{ do: "run", for: 0.5 }] }, still: { beats: [{ pose: { "body.y": 0 } }] } },
+  layers: { main: { start: "still", when: [{ input: "going", is: 0, to: "still" }, { input: "going", is: 1, to: "walk" }, { input: "going", is: 2, to: "run" }], states: { still: { motion: "still", fade: 0.2 }, walk: { motion: "walk", fade: 0.2 }, run: { motion: "run", fade: 0.2 } } } },
+});
+
 const cases: { name: string; doc: Doc; inputs?: Record<string, number>; texts?: Record<string, string>; steps: Step[] }[] = [
   {
     name: "gami", doc: load(gamiText).doc!,
@@ -362,6 +388,10 @@ const cases: { name: string; doc: Doc; inputs?: Record<string, number>; texts?: 
   {
     name: "turned", doc: turned,
     steps: [[1, "look"], [5, "set", "lookX", 1], [30, "look"], [60, "look"], [61, "set", "lookY", -1], [90, "fire", "blink"], [110, "look"], [130, "set", "lookX", -0.5], [200, "look"]],
+  },
+  {
+    name: "animal", doc: animal,
+    steps: [[1, "look"], [5, "set", "going", 1], [50, "look"], [80, "look"], [120, "set", "going", 2], [130, "look"], [160, "look"], [170, "look"], [200, "set", "going", 0], [212, "look"], [260, "look"]],
   },
 ];
 

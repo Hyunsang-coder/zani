@@ -7,7 +7,7 @@ Rigging and animation for the graphics inside apps, made for AI agents to write,
 Agents are good at writing files and bad at feeling motion. Zani gives them:
 
 - **Intent instead of keyframes.** `anticipate, jump, squash, settle` becomes real timing: volume-keeping squash, a true ballistic arc, planted feet and a damped recovery.
-- **Moves to borrow.** Name a character's parts the usual way, say `"use": ["biped"]` or `["pet"]`, and it can idle, wave, cheer, somersault, dance, talk and cry, and turn its head to look around. Seen from the side, `["side"]`, it walks and runs. Characters share moves through a file of your own in the same way.
+- **Moves to borrow.** Name a character's parts the usual way, say `"use": ["biped"]` or `["pet"]`, and it can idle, wave, cheer, somersault, dance, talk and cry, and turn its head to look around. Seen from the side, `["side"]`, it walks and runs, and an animal on four legs, `["quadruped"]`, sits down and wags its tail as well. Characters share moves through a file of your own in the same way.
 - **Eyes.** `zani film` draws any moment as a strip of frames that an agent can look at.
 - **A critic.** `zani check` plays every motion and every interruption, and reports sudden jumps, sliding feet, overstretched limbs, joints that come apart, loops that don't meet, leaps without a wind-up and arms that move as one, each with the time and part.
 - **A person in the loop.** `zani preview` opens a page to play, scrub, tweak and leave notes on a frame. Changes save to the same file, one value at a time, and agents read the notes with `zani notes`.
@@ -85,7 +85,7 @@ ZaniView(gami)          // handles taps by itself
 gami.fire("poke")
 ```
 
-[examples/web](examples/web/index.html) and [examples/ios](examples/ios/Sources/GamiExample.swift) play the same `gami.compiled.json`. [examples/fox](examples/fox) is a character that borrows its moves: `fox.svg` as it was drawn, and `fox.motion.json` just as `zani rig` made it. [examples/mia](examples/mia) is a person with long hair, drawn after a picture that an image model painted. [examples/courier](examples/courier) does the same from the side, and walks. [examples/gift](examples/gift) is a box that bursts open, and [examples/harbor](examples/harbor) a scene with clouds, waves and a boat. [examples/ui](examples/ui) has a toggle, a star rating, typing dots, a loader that ends in success or failure, a progress ring, a paper plane that flies a loop, a reward whose points roll up, a week of bars that grow to what the app sets, and a bell with an unread badge.
+[examples/web](examples/web/index.html) and [examples/ios](examples/ios/Sources/GamiExample.swift) play the same `gami.compiled.json`. [examples/fox](examples/fox) is a character that borrows its moves: `fox.svg` as it was drawn, and `fox.motion.json` just as `zani rig` made it. [examples/mia](examples/mia) is a person with long hair, drawn after a picture that an image model painted. [examples/courier](examples/courier) does the same from the side, and walks, and [examples/biscuit](examples/biscuit) is a dog that walks, gallops and sits. [examples/gift](examples/gift) is a box that bursts open, and [examples/harbor](examples/harbor) a scene with clouds, waves and a boat. [examples/ui](examples/ui) has a toggle, a star rating, typing dots, a loader that ends in success or failure, a progress ring, a paper plane that flies a loop, a reward whose points roll up, a week of bars that grow to what the app sets, and a bell with an unread badge.
 
 ## How it works
 

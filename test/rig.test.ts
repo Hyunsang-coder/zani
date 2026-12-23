@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Kind } from "../src/art.ts";
 import { load } from "../src/file.ts";
 import { importSvg } from "../src/import-svg.ts";
-import { bounds } from "../src/path.ts";
+import { bounds, contains, flatten } from "../src/path.ts";
 import { Player, solo } from "../src/player.ts";
 import { rigArt, takeOut } from "../src/rig.ts";
 import { bear } from "./helpers.ts";
@@ -15,21 +15,23 @@ const courier = readFileSync(new URL("../examples/courier/courier.svg", import.m
 
 const mia = readFileSync(new URL("../examples/mia/mia.svg", import.meta.url), "utf8");
 
+const biscuit = readFileSync(new URL("../examples/biscuit/biscuit.svg", import.meta.url), "utf8");
+
 const rig = (svg: string, kind: Kind = "biped") => {
   const art = load(importSvg(svg, "art").source);
   const made = rigArt(art.source!, art.doc!, kind);
   return { ...made, art: art.doc!, ...load(made.source, true) };
 };
 
-for (const [name, svg] of [["bear", bear], ["fox", fox], ["person", mia]]) {
-  test(`a named drawing of a ${name} can make every borrowed move at once`, () => {
-    const { doc, problems } = rig(svg);
-    assert.deepEqual(problems, []);
-    assert.deepEqual(["idle", "wave", "cheer", "flip", "dance", "cry"].filter((id) => !doc!.motions.some((m) => m.id === id)), []);
-  });
+for (const [name, svg] of [["bear", bear], ["fox", fox], ["person", mia]]) test(`a named drawing of a ${name} can make every borrowed move at once`, () => {
+  const { doc, problems } = rig(svg);
+  assert.deepEqual(problems, []);
+  assert.deepEqual(["idle", "wave", "cheer", "flip", "dance", "cry"].filter((id) => !doc!.motions.some((m) => m.id === id)), []);
+});
 
+for (const [name, svg, kind] of [["bear", bear], ["fox", fox], ["person", mia], ["dog", biscuit, "quadruped"]] as [string, string, Kind?][]) {
   test(`rigging leaves the ${name} looking as it was drawn`, () => {
-    const { doc, art, source } = rig(svg);
+    const { doc, art, source } = rig(svg, kind);
     const [before, after] = [new Player(art), new Player({ ...doc!, layers: [], drives: [] })];
     const [x, y] = source!.parts[0].offset ?? [0, 0];
     let compared = 0;
@@ -45,7 +47,47 @@ for (const [name, svg] of [["bear", bear], ["fox", fox], ["person", mia]]) {
     });
     assert.ok(compared > 10);
   });
+
+  test(`no edge of the ${name} disappears under what it goes round`, () => {
+    const { doc } = rig(svg, kind);
+    const edges = doc!.parts.flatMap(({ id, stroke }, i) => (id.endsWith(":edge") && stroke ? [{ id, edge: i, over: doc!.parts.findIndex((p) => p.id === id.slice(0, -5)) }] : []));
+    assert.ok(edges.length);
+    for (const [index, motion] of doc!.motions.entries()) {
+      const player = new Player(solo(doc!, index));
+      for (let t = 0; t < motion.duration * 120; t++) {
+        player.step();
+        if (t % 10) continue;
+        for (const { id, edge, over } of edges) {
+          const outline = player.outline(edge);
+          const round = outline.map((pts) => flatten(pts));
+          for (const pts of player.outline(over)) for (let k = 0; k < pts.length; k += 6)
+            assert.ok(contains(outline, pts[k], pts[k + 1]) || round.some((c) => c.some((x, n) => n % 2 === 0 && Math.hypot(x - pts[k], c[n + 1] - pts[k + 1]) < 12)), `${id} is crossed at ${t} of ${motion.id}`);
+        }
+      }
+    }
+  });
 }
+
+test("an animal on four legs walks, runs and sits without slipping or sinking", () => {
+  const { doc, source, problems } = rig(biscuit, "quadruped");
+  assert.deepEqual(problems.map((p) => /^(walks in its place)/.exec(p.message)?.[1]), ["walks in its place", "walks in its place"]);
+  const part = (id: string) => source!.parts.find((p) => p.id === id)!;
+  assert.deepEqual([part("hindNearBones").limb!.to, part("hindNearHock").parent, part("hindNearHeel").parent], ["hindNearHock", "hindNearHeel", "hindNearPaw"]);
+  assert.equal(part("foreFarBones").limb!.to, "foreFarPaw");
+  const low = (player: Player, ids: RegExp) => Math.max(...doc!.parts.flatMap((p, i) => (p.paths && ids.test(p.id) ? [bounds(player.outline(i)).maxY] : [])));
+  const [paws, rump] = [/^(fore|hind)(Near|Far)Paw/, /^torso|^hind.*Leg/];
+  const still = new Player({ ...doc!, layers: [], drives: [] });
+  const [ground, tall] = [low(still, paws), low(still, paws) - low(still, /^nose/)];
+  for (const id of ["walk", "run", "sit"]) {
+    const index = doc!.motions.findIndex((m) => m.id === id);
+    const player = new Player(solo(doc!, index));
+    for (let t = 1; t < doc!.motions[index].duration * 120; t++) {
+      player.step();
+      assert.ok(Math.max(low(player, paws), low(player, rump)) < ground + tall * 0.02, `${id} sinks into the ground at ${t}`);
+    }
+    if (id === "sit") assert.ok(low(player, rump) > ground - tall * 0.03, "it sits on the ground");
+  }
+});
 
 test("what the names say decides how each piece moves", () => {
   const { source } = rig(fox);
@@ -134,6 +176,8 @@ test("a character in a scene is rigged where it stands, and the scene stays as i
 
 test("a drawing that can't be rigged says why", () => {
   assert.throws(() => rig(bear.replace(`id="torso"`, `id="blob"`)), /no part called torso/);
+  assert.throws(() => rig(biscuit.replaceAll("hindFar", "backFar"), "quadruped"), /no part called hindFarLeg or hindFarPaw/);
+  assert.throws(() => rig(biscuit.replace(/(<svg[^>]*>)([^]*)<\/svg>/, `$1<g transform="matrix(-1 0 0 1 1000 0)">$2</g></svg>`), "quadruped"), /faces left/);
   const { doc, source } = rig(bear);
   assert.throws(() => rigArt(source!, doc!, "biped"), /rigged already/);
   const art = load(importSvg(bear, "art").source);

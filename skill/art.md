@@ -3,14 +3,14 @@
 For whoever draws the art: a designer, an agent that writes SVG, or an image tool. Hand over this page as it is. How good it looks is decided here. How far it can move is decided by how it is cut up.
 
 1. Write down what has to move: "the lid flies open, the bow bounces, stars come out".
-2. Read [Every drawing](#every-drawing) and the section for what it is: [an object or icon](#objects-and-icons), [a scene](#scenes), [a character from the front](#characters-from-the-front) or [from the side](#characters-from-the-side). If you were given a picture that looks right but is one flat image, or an SVG with hundreds of nameless shapes, read [A picture that was traced](#a-picture-that-was-traced) first.
+2. Read [Every drawing](#every-drawing) and the section for what it is: [an object or icon](#objects-and-icons), [a scene](#scenes), [a character from the front](#characters-from-the-front) or [from the side](#characters-from-the-side), or [an animal on four legs](#animals-on-four-legs). If you were given a picture that looks right but is one flat image, or an SVG with hundreds of nameless shapes, read [A picture that was traced](#a-picture-that-was-traced) first.
 3. Draw it, give an image tool one of [the prompts](#to-give-to-an-image-tool), or do [both in turn](#with-an-image-model).
 4. Look at it: `zani film gift.svg --width 800 -o gift.png`, and closer with `--crop "x,y,w,h"`. Most first drawings have a proportion that is off. Put that right now.
-5. Check it: `zani art gift.svg` says what is missing and why it matters. Add `--for biped` (people and anything on two legs, from the front), `pet` (animals that sit on four), `side` (a character from the side) or `scene`.
+5. Check it: `zani art gift.svg` says what is missing and why it matters. Add `--for biped` (people and anything on two legs, from the front), `pet` (animals that sit on four), `side` (a character from the side), `quadruped` (an animal on four legs, from the side) or `scene`.
 
 You can go on drawing after it moves: `zani import gift.svg --into gift.motion.json` puts the new version into the file and leaves the rig and the motions alone, as long as the pieces keep their names.
 
-Drawings made with this page: [gift.svg](../examples/gift/gift.svg), [harbor.svg](../examples/harbor/harbor.svg), [courier.svg](../examples/courier/courier.svg), [fox.svg](../examples/fox/fox.svg) and [mia.svg](../examples/mia/mia.svg), each beside the file that moves it.
+Drawings made with this page: [gift.svg](../examples/gift/gift.svg), [harbor.svg](../examples/harbor/harbor.svg), [courier.svg](../examples/courier/courier.svg), [fox.svg](../examples/fox/fox.svg), [mia.svg](../examples/mia/mia.svg) and [biscuit.svg](../examples/biscuit/biscuit.svg), each beside the file that moves it.
 
 ## Every drawing
 
@@ -164,13 +164,28 @@ The head [looks round](characters.md#looking-round) by itself if its pieces can 
 For walking, running and riding across the screen.
 
 - Head, body and feet all face **right**. The app can flip the whole picture for the way back.
-- Instead of L and R, name arms and legs `near` and `far`: `nearLeg`, `farLeg`, `nearFoot`, `farFoot`, `nearArm`, `farArm`, `nearHand`, `farHand`. For four legs, `foreNearLeg`, `hindFarPaw` and so on.
+- Instead of L and R, name arms and legs `near` and `far`: `nearLeg`, `farLeg`, `nearFoot`, `farFoot`, `nearArm`, `farArm`, `nearHand`, `farHand`.
 - From back to front: `shadow`, far arm, far leg and foot, near leg and foot, `tail`, `torso`, `head`, near arm. Both legs go behind the torso, so that a jacket or skirt hangs over the hips when they swing.
 - Draw the far arm and leg a shade darker, or nobody can tell which leg is which. The near arm hangs in front of the body all the time: give it another color or shade than the torso, or it disappears.
 - Standing with both feet flat, under the hips, and one leg hiding most of the other. **Draw the far leg whole all the same.** Arms hang straight down.
 - What it carries, such as a bag, is a group of its own, named for what it is.
 - Legs and arms are even tubes from hip to ankle and shoulder to wrist, without a fold at the knee. The simplest is one straight open path with a wide stroke and round ends. Zani bends them. The hip end goes up into the torso by as much as the leg is wide, and the ankle end down into the shoe.
 - Leave a stride free on both sides, about a third of the character's height, and half its height above it for jumps.
+
+## Animals on four legs
+
+From the side, for walking, running and sitting down.
+
+- Head, body and paws all face **right**, and it stands on all four, tail up or back.
+- Eight pieces for the legs: `foreNearLeg`, `foreNearPaw`, `foreFarLeg`, `foreFarPaw`, `hindNearLeg`, `hindNearPaw`, `hindFarLeg`, `hindFarPaw`. A paw is its own piece beside the leg, not in it.
+- From back to front: `shadow`, `foreFarLeg` and paw, `hindFarLeg` and paw, `tail`, `torso`, `hindNearLeg` and paw, `foreNearLeg` and paw, `neck` or a collar, `head`. The near legs lie **over** the torso, or they come out from under the belly like table legs.
+- The far legs are the near ones once more, whole, a tenth of the body's length further right and clearly darker, paws too.
+- A front leg is an even tube, straight down from the shoulder. A hind leg starts with a wide thigh, narrows to a heel a little below its middle that stands out to the **back**, and goes straight down from there to the paw. Draw that heel: it is what makes it an animal, and the joint is put there.
+- Every leg goes on up into the torso with a round end, by about its own width, and down into the paw.
+- No line across the shoulder or the thigh: draw each near leg as a fill without a line, and after it, in the same group, only its front and its back as open strokes that begin where the leg leaves the body. If the torso is outlined, do the same with its colored patches: fills first, one line round all of it last.
+- `head` holds the skull, `muzzle`, `nose`, `ear`, and the faces `calm` (with `lids`, and `talk` if it speaks) and `happy`. One eye is enough. An ear that hangs or stands freely is a piece called `ear`, and swings.
+- `tail` starts inside the torso and is one long, even or tapering shape, or there is nothing to wag.
+- Leave half its height free above it, and a third of its length on each side.
 
 ## A set that belongs together
 
@@ -251,5 +266,20 @@ Use groups or shapes with exactly these ids, from back to front: shadow, farArm 
 The far arm and leg are complete, in the same place as the near ones and a shade darker. The near arm has another color than the torso.
 Each arm and leg is one straight open path with a wide stroke and round ends, that goes behind the torso by about its own width. The legs end inside the shoes.
 Inside head, draw the skull, hair, ear and nose, then two groups in the same place: calm and happy, each with only the eye, brow and mouth of that expression. Inside calm, add a group called lids with only the closed eye. Give lids and happy display="none".
+Never put two separate things into one path. No filters, masks, clip paths, text, CSS or images. At most 40 shapes.
+```
+
+And for an animal on four legs:
+
+```
+Draw [a friendly brown puppy with a red collar] as one SVG, viewBox 0 0 1000 900.
+Seen exactly from the side, facing right, standing on all four legs, paws flat at y = 850, the top of the head at about y = 250, from x = 170 to x = 830.
+[Style]
+Use groups or shapes with exactly these ids, from back to front: shadow, foreFarLeg, foreFarPaw, hindFarLeg, hindFarPaw, tail, torso, hindNearLeg, hindNearPaw, foreNearLeg, foreNearPaw, [collar], head.
+The far legs and paws are complete, the same as the near ones, 50 further right and clearly darker.
+Front legs are even tubes. Hind legs have a wide thigh and a narrow heel that stands out to the back a little below the middle, and go straight down from there.
+Each leg goes up into the torso with a round end by about its own width, and down into its paw. The near legs lie over the torso: each is a fill without an outline, and then only its front and back edge as open strokes, so that no line crosses the shoulder or the thigh.
+The tail is one smooth shape that starts inside the torso.
+Inside head, draw the skull, muzzle, nose and ear, then two groups in the same place: calm and happy, each with only the eye and mouth of that expression. Inside calm, add a group called lids with only the closed eye. Give lids and happy display="none".
 Never put two separate things into one path. No filters, masks, clip paths, text, CSS or images. At most 40 shapes.
 ```

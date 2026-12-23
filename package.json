@@ -18,6 +18,7 @@
   },
   "files": [
     "dist",
+    "examples/biscuit",
     "examples/courier",
     "examples/fox",
     "examples/mia",

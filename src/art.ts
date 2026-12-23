@@ -26,12 +26,20 @@ const PIECES: { names: string[]; lost: string; only?: Kind }[] = [
   { names: ["earL", "earR"], lost: "ears that turn", only: "pet" },
   { names: ["tail"], lost: "a swinging tail", only: "pet" },
 ];
+/** The same for an animal on four legs. */
+const ANIMAL: typeof PIECES = [
+  { names: ["head"], lost: "nodding and looking up" },
+  { names: ["foreNearLeg", "foreFarLeg", "hindNearLeg", "hindFarLeg"], lost: "walking" },
+  { names: ["foreNearPaw", "foreFarPaw", "hindNearPaw", "hindFarPaw"], lost: "paws that stay on the ground" },
+  { names: ["tail"], lost: "wagging" },
+];
 
 /** Which piece should reach under which, and the least they should share, in squares as wide as the piece is thick. */
 const JOINTS: { piece: RegExp; to: (id: string) => string[]; depth: number }[] = [
-  { piece: /^(arm|leg)[LR]$|^tail$/, to: () => ["torso", "body", "chest", "hips"], depth: 0.7 },
+  { piece: /^(arm|leg)[LR]$|^(fore|hind)(Near|Far)Leg$|^tail$/, to: () => ["torso", "body", "chest", "hips"], depth: 0.7 },
   { piece: /^hand[LR]$/, to: (id) => [`arm${id.at(-1)}`], depth: 0.3 },
   { piece: /^foot[LR]$/, to: (id) => [`leg${id.at(-1)}`], depth: 0.3 },
+  { piece: /^(fore|hind)(Near|Far)Paw$/, to: (id) => [id.replace("Paw", "Leg")], depth: 0.3 },
   { piece: /^ear[LR]$/, to: () => ["head", "skull"], depth: 0.3 },
   { piece: /^head$/, to: () => ["neck", "torso", "body", "chest"], depth: 0.03 },
   { piece: /^neck$/, to: () => ["torso", "body", "chest"], depth: 0.1 },
@@ -41,6 +49,7 @@ const FACES = ["happy", "shocked", "sad"];
 
 /** Looks for what will get in the way of moving a drawing. Nothing here is an error: it is what to ask of whoever draws it. */
 export function checkArt(given: Doc, source: Source, kind?: Kind | "scene", viewBox?: number[]): string[] {
+  const four = kind === "quadruped";
   const side = kind === "side";
   const doc = side ? renamed(given) : given;
   const out: string[] = [];
@@ -84,9 +93,11 @@ export function checkArt(given: Doc, source: Source, kind?: Kind | "scene", view
 
   if (!kind) return out;
   if (drawn.length < 4) out.push(`The drawing is only ${drawn.length} shape${drawn.length > 1 ? "s" : ""}, so there is nothing to move separately`);
-  const absent = PIECES.filter(({ names, only }) => (!only || only === (side ? "biped" : kind)) && names.some((id) => find(id) < 0));
+  const absent = (four ? ANIMAL : PIECES).filter(({ names, only }) => (!only || only === (side ? "biped" : kind)) && names.some((id) => find(id) < 0));
   if (absent.length)
     out.push(`No part is called ${absent.map(({ names, lost }) => `${names.filter((id) => find(id) < 0).join(" or ")} (needed for ${lost})`).join(", ")}. Name it if it is there, and cut it out if it is one shape with its neighbor`);
+  if (four && (middle(player, find("head")) ?? Infinity) < (middle(player, find("torso")) ?? 0))
+    out.push("It faces left. Draw it facing right, or its knees bend the wrong way. The app flips the picture for the way back");
   if (!side) for (const id of ["arm", "leg", "hand", "foot", "ear", "brow"]) {
     const [l, r] = [`${id}L`, `${id}R`].map((name) => middle(player, find(name)));
     if (l !== null && r !== null && l > r) out.push(`${id}L is on the right of the picture. L means the left as you look at it, so swap the names`);
@@ -99,7 +110,7 @@ export function checkArt(given: Doc, source: Source, kind?: Kind | "scene", view
 
   // Drawn small, a pixel is about 1/300 of the character.
   const scale = 300 / Math.max(box.maxX - box.minX, box.maxY - box.minY);
-  const isNamed = (i: number) => PIECES.some(({ names }) => names.includes(parts[i].id));
+  const isNamed = (i: number) => [...PIECES, ...ANIMAL].some(({ names }) => names.includes(parts[i].id));
   const mask = (root: number) => {
     const inside = drawn.filter((i) => {
       for (let k = i; k >= 0; k = parts[k].parent) {
@@ -125,8 +136,8 @@ export function checkArt(given: Doc, source: Source, kind?: Kind | "scene", view
 
   const faces = source.looks?.face ? Object.keys(source.looks.face) : parts.flatMap((p) => FACES.filter((f) => new RegExp(`(^|[-_])${f}$`, "i").test(p.id)));
   const missing = FACES.filter((f) => !faces.includes(f));
-  if (missing.length && !side) out.push(`No face for ${missing.join(", ")}. The character keeps the same expression through those reactions`);
-  if (side && missing.includes("happy")) out.push("No face for happy. It keeps the same expression when it cheers");
+  if (missing.length && !side && !four) out.push(`No face for ${missing.join(", ")}. The character keeps the same expression through those reactions`);
+  if ((side || four) && missing.includes("happy")) out.push("No face for happy. It keeps the same expression when it cheers");
   return side ? out.map(fromSides) : out;
 }
 

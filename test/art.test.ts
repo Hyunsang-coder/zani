@@ -82,3 +82,11 @@ test("a traced picture is one to draw again, not one to name", () => {
   assert.equal(found.length, 1);
   assert.match(found[0], /120 of 120 shapes have no name, so this is a picture that was traced/);
 });
+
+test("an animal on four legs needs all of them, and faces right", () => {
+  const dog = readFileSync(new URL("../examples/biscuit/biscuit.svg", import.meta.url), "utf8");
+  assert.deepEqual(advice(dog, "quadruped"), []);
+  const [one] = advice(dog.replace('id="hindFarPaw"', 'id="toes"').replace('id="tail"', 'id="rope"'), "quadruped");
+  assert.match(one, /No part is called hindFarPaw \(needed for paws that stay on the ground\), tail \(needed for wagging\)/);
+  assert.match(advice(dog.replace(/(<svg[^>]*>)([^]*)<\/svg>/, `$1<g transform="matrix(-1 0 0 1 1000 0)">$2</g></svg>`), "quadruped").join(), /^It faces left/);
+});

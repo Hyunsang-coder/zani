@@ -131,6 +131,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     const [only, ...more] = shapes(piece).map((id) => byId.get(id)!);
     return (!more.length && !only.fill && pen(only, near)) || spine(mask(piece), columns, scale, near);
   };
+  if (four && box("head").minX + box("head").maxX < torso.minX + torso.maxX) throw new Error("it faces left, so its knees would bend the wrong way. Draw it facing right");
   const animal = four ? skeleton() : undefined;
   const middle = animal?.back[0] ?? centers.sort((a, b) => a - b)[Math.floor(centers.length / 2)] / 2;
   const everything = pieces.map((p) => area(mask(p)));

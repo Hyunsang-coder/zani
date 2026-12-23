@@ -4,8 +4,9 @@ A character that uses the usual part names gets a full set of moves for free. Yo
 
 ```jsonc
 "use": ["biped"]        // people, robots, anything on two legs
-"use": ["pet"]          // cats, dogs, anything that sits on four
+"use": ["pet"]          // cats, dogs, anything that sits on four, from the front
 "use": ["side"]         // people seen from the side, who walk and run
+"use": ["quadruped"]    // animals on four legs seen from the side, who walk, run and sit down
 ```
 
 `zani moves biped` lists what a set brings: motions, inputs, the part names it moves, layers, taps, and what it sends to the app. Look at it before adding your own, or you may end up with two layers that blink. The motions, `inputs`, `layers`, `drives` and `taps` all come along. Anything your character doesn't have is skipped, so start with few parts and add more as you need them. Distances scale to your character's height.
@@ -119,13 +120,30 @@ It walks in its place, and something has to go past it:
 - A longer `distance` makes longer steps, a longer `for` slower ones. For a gait of your own, copy the motion with `zani moves side walk --fit courier.motion.json`: the arms are poses beside the verb, `chest.rotate` leans into it, and `head.rotate` keeps the eyes level.
 - A bag or a tail that should swing needs `jiggle`, or a pivot at the strap and a track that goes back and forth once in each step.
 - Raised arms lie over a face seen from the side. Send them forwards and up in front of it, not straight up.
-- Four legs have no borrowed walk yet.
 
 [examples/courier](../examples/courier) is `courier.svg` as it was drawn, and `courier.motion.json` just as `zani rig` wrote it.
 
+## On four legs
+
+A dog, a cat, a horse or a fox from the side, facing right. `zani rig art.svg --for quadruped` takes eight pieces, `foreNearLeg`, `foreNearPaw`, `foreFarLeg`, `foreFarPaw` and the same with `hind`, beside `torso`, `head`, `neck`, `tail` and `ear`, and gives it `"use": ["quadruped"]`:
+
+| Input | What it does |
+|---|---|
+| `walking`, `running` | One foot after the other, or a gallop with a back that bends. All that is said [above](#from-the-side) about the ground holds here too, and `zani check` says how fast it goes |
+| `sitting` | Sits down, and gets up again by itself before it walks or runs |
+| `wagging` | Wags its tail, whatever else it does |
+| `cheer` (trigger) | Jumps for joy, or throws up its head if it is sitting |
+| `talking`, `lookY` | Moves the mouth, if there is a `talk`. Looks up (-1) and down (1) |
+
+A front leg has one joint, a hind leg two: a knee that points forwards, and a heel that points back, high above the paw. `zani rig` finds the heel where the drawing stands out furthest to the back. The bones it writes are called `hindNearBones` (thigh and shin) and `hindNearHeel` (from the paw up to the heel). Move the paws and the rest follows: `"hindNearPaw.x"`, `"hindNearHeel.rotate"`.
+
+`sit` stands in the character's own file, because how far it leans depends on how it is built. Change it there: `hips.rotate` and `body.rotate` for how upright it is, `body.y` if the rump is above the ground or below it.
+
+[examples/biscuit](../examples/biscuit) is `biscuit.svg` as it was drawn, and `biscuit.motion.json` just as `zani rig` wrote it.
+
 ## Starting from an SVG
 
-1. `zani art art.svg --for biped` (or `pet` or `side`) lists what is missing. If you can, have it fixed in the art: [art.md](art.md) says how to ask.
+1. `zani art art.svg --for biped` (or `pet`, `side` or `quadruped`) lists what is missing. If you can, have it fixed in the art: [art.md](art.md) says how to ask.
 2. `zani rig art.svg --for biped` works out the joints: pivots, a hose down the middle of each arm and the tail, legs, the parts from the tree above, faces, blinking, and room on the canvas for the highest jump. It needs a `torso` and a `head`, and uses `armL`, `handL`, `legL`, `footL`, `earL`, their R sides, `tail`, `shadow`, and the faces inside the head if they are there. The result can make every borrowed move. It prints what it had to guess.
 3. If the pieces have no names, `zani import art.svg` first. Fill a part in a loud color and film it if you can't tell what it is. Rename the parts, give the pieces of an arm one parent called `armL`, and run `zani rig` on the `.motion.json` file.
 4. Look for what has to move on its own but is drawn as one shape. An SVG path with several `M…Z` pieces is easily split into several parts. An arm that is one outline with the body isn't: cut it where the clothes or the outline hide the seam, and leave some overlap under the part in front. Do this before rigging.
