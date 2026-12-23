@@ -35,6 +35,9 @@ public final class ZaniPlayer {
     private struct LayerRun {
         var state: Int
         var time = 0.0
+        /// How fast it plays by now, on the way to the state's speed by `turn` a second.
+        var pace = 1.0
+        var turn = 0.0
         let slots: [Int]
         var out: [Double] = []
         var before: [Double] = []
@@ -100,7 +103,7 @@ public final class ZaniPlayer {
         for layer in doc.layers {
             let used = Set(layer.states.filter { $0.motion >= 0 }.flatMap { doc.motions[$0.motion].tracks.map(\.slot) })
             let zeros = Array(repeating: 0.0, count: used.count)
-            var run = LayerRun(state: layer.start, slots: used.sorted(), gap: zeros, gapSpeed: zeros)
+            var run = LayerRun(state: layer.start, pace: layer.states[layer.start].speed ?? 1, slots: used.sorted(), gap: zeros, gapSpeed: zeros)
             run.out = pose(run, layer.states[layer.start].motion, 0)
             run.before = run.out
             layers.append(run)
@@ -149,7 +152,10 @@ public final class ZaniPlayer {
             let before = layers[i].fresh ? -2e-6 : layers[i].time
             layers[i].fresh = false
             let (motion, speed) = (layer.states[layers[i].state].motion, layer.states[layers[i].state].speed ?? 1)
-            layers[i].time += Self.tick * speed
+            let more = speed - layers[i].pace
+            let most = layers[i].turn * Self.tick
+            layers[i].pace = abs(more) <= most ? speed : layers[i].pace + (more > 0 ? most : -most)
+            layers[i].time += Self.tick * layers[i].pace
             sent += passed(motion, before, layers[i].time)
             layers[i].fadeTime += Self.tick
             let run = layers[i]
@@ -351,7 +357,8 @@ public final class ZaniPlayer {
             layers[i].state = next
             layers[i].time = motion < 0 || doc.motions[motion].loop || (states[next].speed ?? 1) < 0 ? 0 : doc.motions[motion].duration
         }
-        layers[i].out = pose(layers[i], states[layers[i].state].motion, layers[i].time, states[layers[i].state].speed ?? 1)
+        layers[i].pace = states[layers[i].state].speed ?? 1
+        layers[i].out = pose(layers[i], states[layers[i].state].motion, layers[i].time, layers[i].pace)
         layers[i].before = layers[i].out
     }
 
@@ -364,7 +371,12 @@ public final class ZaniPlayer {
         let m = next.motion < 0 ? nil : doc.motions[next.motion]
         let end = m?.duration ?? 0
         let goesOn = left.motion == next.motion && (left.speed ?? 1) != speed
-        let time = goesOn ? (m?.loop == true ? run.time : min(end, max(0, run.time))) : speed < 0 ? end : 0
+        layers[i].state = state
+        if goesOn && (m?.loop == true || (run.time > 0 && run.time < end)) {
+            layers[i].turn = next.fade > 0 ? abs(speed - run.pace) / next.fade : .infinity
+            return
+        }
+        let time = goesOn ? (run.time > 0 ? end : 0) : speed < 0 ? end : 0
         let first = pose(run, next.motion, time, speed)
         let second = pose(run, next.motion, time + Self.tick * speed, speed)
         // What nobody could see has nothing to carry over: a line would leave a dot where it is about to be drawn, and a count would start from the last one.
@@ -381,14 +393,14 @@ public final class ZaniPlayer {
         }
         layers[i].gapSpeed = first.indices.map { k in
             guard blends[k] else { return 0 }
-            let was = run.out[k] - run.before[k] - leap(left.motion, run.slots[k], run.time - Self.tick * (left.speed ?? 1), run.time)
+            let was = run.out[k] - run.before[k] - leap(left.motion, run.slots[k], run.time - Self.tick * run.pace, run.time)
             let now = second[k] - first[k] - leap(next.motion, run.slots[k], time, time + Self.tick * speed)
             return (was - now) / Self.tick
         }
         layers[i].fadeRate = next.fade > 0 ? Self.fadeRate / next.fade : 0
         layers[i].fadeTime = 0
-        layers[i].state = state
         layers[i].time = time
+        layers[i].pace = speed
         layers[i].fresh = time == 0
     }
 

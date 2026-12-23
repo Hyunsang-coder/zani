@@ -318,7 +318,7 @@ test("a loop that starts over isn't mistaken for speed", () => {
   const spinning = built(box({
     inputs: { on: true },
     motions: { go: { loop: true, beats: [{ do: "spin", for: 0.5 }, { do: "drift", part: "body", distance: 50, for: 0.5, at: 0 }] } },
-    layers: { main: { start: "go", states: { go: { motion: "go", when: [{ input: "on", is: false, to: "halt" }] }, halt: { motion: "go", speed: 0 } } } },
+    layers: { main: { start: "go", states: { go: { motion: "go", when: [{ input: "on", is: false, to: "halt" }] }, halt: {} } } },
   }));
   for (let ticks = 50; ticks < 72; ticks++) {
     const player = new Player(spinning);
@@ -327,7 +327,7 @@ test("a loop that starts over isn't mistaken for speed", () => {
     const x = () => player.world[1 * 6 + 4];
     const from = x();
     const seen = Array.from({ length: 60 }, () => (player.step(), x()));
-    assert.ok(Math.max(...seen.map((v) => Math.abs(v - from))) < 10, `after ${ticks} ticks it goes from ${from} to ${Math.min(...seen)} and ${Math.max(...seen)}`);
+    assert.ok(Math.min(...seen) > 95 && Math.max(...seen) < from + 10, `after ${ticks} ticks it goes from ${from} to ${Math.min(...seen)} and ${Math.max(...seen)}`);
   }
 });
 
@@ -439,11 +439,15 @@ test("a motion turns round where it is, and one that stood still goes on from th
     player.step();
     top = Math.min(top, at("card", 5));
   }
-  assert.ok(top > out - 3, `the card goes on to ${top} from ${out} before it turns round`);
+  assert.ok(top > out - 5, `the card goes on to ${top} from ${out} before it turns round`);
   assert.deepEqual([player.states[0], Math.round(at("card", 5) - shut), events], ["shut", 0, ["creak", "up"]], "nothing is sent on the way back");
 
   player.set("going", false);
-  run(player, 0.5);
+  const way = [at("belt", 4)];
+  for (let k = 0; k < 60; k++) way.push((player.step(), at("belt", 4)));
+  // Left by 40 a second, and round again after 20.
+  const steps = way.slice(1).map((x, k) => (way[k] - x + 20) % 20);
+  assert.ok(steps.every((v, k) => v < 0.34 && (!k || v <= steps[k - 1] + 1e-6)), `slows down without going back: ${steps.map((v) => v.toFixed(2))}`);
   const stopped = at("belt", 4);
   run(player, 0.5);
   assert.ok(Math.abs(at("belt", 4) - stopped) < 0.01);

@@ -61,6 +61,9 @@ function approach(run: { value: number; speed: number }, target: number, smooth:
 interface LayerRun {
   state: number;
   time: number;
+  /** How fast it plays by now, on the way to the state's speed by `turn` a second. */
+  pace: number;
+  turn: number;
   /** Slots any motion in this layer touches, with matching arrays below. */
   slots: number[];
   out: number[];
@@ -156,7 +159,7 @@ export class Player {
       for (const s of layer.states) if (s.motion >= 0) for (const t of doc.motions[s.motion].tracks) slots.add(t.slot);
       const list = [...slots].sort((a, b) => a - b);
       const run: LayerRun = {
-        state: layer.start, time: 0, slots: list, out: [], before: [],
+        state: layer.start, time: 0, pace: layer.states[layer.start].speed ?? 1, turn: 0, slots: list, out: [], before: [],
         gap: list.map(() => 0), gapSpeed: list.map(() => 0), fadeTime: 0, fadeRate: 0,
         // Whoever opened this knows the state it starts in, so what it sends at time 0 is no news.
         fresh: false,
@@ -213,7 +216,9 @@ export class Player {
       const { motion, speed = 1 } = layer.states[run.state];
       const before = run.fresh ? -2e-6 : run.time;
       run.fresh = false;
-      run.time += TICK * speed;
+      const more = speed - run.pace;
+      run.pace = Math.abs(more) <= run.turn * TICK ? speed : run.pace + Math.sign(more) * run.turn * TICK;
+      run.time += TICK * run.pace;
       sent.push(...this.passed(motion, before, run.time));
       run.fadeTime += TICK;
       const target = this.pose(run, motion, run.time, speed);
@@ -381,33 +386,40 @@ export class Player {
       run.state = next;
       run.time = !motion || motion.loop || states[next].speed! < 0 ? 0 : motion.duration;
     }
-    run.out = this.pose(run, states[run.state].motion, run.time, states[run.state].speed);
+    run.pace = states[run.state].speed ?? 1;
+    run.out = this.pose(run, states[run.state].motion, run.time, run.pace);
     run.before = run.out;
   }
 
   /**
    * Switches state at once and keeps the difference in position and speed as a
-   * gap that decays, so an interruption at any moment stays smooth.
+   * gap that decays, so an interruption at any moment stays smooth. The same
+   * motion at another speed has no gap: it gets there by changing its pace.
    */
   private enter(run: LayerRun, states: State[], state: number) {
     const { motion, fade, speed = 1 } = states[state];
     const m: Motion | undefined = this.doc.motions[motion];
     const [left, end] = [states[run.state], m?.duration ?? 0];
     const goesOn = left.motion === motion && (left.speed ?? 1) !== speed;
-    const time = goesOn ? (m?.loop ? run.time : Math.min(end, Math.max(0, run.time))) : speed < 0 ? end : 0;
+    run.state = state;
+    if (goesOn && (m?.loop || (run.time > 0 && run.time < end))) {
+      run.turn = fade > 0 ? Math.abs(speed - run.pace) / fade : Infinity;
+      return;
+    }
+    const time = goesOn ? (run.time > 0 ? end : 0) : speed < 0 ? end : 0;
     const first = this.pose(run, motion, time, speed);
     const second = this.pose(run, motion, time + TICK * speed, speed);
     // What nobody could see has nothing to carry over: a line would leave a dot where it is about to be drawn, and a count would start from the last one.
     const unseen = (slot: number) => { const { part, prop } = this.doc.slots[slot]; return (prop === START || prop === END || prop === NUMBER || prop === DRIVEN) && this.alpha[part] <= 0; };
     const blends = run.slots.map((slot) => fade > 0 && !this.doc.slots[slot].snap && !unseen(slot) && !this.stills(motion, slot));
     run.gap = run.out.map((v, k) => (blends[k] ? unwound(v - first[k], this.doc.slots[run.slots[k]].prop) : 0));
-    const was = run.slots.map((slot, k) => run.out[k] - run.before[k] - this.leap(left.motion, slot, run.time - TICK * (left.speed ?? 1), run.time));
+    const was = run.slots.map((slot, k) => run.out[k] - run.before[k] - this.leap(left.motion, slot, run.time - TICK * run.pace, run.time));
     const is = run.slots.map((slot, k) => second[k] - first[k] - this.leap(motion, slot, time, time + TICK * speed));
     run.gapSpeed = was.map((v, k) => (blends[k] ? (v - is[k]) / TICK : 0));
     run.fadeRate = fade > 0 ? FADE_RATE / fade : 0;
     run.fadeTime = 0;
-    run.state = state;
     run.time = time;
+    run.pace = speed;
     run.fresh = time === 0;
   }
 
