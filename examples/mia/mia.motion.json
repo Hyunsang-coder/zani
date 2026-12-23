@@ -8,8 +8,7 @@
   "looks": {
     "face": { "calm": ["calm"], "happy": ["happy"], "shocked": ["shocked"], "sad": ["sad"], "laugh": ["happy"], "scared": ["shocked"] },
     "lids": { "open": ["calm-1", "calm-2"], "shut": ["lids"] },
-    "mouth": { "rest": ["calm-3"], "talk": ["talk"] },
-    "armL": { "down": ["armL-1", "armL-2", "handL"], "up": ["armUpL"] }
+    "mouth": { "rest": ["calm-3"], "talk": ["talk"] }
   },
   "parts": [
     // What it turns and bends around. None of these is drawn.
@@ -18,7 +17,6 @@
     { "id": "body", "parent": "spin", "pivot": [500.5, 1277.3] },
     { "id": "hips", "parent": "body", "pivot": [500.5, 1044.4], "tip": [500.5, 1211] },
     { "id": "chest", "parent": "body", "pivot": [500.5, 1044.4], "tip": [500.5, 794.5] },
-    { "id": "foreUpL", "parent": "armUpL", "pivot": [358.7, 845.5], "tip": [311, 769.3] },
     { "id": "thighL", "parent": "hips", "limb": { "from": [465.3, 1075.2], "to": "footL", "bend": 0 } },
     { "id": "thighR", "parent": "hips", "limb": { "from": [535.6, 1073], "to": "footR", "bend": 0 } },
 
@@ -51,14 +49,6 @@
     { "id": "handR-1", "parent": "handR", "shape": "M636 1028C640 1050 650 1059 648.5 1077C647.5 1093 642 1103 636 1101C630 1098 632 1085 627 1072C630 1084 624 1089 619 1085C611 1078 613 1060 611 1035Z", "fill": "#ffd5b0", "stroke": { "color": "#451a03", "width": 9, "cap": "round", "join": "round" } },
     { "id": "armR-1", "parent": "chest", "shape": "M595.5 856C608 897 620 943 631.5 986C639 1003 644 1019 639.5 1034C629.17 1040 618.5 1043.67 607.5 1045C599 1036 591 1028 586 1010C582 985 571 970 565.5 942.5C563 912 553 886 543 855C537 838 542 828 556 828C568 828 578 838 584 850Z", "fill": "#f6b72f", "bones": ["armR", "armR:end"] },
     { "id": "armR-2", "parent": "chest", "shape": "M595.5 856C608 897 620 943 631.5 986C639 1003 644 1019 639.5 1034C629.17 1040 618.5 1043.67 607.5 1045C599 1036 591 1028 586 1010C582 985 571 970 565.5 942.5C563 912 553 886 543 855", "stroke": { "color": "#451a03", "width": 9, "cap": "round", "join": "round" }, "bones": ["armR", "armR:end"], "edge": "armR-1" },
-    { "id": "armUpL", "parent": "chest", "pivot": [445, 834.5], "tip": [358.7, 845.5] },
-    { "id": "handUpL", "parent": "foreUpL", "pivot": [311, 769.3] },
-    { "id": "handUpL-1", "parent": "handUpL", "shape": "M295.6 775.5L295.6 768.4C288 764.6 282.8 760.8 279 754.4C276.4 749.2 275.8 744.8 273.2 739.6C270 732.6 265.6 726.2 263 718.5C261.1 710.8 267.5 707 272 712.1L275.2 716.6C272.6 710.8 270 705.7 269.4 700C269.4 692.3 276.4 691 279 698L280.3 694.2C279 684 286.7 681.4 289.9 688.4L291.2 691.6C291.2 684 299.5 681.4 302.7 689.1C307.2 700 311.6 719.2 318 727.5C320.6 723 323.8 717.9 327.6 714.7C333.4 710.2 341.1 714 339.2 720.4C337.9 726.2 334.7 730 332.8 736.4C330.8 744.1 328.9 749.2 324.4 755.6L326.4 763.3L311 777.4Z", "fill": "#ffd5b0", "stroke": { "color": "#451a03", "width": 9, "cap": "round", "join": "round" } },
-    { "id": "handUpL-2", "parent": "handUpL", "shape": "M280.3 698L290.5 722.4", "stroke": { "color": "#451a03", "width": 6, "cap": "round", "join": "round" } },
-    { "id": "handUpL-3", "parent": "handUpL", "shape": "M291.8 692.9L300.1 716.6M275.8 716.6L280.9 728.1", "stroke": { "color": "#e3ae83", "width": 5, "cap": "round", "join": "round" } },
-    { "id": "armUpL-1", "parent": "armUpL", "shape": "M456 800C428 804 400 812 373 818C358 801 346 780 336 756C320 760 303.67 767.33 287 778C294 802 306 832 322 854C332 869 346 877 366 878C388 879 410 878 431 875C441 850 446 825 456 800Z", "fill": "#f6b72f", "bones": ["chest", "armUpL", "foreUpL"] },
-    { "id": "armUpL-2", "parent": "armUpL", "shape": "M456 800C428 804 400 812 373 818C358 801 346 780 336 756C320 760 303.67 767.33 287 778C294 802 306 832 322 854C332 869 346 877 366 878C388 879 410 878 431 875", "stroke": { "color": "#451a03", "width": 9, "cap": "round", "join": "round" }, "bones": ["chest", "armUpL", "foreUpL"], "edge": "armUpL-1" },
-    { "id": "armUpL-3", "parent": "armUpL", "shape": "M436 850L431 875", "stroke": { "color": "#451a03", "width": 9, "cap": "round", "join": "round" }, "bones": ["chest", "armUpL", "foreUpL"] },
     { "id": "head", "parent": "chest", "pivot": [500.5, 780.5], "turn": { "ball": [500.5, 666.8, 112, 99.8], "skull": "skull", "by": [19, 14] } },
     { "id": "face", "parent": "head", "pivot": [500.5, 708.8] },
     { "id": "ears", "parent": "head", "pivot": [500.5, 646.8] },

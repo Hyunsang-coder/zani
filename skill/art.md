@@ -112,7 +112,6 @@ With these names, `zani rig` finds the joints and lends the character its moves.
 | `hairBack` | Hair that hangs below the chin | Complete, also behind the head and the back. **The very first piece after the shadow**, not in `head`: it hangs behind the body, and `zani rig` still ties it to the head. Hair that ends above the chin is the first piece in `head` instead, and a `bun` or a pony tail lies behind that, as a piece of its own |
 | `armL` `armR` | Shoulder to wrist | An even tube, slightly bent at most. Smooth arms bend best |
 | `handL` `handR` | | Inside the arm's group. For a wave with an open hand draw it twice, as groups in `handL`: `fistL`, and `palmL` hidden. The thumb of the open one is on the outside while the arm hangs, and points to the head once it is up |
-| `armUpL` | The left arm once more, held up to wave | Hidden, and only if you want a good wave: see [the raised arm](#the-raised-arm) |
 | `legL` `legR` | Hip to ankle | |
 | `footL` `footR` | | Flat on the ground |
 | `tail`, `earL` `earR` | For animals | |
@@ -145,17 +144,6 @@ When the character has an outline, each piece has its own, and the shoulder need
 - Under a hood or a wide collar, let the sleeve go on well beneath it instead, and close the lower edge of the hood with its own outline.
 
 Film a wave and a cheer with `--crop` on the shoulder and the elbow before you call an arm done. In the whole picture, a bad one is easy to miss.
-
-#### The raised arm
-
-An arm drawn hanging and turned up looks as if it came out of the chest: the shoulder doesn't rise, and the sleeve keeps its folds. For a character that people will see wave, draw the arm on the left once more, held up. `zani rig` gives it an elbow, and `wave` in the natural style puts it in place of the hanging arm on the way up and takes it away on the way down. Cheers and dances go on with the hanging arms.
-
-- A group `armUpL`, hidden with `display="none"`, after the hanging arms and before `head`. In it, first `handUpL`, an open palm with the thumb towards the head, then the sleeve as a fill without a line and its outline as an open stroke.
-- The upper line runs from the neck nearly level to the elbow. It covers the shoulder of the torso. The lower line ends at the armpit, where the side of the body begins, with one short crease going up from there.
-- The upper arm is level or a little higher, and the forearm goes straight up, tilted outwards. The hand is beside the eyes, and clear of the hair if it can be.
-- Both arms are equally thick, and the raised one looks a little shorter than the hanging one.
-
-Have an image model change the finished picture ("exactly this picture, change only one thing: she waves with the arm on the left"), and draw over the result in the same coordinates. It keeps everything else in place. [Mia](../examples/mia/mia.svg) has one.
 
 A skirt, a dress or a long coat belongs to `torso`. The legs go on under it up to the hip, straight: a third of the way from the ground to the neck at least, or the hem tilts in a crouch.
 

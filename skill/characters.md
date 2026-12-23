@@ -47,8 +47,6 @@ You need `root`, `body` and `head`. The rest is optional, and missing links can 
 
 **Shoulders and hips give.** An arm drawn over the body turns round its shoulder like a wheel, with `"bones": ["armL", "armL:end"]`. The top of one behind the body stays with the chest by half, `{"chest": 0.5, "armL": 1, "armL:end": 1}`, so that it bends out from under it. `zani rig` sees which it is. It also lets a skirt or a coat go along with the legs under it by a third, `{"hips": 1, "chest": 1, "legL:upper": 0.3, "legR:upper": 0.3}`. Without numbers a shape follows whichever bone is nearest. Change a number if a shoulder tears (more `chest`), a coat is dragged about (less `legL:upper`) or a leg comes out of a skirt that doesn't move (more). Legs too short for a knee, or in a skirt, hang on `thighL` instead: `thighL:upper`. `armL:1`, `armL:2` and so on are the joints of an arm from the shoulder down, and `armL:end` is the wrist, which holds a sleeve on the hand when the arm stretches.
 
-A drawing of the raised arm, [`armUpL`](art.md#the-raised-arm), takes over in the natural `wave`. It hangs on the chest, with the forearm `foreUpL` and the hand `handUpL` on it, and `"looks": {"armL": {"down": [...], "up": ["armUpL"]}}` swaps the two. To use it in a motion of your own, turn `armL` up to about level, set `"look": {"armL": "up"}` while it moves fast, and go on with `foreUpL.rotate`. `armUpL.rotate` stays within 10 degrees, or the shoulder comes apart.
-
 Effects are optional too, and start with `"opacity": 0`: `dustL/R` at the feet, `star1` to `star3`, `sweat1L/R` and `sweat2L/R`, and for pets `zee1` to `zee3`, `bubble`, `lick`.
 
 ## Looking round

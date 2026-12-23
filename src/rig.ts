@@ -8,9 +8,9 @@ import { Player } from "./player.ts";
 import type { Beat, Source, SourceMotion, SourcePart, Vec } from "./source.ts";
 
 /** What moves on its own, by the names a drawing gives it. */
-const PIECE = /^(shadow|torso|neck|head|tail|(arm|hand|leg|foot|ear|armUp|handUp)[LR]|(fore|hind)(Near|Far)(Leg|Paw))$/;
+const PIECE = /^(shadow|torso|neck|head|tail|(arm|hand|leg|foot|ear)[LR]|(fore|hind)(Near|Far)(Leg|Paw))$/;
 /** Names that belong to the parts added here. */
-const TAKEN = ["root", "spin", "hips", "chest", "thighL", "thighR", "foreUpL", "foreUpR"];
+const TAKEN = ["root", "spin", "hips", "chest", "thighL", "thighR"];
 /** The legs of an animal from the side. */
 const LEGS = ["hindFar", "foreFar", "hindNear", "foreNear"];
 const EAR = /^(ear(Near|Far)?|(near|far)Ear)$/;
@@ -182,23 +182,6 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
     flat.set(id, { parent, bones: id === "tail" ? [id] : over ? [id, `${id}:end`] : { chest: GIVE, [id]: 1, [`${id}:end`]: 1 } });
     const hand = `hand${id.at(-1)}`;
     if (has(hand)) own.set(hand, { parent: id, pivot: at(...line.at(-1)!) });
-  }
-
-  // An arm that was drawn once more as it is held up to wave. It takes the place of the one that hangs, and waves from its elbow.
-  const raised = side ? [] : ["L", "R"].filter((which) => has(`armUp${which}`) && has(`arm${which}`));
-  for (const which of raised) {
-    const [arm, fore, hand] = ["armUp", "foreUp", "handUp"].map((part) => `${part}${which}`);
-    const long = lineOf(arm, [middle, torso.minY]);
-    const line = long.points;
-    // The middle line of a sleeve runs out into a corner of its cuff.
-    const [[ax, ay], [bx, by]] = [line[0], (has(hand) && meeting(mask(arm), mask(hand))) || line.at(-1)!];
-    const bow = ([x, y]: Vec) => Math.abs((x - ax) * (by - ay) - (y - ay) * (bx - ax));
-    const elbow = line.reduce((best, p) => (bow(p) > bow(best) ? p : best));
-    handles.push({ id: fore, parent: arm, pivot: at(...elbow), tip: at(bx, by) });
-    own.set(arm, { parent: "chest", pivot: at(ax, ay), tip: at(...elbow) });
-    // Its end at the neck stays on the shoulder.
-    flat.set(arm, { parent: arm, bones: ["chest", arm, fore] });
-    if (has(hand)) own.set(hand, { parent: fore, pivot: at(bx, by) });
   }
 
   for (const [name, { hip, hock, ankle, stub }] of Object.entries(animal?.legs ?? {})) {
@@ -373,14 +356,12 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
     looks.mouth = { rest: mouths.map((p) => p.id), talk: ["talk"] };
   }
 
-  for (const which of raised) looks[`arm${which}`] = { down: [...shapes(`arm${which}`), ...(has(`hand${which}`) ? [`hand${which}`] : [])], up: [`armUp${which}`] };
-
   const out: SourcePart[] = [];
   for (const { from: _, ...part } of parts) {
     const piece = pieceOf(part)!;
     const bent = flat.get(piece);
     if (bent && part.id !== piece && !part.shape) continue;
-    const shown = [...faces, "lids", "talk", ...("hand*" in looks ? ["palmL", "palmR"] : []), ...raised.map((which) => `armUp${which}`)].includes(part.id) ? { opacity: undefined } : {};
+    const shown = [...faces, "lids", "talk", ...("hand*" in looks ? ["palmL", "palmR"] : [])].includes(part.id) ? { opacity: undefined } : {};
     if (/^leg/.test(piece) && !bent?.bones) out.push(...lines.filter((l) => part.shape && l.id.startsWith(piece)));
     else if (bent && part.id === piece && !part.shape) own.has(piece) && out.push({ id: piece, ...own.get(piece) });
     else out.push({ ...part, pivot: bent ? undefined : part.pivot, ...(bent && part.shape ? { ...bent, edge: edgeOf(part) ?? (folds(part, bent.bones) ? part.id : undefined) } : {}), ...own.get(part.id), ...shown });
@@ -421,9 +402,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
     if (fill) return id;
     const outline = (d: string) => parsePath(d).flatMap((c) => Array.from({ length: 60 }, (_, k) => measure(shut(c))(k / 59)));
     const line = outline(shape);
-    const along = (one: number[][], other: number[][]) => one.filter(([x, y]) => other.some(([a, b]) => Math.hypot(a - x, b - y) < stroke.width)).length / one.length;
-    // A crease lies on the outline too, but only on a little of it.
-    return parts.find((p) => p.parent === byId.get(id)!.parent && p.fill && !p.stroke && typeof p.shape === "string" && ((round) => along(line, round) > 0.9 && along(round, line) > 0.3)(outline(p.shape)))?.id;
+    return parts.find((p) => p.parent === byId.get(id)!.parent && p.fill && !p.stroke && typeof p.shape === "string" && ((round) => line.filter(([x, y]) => round.some(([a, b]) => Math.hypot(a - x, b - y) < stroke.width)).length > line.length * 0.9)(outline(p.shape)))?.id;
   }
 
   /** Whether this is a leg without an outline and with a knee, which would show a hole where it folds. */
