@@ -51,6 +51,9 @@ final class MatchesWebTests: XCTestCase {
         XCTAssertEqual(two.midX, 100, accuracy: 1)
         XCTAssertEqual(two.midY, 50, accuracy: 1)
         XCTAssertEqual(two.height, 40 * (0.7 + 1.25), accuracy: 3)
+        let hung = try ink(text("center", #","width":40,"lines":2,"valign":"top""#)
+            .replacingOccurrences(of: "HHHH", with: "HH HH").replacingOccurrences(of: #""size":40"#, with: #""size":20"#))
+        XCTAssertEqual(hung.midY, 62.5, accuracy: 2)
         let narrow = try ink(text("center", #","width":50"#))
         XCTAssertEqual(narrow.width, 50, accuracy: 5)
         XCTAssertEqual(narrow.midY, 50, accuracy: 1)
@@ -65,6 +68,8 @@ final class MatchesWebTests: XCTestCase {
             ("単語テスト、よくできました。", 8, 2, ["単語テスト、よ", "くできました。"]),
             ("Glückwunsch", 5, 2, ["Glückwunsch"]),
             ("one  two ", 5, 2, ["one", "two"]),
+            ("Straßenbahn-Imbiss", 14, 2, ["Straßenbahn-", "Imbiss"]),
+            ("10-20 Uhr", 6, 2, ["10-20", "Uhr"]),
         ]
         for (text, room, lines, rows) in cases { XCTAssertEqual(wrap(text, room: room, lines: lines) { Double($0.count) }.rows, rows) }
         XCTAssertEqual(pieces("「単語」 ok"), ["「単", "語」 ", "ok"])

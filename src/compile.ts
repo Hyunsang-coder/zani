@@ -19,7 +19,7 @@ const HOSE_JIGGLE = { stiffness: 150, damping: 9, amount: 0.1, limit: 10 };
 const FIELDS = {
   file: "format name size colors use axis parts looks rig motions inputs layers drives taps",
   part: "id parent pivot tip offset shape evenOdd fill stroke opacity clip morphs bones limb hose route mirror jiggle text repeat",
-  text: "value at size weight font align width lines decimals max zero",
+  text: "value at size weight font align width lines valign decimals max zero",
   stroke: "color width cap join dash",
   limb: "from to bend slack",
   hose: "path width joints bend soft",
@@ -579,9 +579,10 @@ class Compiler {
     if (typeof text.value !== "string") this.stop([...at, "value"], "must be the words to show");
     if (!isVec(text.at)) this.stop([...at, "at"], "must be [x, y], with y halfway up the capitals");
     for (const field of ["size", "width"] as const) if (!(text[field]! > 0) && (field === "size" || text.width !== undefined)) this.error([...at, field], "must be a number above 0");
-    const { weight = 700, align = "center", decimals = 0, lines = 1, max, zero } = text;
+    const { weight = 700, align = "center", decimals = 0, lines = 1, valign = "middle", max, zero } = text;
     if (!Number.isInteger(lines) || lines < 1) this.error([...at, "lines"], "must be a whole number from 1 up");
     if (lines > 1 && text.width === undefined) this.error([...at, "lines"], 'need a "width", or there is no telling where a line ends');
+    if (!["top", "middle", "bottom"].includes(valign)) this.error([...at, "valign"], 'must be "top", "middle" or "bottom"');
     if (max !== undefined && !Number.isFinite(max)) this.error([...at, "max"], "must be a number");
     if (zero !== undefined && zero !== false) this.error([...at, "zero"], "can only be false, for an input that goes on showing what it was when it goes to 0");
     if (zero === false && text.value.includes("{number}")) this.error([...at, "zero"], "is for inputs. {number} passes through every value on its way, so show the input itself");
@@ -590,7 +591,7 @@ class Compiler {
     if (!Number.isInteger(decimals) || decimals < 0 || decimals > 6) this.error([...at, "decimals"], "must be a whole number from 0 to 6");
     return {
       words: text.value.split(/\{([^{}]*)\}/), at: text.at.map((v, k) => round(v + this.shifts[i][k] - this.pivots[i][k])) as Vec, size: text.size, weight,
-      ...(text.font && { font: text.font }), align, ...(text.width && { width: text.width }), ...(lines > 1 && { lines }), decimals, ...(max !== undefined && { max }), ...(zero === false && { zero }),
+      ...(text.font && { font: text.font }), align, ...(text.width && { width: text.width }), ...(lines > 1 && { lines }), ...(lines > 1 && valign !== "middle" && { valign }), decimals, ...(max !== undefined && { max }), ...(zero === false && { zero }),
     };
   }
 

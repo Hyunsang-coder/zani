@@ -71,6 +71,8 @@ test("long words go on to the next line, as evenly as they fit", () => {
   ["単語テスト、よくできました。", 8, 2, ["単語テスト、よ", "くできました。"]],
   ["Glückwunsch", 5, 2, ["Glückwunsch"]],
   ["one  two ", 5, 2, ["one", "two"]],
+  ["Straßenbahn-Imbiss", 14, 2, ["Straßenbahn-", "Imbiss"]],
+  ["10-20 Uhr", 6, 2, ["10-20", "Uhr"]],
 ];
   for (const [text, room, lines, rows] of cases) assert.deepEqual(wrap(text, room, lines, (t) => [...t].length).rows, rows, text);
   assert.deepEqual(pieces("「単語」 ok"), ["「単", "語」 ", "ok"]);
@@ -80,6 +82,11 @@ test("long words go on to the next line, as evenly as they fit", () => {
   near(seen.maxY - seen.minY, 25 + 14, 2);
   near(box.maxY - box.minY, seen.maxY - seen.minY, 2);
   near((seen.minX + seen.maxX) / 2, 100, 1);
+  for (const [valign, middle] of [["top", 62.5], ["bottom", 37.5]] as const) {
+    const { seen, box } = ink(sign({ text: { value: "HHHH HHHH", at: [100, 50], size: 20, width: 80, lines: 2, valign } }));
+    near((seen.minY + seen.maxY) / 2, middle, 1);
+    near((box.minY + box.maxY) / 2, middle, 1);
+  }
 });
 
 test("a count can stop at 99+, and a badge on its way out keeps its number", () => {
@@ -109,6 +116,7 @@ test("mistakes with texts are explained", () => {
     [sign(words("Hi"), { motions: { a: { beats: [{ pose: { "sign.number": 5 } }] } } }), /"sign" shows no number/],
     [sign(words("Hi"), { inputs: { on: false }, taps: { sign: "on" } }), /lets taps through/],
     [sign(words("Hi", { lines: 2 })), /lines: need a "width"/],
+    [sign(words("Hi", { valign: "center" as "top" })), /valign: must be "top"/],
     [sign(words("{number}", { zero: false })), /zero: is for inputs/],
     [sign(words("{number}")), /\{number\} stays 0/],
     [sign(words("Hi"), { inputs: { poke: "Trigger" } }), /is words that no text shows.*write "trigger"/],

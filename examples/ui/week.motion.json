@@ -4,8 +4,8 @@
   "size": [360, 280],
   "colors": { "ink": "#1b2238", "quiet": "#5b6275", "bar": "#a9bbfb", "today": "#3350e6", "band": "#e8ecfa" },
   "parts": [
-    { "id": "title", "text": { "value": "{title}", "at": [20, 30], "size": 17, "align": "left", "width": 210, "lines": 2 }, "fill": "$ink" },
-    { "id": "total", "text": { "value": "{number}{unit}", "at": [340, 30], "size": 17, "align": "right", "width": 100 }, "fill": "$today" },
+    { "id": "title", "text": { "value": "{title}", "at": [20, 24], "size": 17, "align": "left", "width": 210, "lines": 2, "valign": "top" }, "fill": "$ink" },
+    { "id": "total", "text": { "value": "{number}{unit}", "at": [340, 24], "size": 17, "align": "right", "width": 100 }, "fill": "$today" },
     // Also what a tap lands on, so it is there, but clear, for every day.
     { "id": "band#", "repeat": { "times": 7, "by": [46, 0] }, "shape": { "rect": [21, 58, 42, 210, 12] }, "fill": "#e8ecfa00" },
     // A bar slides up behind its slot, so that its round top keeps its shape. What stays in sight at 0 is the stub.
@@ -31,7 +31,7 @@
   "motions": {
     // The bars grow in turn to wherever the app has put them, and the total arrives with the last one.
     "intro": { "beats": [
-      { "do": "count", "part": "top#", "for": 0.6, "stagger": 0.07 },
+      { "do": "count", "part": "top#", "for": 0.6, "ease": "out", "stagger": 0.07 },
       { "do": "count", "part": "total", "at": 0, "for": 1.02 }
     ] }
   },

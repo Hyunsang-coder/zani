@@ -64,8 +64,9 @@ extension ZaniPlayer {
         // Core Text writes with y pointing up.
         context.scaleBy(x: scale, y: -scale)
         context.textMatrix = .identity
+        let above = Double(rows.count - 1) * (text.valign == "top" ? 0 : text.valign == "bottom" ? 1 : 0.5)
         for (k, row) in rows.enumerated() {
-            let down = (Double(k) - Double(rows.count - 1) / 2) * 1.25 * ZaniDoc.Text.set
+            let down = (Double(k) - above) * 1.25 * ZaniDoc.Text.set
             context.textPosition = CGPoint(x: -measure(row) * (text.align == "left" ? 0 : text.align == "right" ? 1 : 0.5), y: -CTFontGetCapHeight(font) / 2 - down)
             CTLineDraw(line(row), context)
         }

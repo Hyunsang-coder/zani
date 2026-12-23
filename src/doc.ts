@@ -62,6 +62,8 @@ export interface Text {
   /** Anything wider goes on to the next line while there is one, and then shrinks. */
   width?: number;
   lines?: number;
+  /** The line that stays at `at`: the first or the last. Without it, the middle of them all does. */
+  valign?: "top" | "bottom";
   /** A number above this shows as this and a plus. */
   max?: number;
   /** An input at 0 goes on showing what it was before. */

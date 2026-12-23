@@ -7,12 +7,14 @@ const OPENING = /[\uff08\u300c\u300e\u3010\u3008\u300a(]/;
 /** Cuts words into the pieces that have to stay on one line. Spaces stay with what is before them. */
 export function pieces(words: string): string[] {
   const out: string[] = [];
-  let last = "";
+  let [before, last] = ["", ""];
   for (const c of words) {
-    const breaks = /\s/.test(last) ? !/\s/.test(c) : (DENSE.test(last) || DENSE.test(c)) && !/\s/.test(c) && !CLOSING.test(c) && !OPENING.test(last);
+    // Between the halves of a compound, but not in "-5" or "10-20".
+    const compound = last === "-" && /\p{L}/u.test(before) && /\p{L}/u.test(c);
+    const breaks = /\s/.test(last) ? !/\s/.test(c) : compound || (DENSE.test(last) || DENSE.test(c)) && !/\s/.test(c) && !CLOSING.test(c) && !OPENING.test(last);
     if (!out.length || breaks) out.push(c);
     else out[out.length - 1] += c;
-    last = c;
+    [before, last] = [last, c];
   }
   return out;
 }

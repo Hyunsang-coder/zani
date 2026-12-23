@@ -56,6 +56,8 @@ public struct ZaniDoc: Decodable, Sendable {
         /// Anything wider goes on to the next line while there is one, and then shrinks.
         let width: Double?
         let lines: Int?
+        /// The line that stays at `at`: the first or the last. Without it, the middle of them all does.
+        let valign: String?
         let decimals: Int
         /// A number above this shows as this and a plus.
         let max: Double?

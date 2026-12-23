@@ -12,11 +12,13 @@ private let opening = Set("\u{ff08}\u{300c}\u{300e}\u{3010}\u{3008}\u{300a}(")
 /// Cuts words into the pieces that have to stay on one line. Spaces stay with what is before them.
 func pieces(_ words: String) -> [String] {
     var out: [String] = []
-    var last: Character = "a"
+    var (before, last): (Character, Character) = ("0", "0")
     for c in words {
-        let breaks = last.isWhitespace ? !c.isWhitespace : (isDense(last) || isDense(c)) && !c.isWhitespace && !closing.contains(c) && !opening.contains(last)
+        // Between the halves of a compound, but not in "-5" or "10-20".
+        let compound = last == "-" && before.isLetter && c.isLetter
+        let breaks = last.isWhitespace ? !c.isWhitespace : compound || (isDense(last) || isDense(c)) && !c.isWhitespace && !closing.contains(c) && !opening.contains(last)
         if out.isEmpty || breaks { out.append(String(c)) } else { out[out.count - 1].append(c) }
-        last = c
+        (before, last) = (last, c)
     }
     return out
 }

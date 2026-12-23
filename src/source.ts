@@ -78,6 +78,8 @@ export interface SourceText {
   width?: number;
   /** How many lines it may take before it shrinks. Default: 1. */
   lines?: number;
+  /** Which line stays at `at` when there are more. "top": the first, so it grows down. "bottom": the last. Default: "middle", so it grows both ways. */
+  valign?: "top" | "middle" | "bottom";
   /** A number above this shows as this and a plus: 99+. */
   max?: number;
   /** false: an input that goes to 0 goes on showing what it was, for a badge on its way out. */
