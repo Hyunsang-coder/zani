@@ -18,7 +18,10 @@
   },
   "files": [
     "dist",
+    "examples/courier",
     "examples/fox",
+    "examples/gift",
+    "examples/harbor",
     "examples/ui",
     "moves",
     "skill"

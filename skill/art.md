@@ -1,19 +1,104 @@
 # Preparing a drawing that has to move
 
-For whoever draws the art: a designer, or an image tool that makes SVG. Hand over this page as it is. How good the character looks is decided here. How far it can move is decided by how it is cut up.
+For whoever draws the art: a designer, an agent that writes SVG, or an image tool. Hand over this page as it is. How good it looks is decided here. How far it can move is decided by how it is cut up.
 
-Check a drawing at any time with `zani art bear.svg --for biped` (people and anything on two legs) or `--for pet` (animals that sit on four). It says what is missing and why it matters.
+1. Write down what has to move: "the lid flies open, the bow bounces, stars come out".
+2. Read [Every drawing](#every-drawing) and the section for what it is: [an object or icon](#objects-and-icons), [a scene](#scenes), [a character from the front](#characters-from-the-front) or [from the side](#characters-from-the-side). If you were given a picture that looks right but is one flat image, or an SVG with hundreds of nameless shapes, read [A picture that was traced](#a-picture-that-was-traced) first.
+3. Draw it, or give an image tool one of [the prompts](#to-give-to-an-image-tool).
+4. Look at it: `zani film gift.svg --width 800 -o gift.png`, and closer with `--crop "x,y,w,h"`. Most first drawings have a proportion that is off. Put that right now.
+5. Check it: `zani art gift.svg` says what is missing and why it matters. Add `--for biped` (people and anything on two legs, from the front), `pet` (animals that sit on four), `side` (a character from the side) or `scene`.
 
-## The pose
+You can go on drawing after it moves: `zani import gift.svg --into gift.motion.json` puts the new version into the file and leaves the rig and the motions alone, as long as the pieces keep their names.
+
+Drawings made with this page: [gift.svg](../examples/gift/gift.svg), [harbor.svg](../examples/harbor/harbor.svg), [courier.svg](../examples/courier/courier.svg) and [fox.svg](../examples/fox/fox.svg), each beside the file that moves it.
+
+## Every drawing
+
+**Cut it by what moves.** Each thing that moves on its own is its own shape or group. What never moves alone stays with its neighbor: more pieces are more work, not more life.
+
+**Draw what is covered.** A piece that moves shows what was behind it: the inside of the box under the lid, the hill behind the truck, the whole wheel behind the mudguard.
+
+**Let pieces overlap where they turn.** An arm goes on under the body, a lid over the rim, a clapper up into the bell. If two pieces only touch, a gap opens as soon as one turns.
+
+**Give each piece a name that says what it is**: `lid`, `flameInner`, `cloud1`, `cloud2`. L and R are the left and right **of the picture**. A group is named for what moves as one, and its details inside need no names.
+
+**One path, one thing.** Eyes, wheels or stars that a drawing tool has merged into one path need to be separate.
+
+**Draw everything in place, at rest, upright.** Things that take turns, such as an open and a closed eye, lie on top of each other where they belong. Things that appear later, such as sparks, are drawn full size where they end up. A thing that has to grow or squash along its length stands upright or lies flat, because scaling works along the page. What leans at rest, such as a rocket about to leave, is drawn upright too and tilted in Zani with `rotate`.
+
+**Lines that draw themselves are lines.** A check mark, a signature, a trail or the road something travels is one open path with a stroke, starting where the pen starts. A line turned into an outline can't be drawn.
+
+**A shape that turns into another** has the same points in the same order in both drawings: a mouth that opens, a flame that leans.
+
+**Leave room.** Nothing shows outside the canvas. Keep free what a jump, a lid or a burst needs: above it about 80% of the height of an object that opens, or half the height of a character. The place where something lands needs room as well: a lid beside its box takes the width of the lid. What has to leave the screen, such as a rocket, needs a canvas as large as the screen. The ground shadow is a piece of its own, and so is that of anything that lands apart.
+
+**Leave out words and numbers.** The app writes them, in the person's language. Leave the place for them empty and say where it is.
+
+**Few, flat shapes.** 5 to 15 for an icon, 20 to 40 for an object with shade and shine or for a character, up to 100 for a scene. Flat colors and simple gradients. No blur, filters, masks, blend modes, clip paths, photos or live text: they can't be imported. Draw shade and shine as shapes that stay inside the outline of what they lie on. For a gleam that crosses it, draw the gleam whole and say so: Zani cuts it off at the outline with `clip`.
+
+**It has to show on every background.** An app has a light and a dark screen. Dark trousers or a navy outline vanish on the dark one, and white paper on the light one: look with `--back "#14161c"` and `--back "#ffffff"`.
+
+## A picture that was traced
+
+Many tools paint a picture and turn it into an SVG afterwards. It has hundreds of shapes without names, cut up by color: the shine of a window lies in one shape with the shine of the wing, and nothing is drawn behind anything. Naming the shapes doesn't help. The same goes for a PNG. Take it as the example for the look, and draw the thing again:
+
+1. List the pieces that have to move, and what each one looks like where it is covered.
+2. Measure. `zani film old.svg --crop "200,120,300,300" --width 900` shows one piece large, and since you chose the crop, you know the coordinates of its edges. If the thing leans, measure along its own axis and draw it upright.
+3. Draw each piece as one outline of a few curves. Don't copy the traced points.
+4. Take the colors from the middle of their areas, light, main and dark, and use only those.
+5. For a glossy look, give the piece a gradient, and lay the same outline over it once more with a gradient from see-through to dark on one side. That is shade that follows the form without cutting it up. Shine is one white shape at 30 to 50%. Such a drawing may take 60 shapes.
+6. Leave out the picture's background, and glows and shadows that belong to it.
+7. Look at both at the same size, side by side. Compare the silhouettes first, then where the large pieces meet, then details.
+
+## Objects and icons
+
+Think of how the real thing is built, and draw its parts from back to front:
+
+| Thing | Pieces, back to front |
+|---|---|
+| Gift box | `shadow`, `lidShadow` (where the lid lands), `inside`, what comes out, `star1` to `star5`, `box` (with its ribbon), `lid` (a little wider than the box, with its own bit of ribbon, reaching down over the rim), `bow` in the lid: `tailL`, `tailR`, `loopL`, `loopR`, and the `knot` over their ends |
+| Envelope | `back`, `letter`, `front` (the pocket that hides the letter's foot), `flapOpen` behind the letter and `flap` in front |
+| Bell | `clapper` (its rod goes up into the bell), `bell`, `loop`, `badge` |
+| Flame | `flame`, `flameInner`, `flameCore`, each standing on the same point |
+| Trophy | `handleL`, `handleR` (ends hidden behind the cup), `cup`, `shine`, `stem`, `base` |
+| Rocket | `flame` (goes up into the nozzle), `nozzle`, `finL`, `finR`, `body`, `window` |
+
+- **An open box seen from the front** needs its rim all round, or it looks like a box with a dark stripe: `inside` is a light shape, narrower at the top, with a dark one set into it, and the front wall covers its foot. What comes out lies between `inside` and `box`, so that it rises from behind the front wall.
+- Straight from the front is easiest to move. In a view from an angle, a lid can't turn over without a second drawing of it.
+- Icons made of lines: give all of them one stroke width, and round ends. Break a line where one half moves without the other.
+
+## Scenes
+
+Draw it in layers that can slide past each other, from far to near, each a group: `sky`, `far` (hills, skyline), `middle`, `ground`, whatever travels, `front`.
+
+- Each layer is complete behind the ones in front of it, and goes on past the canvas on the sides it slides to: by a tenth of the width at the left and right, and at the top and bottom too if the scene moves as the person scrolls.
+- The scene fills a plain rectangle. Its round corners are added in Zani.
+- **What travels is drawn once, whole, where it sets off**, facing the way it goes. If it isn't seen at first, draw it outside the canvas. Its wheels, sails or rotors are pieces of their own, and wheels need spokes or a mark, or nobody sees them turn.
+- Draw the way it goes as one open line called `route`, from start to end, where the wheels or the keel touch.
+- **Clouds** and other things that drift past are separate pieces, `cloud1`, `cloud2`, each narrower than the canvas and drawn where it is at the start. Zani lets each leave on one side and come back on the other.
+- **Waves** are a band with a whole number of equal waves, one more than fits the canvas, sticking out on the side they come from. Everything on the band, such as foam, repeats at the same step. Then it can move on by one wave for ever. The same goes for a road with stripes, or a fence.
+- **What stands in water** needs its reflection, and a strip in the color of the water over its foot, as pieces that travel along but don't rock with it.
+
+What makes it a picture rather than a pile of things:
+
+- One horizon, a third or two thirds up. One light: the shine is on the same side of everything.
+- The further away, the paler, bluer and plainer. The strongest contrast is where the action is.
+- One strong color, in three or four places. All the others are related.
+- Large, middle and small things, and one of them clearly the main one. Let some run out of the picture.
+- Keep the middle quiet if a card or a button lies on top.
+
+## Characters from the front
+
+### The pose
 
 - Facing the viewer, standing or sitting straight, looking ahead.
 - **Head and body share one point of view.** A turned face on a front-on body looks wrong as soon as it moves.
 - Arms hang free, a little away from the body, and are long enough for a raised hand to show beside the head. The larger the head, the longer they need to be. Nothing in the hands. Draw a cup or a phone as a part of its own.
 - Leave about half the character's height free above it for jumps, and about half its width on each side for arms and somersaults.
 
-## The pieces
+### The pieces
 
-Every piece that moves on its own is its own shape or group, with these names. **L is the left of the picture**, not the character's left.
+With these names, `zani rig` finds the joints and lends the character its moves.
 
 | Name | What | Notes |
 |---|---|---|
@@ -26,11 +111,9 @@ Every piece that moves on its own is its own shape or group, with these names. *
 | `tail`, `earL` `earR` | For animals | |
 | `shadow` | On the ground | Apart from the character |
 
-One path must not hold two things. Eyes, legs or ears that a drawing tool has merged into one path need to be separate.
+### The joints
 
-## The joints
-
-Pieces overlap. An arm goes on inside the body, with a round end, about as far as it is wide. The piece in front hides it. **For a front view, put the arms behind the body**, so that no shoulder line crosses the chest when they move. Put one in front only if it has to cross the body, to clap or to hold something. If two pieces only touch, a gap opens as soon as one turns.
+An arm goes on inside the body, with a round end, about as far as it is wide. The piece in front hides it. **For a front view, put the arms behind the body**, so that no shoulder line crosses the chest when they move. Put one in front only if it has to cross the body, to clap or to hold something.
 
 ```
 wrong   body | arm          the arm stops at the edge of the body
@@ -39,7 +122,7 @@ right   body (  arm         the arm's round end lies on or under the body
 
 When the character has an outline, each piece has its own.
 
-## The faces
+### The faces
 
 A face doesn't bend from one expression into another. It is swapped, so draw each one, in place, on top of the others:
 
@@ -52,12 +135,36 @@ Each is a group with the eyes, brows and mouth of that expression. Blinking need
 
 Leave them all visible when you export from Figma, which drops hidden layers. Files that do keep hidden layers are fine: they are imported out of sight.
 
-## The style
+### The style
 
-- Few shapes. A character of 20 to 40 pieces moves better than one of 120. Leave out folds, patterns and textures.
 - A big head and big, clear features, so that expressions read when it is small on a phone.
-- Flat colors and simple gradients. No blur, masks, blend modes, photos or live text: they can't be imported.
+- Leave out folds, patterns and textures.
 - Exaggerate one or two things that make it this character: a cap, ears, a tail.
+
+## Characters from the side
+
+For walking, running and riding across the screen.
+
+- Head, body and feet all face **right**. The app can flip the whole picture for the way back.
+- Instead of L and R, name arms and legs `near` and `far`: `nearLeg`, `farLeg`, `nearFoot`, `farFoot`, `nearArm`, `farArm`, `nearHand`, `farHand`. For four legs, `foreNearLeg`, `hindFarPaw` and so on.
+- From back to front: `shadow`, far arm, far leg and foot, near leg and foot, `tail`, `torso`, `head`, near arm. Both legs go behind the torso, so that a jacket or skirt hangs over the hips when they swing.
+- Draw the far arm and leg a shade darker, or nobody can tell which leg is which. The near arm hangs in front of the body all the time: give it another color or shade than the torso, or it disappears.
+- Standing with both feet flat, under the hips, and one leg hiding most of the other. **Draw the far leg whole all the same.** Arms hang straight down.
+- What it carries, such as a bag, is a group of its own, named for what it is.
+- Legs and arms are even tubes from hip to ankle and shoulder to wrist, without a fold at the knee. The simplest is one straight open path with a wide stroke and round ends. Zani bends them. The hip end goes up into the torso by as much as the leg is wide, and the ankle end down into the shoe.
+- Leave a stride free on both sides, about a third of the character's height, and half its height above it for jumps.
+
+## A set that belongs together
+
+Things in one app should look as if one person drew them. Decide this once, and put it at the top of every order, word for word:
+
+```
+Style: flat, no outlines. Rounded corners, radius about 1/12 of the object. Seen straight from the front.
+Colors, no others: #3350e6 main, #a9bbfb light, #1b2238 dark, #ffc53d accent, #ffffff white. Shade is the same color one step darker, on the lower right. Shine is white at 35%, on the upper left.
+Canvas 320 x 320. The object is 150 tall and stands on y = 276. The thinnest line is 6.
+```
+
+Give the first drawing that turned out well along with it: "in exactly the style of this SVG". Draw all of a set on the same size of canvas, or their lines come out in different widths.
 
 ## Exporting
 
@@ -67,7 +174,33 @@ Leave them all visible when you export from Figma, which drops hidden layers. Fi
 
 ## To give to an image tool
 
-Fill in the first line. Tools that make SVG as text follow this well. Tools that trace a picture usually merge everything into a few shapes, so check what comes out before going on.
+What comes back depends on how the tool works:
+
+- **It writes the SVG as text**, as language models do, you perhaps among them: it follows these prompts well and gives every piece its name. Render it and look: what is wrong is usually a proportion, and is put right in a second round.
+- **It paints a picture and traces it, or draws vectors of its own**: it looks richer, but one thing is spread over many nameless shapes, nothing is drawn behind anything, and a promise of layers often means one for each color. Take such a picture as the example for the look, and have it [drawn again](#a-picture-that-was-traced) by the first kind: "Redraw this picture as an SVG with exactly these pieces". Cut up the file itself only if it has few shapes.
+
+Every prompt starts with the same lines. Put your [style](#a-set-that-belongs-together) in the third.
+
+```
+Draw [a closed gift box with a big bow] as one SVG, viewBox 0 0 [320 320]. [The box] is [150] tall and stands on y = [276], in the middle.
+It will be animated: [the lid flies up, turns and lands at the right, the bow bounces, a star rises out of it].
+[Style]
+Use groups or shapes with exactly these ids, from back to front: [shadow, inside, star, box, lid, and in the lid: tailL, tailR, loopL, loopR, knot].
+Each piece is complete, also where another one covers it, and reaches under or over its neighbor where it turns.
+Never put two separate things into one path. Lines that draw themselves are open paths with a stroke.
+Presentation attributes only. No filters, masks, clip paths, text, CSS, <use> or images. At most [40] shapes.
+```
+
+For a scene, add:
+
+```
+Every layer goes on [40] past the left and right edges of the viewBox and is filled in behind what stands in front of it. No rounded frame.
+One light from the [upper left]. The further away, the paler and plainer. [Orange] is the only strong color, in at most four places.
+[The van] is drawn whole, at the left end of its way, facing right. Its wheels are groups with a hub and spokes: wheelBack, wheelFront.
+Add an open path with the id route, fill none and a stroke, along which the wheels touch the ground, from left to right.
+```
+
+For a character from the front, use this one instead:
 
 ```
 Draw [a cheerful bear barista in a green apron] as one SVG, viewBox 0 0 1300 1500.
@@ -78,4 +211,17 @@ L is the left side of the picture. Order them from back to front: shadow, tail, 
 Each arm and leg is an even tube with round ends that continues under the torso by about its own width. The arms are long enough for a raised hand to show beside the head. Draw the torso complete, also where it is covered.
 Never put two separate things, such as both eyes, into one path.
 Inside head, draw the skull, hair, ears and nose, then four groups in the same place: calm, happy, shocked and sad, each with only the eyes, brows and mouth of that expression. Inside calm, add a group called lids with only the closed eyes. Give lids and all but calm display="none".
+```
+
+And for one from the side:
+
+```
+Draw [a girl with a backpack] as one SVG, viewBox 0 0 900 1000.
+Seen exactly from the side, facing right: head, body and feet. Standing straight, centered on x = 450, feet flat at y = 940, the top of the head at about y = 240.
+[Style]
+Use groups or shapes with exactly these ids, from back to front: shadow, farArm (containing farHand), farLeg, farFoot, nearLeg, nearFoot, torso, head, nearArm (containing nearHand).
+The far arm and leg are complete, in the same place as the near ones and a shade darker. The near arm has another color than the torso.
+Each arm and leg is one straight open path with a wide stroke and round ends, that goes behind the torso by about its own width. The legs end inside the shoes.
+Inside head, draw the skull, hair, ear and nose, then two groups in the same place: calm and happy, each with only the eye, brow and mouth of that expression. Inside calm, add a group called lids with only the closed eye. Give lids and happy display="none".
+Never put two separate things into one path. No filters, masks, clip paths, text, CSS or images. At most 40 shapes.
 ```

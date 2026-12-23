@@ -11,16 +11,16 @@ You can't feel motion from numbers. Never call an animation finished until you h
 
 ## The loop
 
-1. **Bring in the art**: `zani art art.svg` says what in a drawing will get in the way, with `--for biped` or `--for pet` for characters. If the art is still to be made, hand [art.md](art.md) to whoever makes it. For a person or an animal whose pieces have the usual names, `zani rig art.svg --for biped` (or `pet`) does steps 1 to 3 at once: go on with 4. For anything else `zani import art.svg` turns it into parts. Build plain graphics such as buttons and rings from basic shapes yourself. Look with `zani film a.motion.json --rest --width 500`, which shows the bare drawing, without motions, states or drives: a ring is full and a badge is there, whatever they show later.
+1. **Bring in the art**: `zani art art.svg` says what in a drawing will get in the way, with `--for biped`, `pet`, `side` (a character from the side) or `scene` where one of them fits. If the art is still to be made, or is a picture that was traced, [art.md](art.md) says how to cut up objects, scenes and characters, with prompts for image tools: read it before drawing anything yourself, or hand it to whoever draws. `zani film art.svg --width 800` shows what an SVG looks like. For a person or an animal whose pieces have the usual names, `zani rig art.svg --for biped` (or `pet` or `side`) does steps 1 to 3 at once: go on with 4. For anything else `zani import art.svg` turns it into parts. Build plain graphics such as buttons and rings from basic shapes yourself. Look with `zani film a.motion.json --rest --width 500`, which shows the bare drawing, without motions, states or drives: a ring is full and a badge is there, whatever they show later. When the drawing changes later, `zani import art.svg --into a.motion.json` puts the new shapes and colors in and leaves the rest alone.
 2. **Rig** it: parents, pivots, limbs, names. `zani rig` also takes an imported file, once you have named its pieces.
 3. **Animate**. A character with the usual part names can borrow its moves, so for people and pets **read [characters.md](characters.md) now**. For everything else use verbs first, then poses, and raw `tracks` only when neither fits.
 4. **Check**: `zani check a.motion.json`. Errors stop the build. Warnings name a motion, a time and a part: go and look at that moment. Hints are a matter of taste, so look and decide.
-5. **Look**: `zani film a.motion.json --motion hop --frames 16 --width 220 -o hop.png`, then open the image. Zoom in on anything fast with `--from 0.3 --to 0.5`.
+5. **Look**: `zani film a.motion.json --motion hop --frames 16 --width 220 -o hop.png`, then open the image. Zoom in on anything fast with `--from 0.3 --to 0.5`, and on anything small with `--crop "x,y,w,h"`.
 6. **Look at it live**: `zani film a.motion.json --play "0.3:poke,0.6:poke" --to 1.6`. This runs the state machine, including interruptions, and marks what is sent to the app. `--inputs "unread=5,title=Well done, Mia"` opens it with values, the way an app does, while `--play "0:unread=5"` is a change right after opening, which plays. White or pale art needs `--back "#e5e8ef"` to be seen, and a dark color shows it on a dark screen.
 7. **Hand over**: `zani preview a.motion.json` opens a page where a person can play, tweak and leave notes. For a borrowed motion the page offers to copy it into the file first, so expect motions there that you didn't write. `zani notes a.motion.json` lists the notes. Fix each one, then mark it with `--done 1`.
 8. **Ship**: `zani build a.motion.json`.
 
-[examples/ui](../examples/ui) has a toggle, a star rating, typing dots, a loader with success and failure, a progress ring, a paper plane that flies a loop, a reward whose points roll up, a week of bars and a bell with an unread badge. Start from the nearest one. If that folder isn't there, this page is enough.
+[examples/ui](../examples/ui) has a toggle, a star rating, typing dots, a loader with success and failure, a progress ring, a paper plane that flies a loop, a reward whose points roll up, a week of bars and a bell with an unread badge. [gift](../examples/gift) is a box that bursts open, [harbor](../examples/harbor) a scene with clouds, waves and a boat that goes as far as the app says. Start from the nearest one. If that folder isn't there, this page is enough.
 
 People can change values from the preview page while you work, so read the file again before you edit it, and change only what you need to.
 
@@ -68,20 +68,21 @@ Comments are allowed. All coordinates are canvas coordinates in the rest pose, y
 | `parent` | Moves with that part. Drawing order still follows the list |
 | `pivot` | The point it turns and scales around. Default: the centre of its shape |
 | `offset` | Nudges the part and its children without redrawing |
+| `rotate` | Degrees it is turned at rest, for what is drawn upright and leans. Motions turn it from there, so 0 is still rest |
 | `opacity` | 0 to 1. A parent's passes on to its children, each by itself, so parts that lie over each other show through while a group fades: keep such a fade under 0.2s, and let it move or grow as well. To hide a part, use the same property at rest and at the end of its motions: one that starts at opacity 0 and ends at scale 0 flashes up when both fade back |
 | `evenOdd` | `true` cuts holes where a path overlaps itself |
 | `text` | One line of words instead of a `shape`: see [Words and numbers](#words-and-numbers) |
 | `repeat` | `{"times": 7, "by": [46, 0]}` on a part called `bar#` makes `bar1` to `bar7`, each 46 to the right of the one before. Draw the first. Parts with a `#` name inside it need no `repeat` of their own: `{"id": "label#", "parent": "bar#", "text": {"value": "{day#}", …}}` shows `day1` in the first and so on |
 | `clip` | Shows only what falls inside another part's shape, such as a tongue in a mouth. The other part needs no `fill` if it is only there for this. It holds for children too: to keep a whole scene inside a rounded panel, give the group its parts hang on a `clip` |
 | `mirror` | For symmetrical drawings, draw only the left half. `"twin"` adds a second part on the other side: `armL` gets an `armR`. `"join"` adds the other half to the same part, for things that always move together. The mirror stands at `axis`, a field beside `size`; default: the middle |
-| `morphs` | Named alternative shapes. They need the same path commands in the same order as `shape`. For a smooth change, keep the handles on both sides of each smooth point equally long in both |
-| `limb` | An arm or leg: `{"from": [x, y], "to": "footL", "bend": 1, "slack": 0.05}`. Give the part a `stroke` and no shape. It joins a point on its parent to the pivot of another part and bends by itself, with a knee or elbow |
+| `morphs` | Named alternative shapes. They need the same path commands in the same order as `shape`. For a smooth change, keep the handles on both sides of each smooth point equally long in both. `"morphs": {"lick": "M54 196C…Z"}` on a part called `flame` is moved by `"flame.lick": 1` |
+| `limb` | An arm or leg: `{"from": [x, y], "to": "footL", "bend": 1, "slack": 0.05}`. Give the part a `stroke` and no shape. It joins a point on its parent to the pivot of another part and bends by itself, with a knee or elbow. `slack` is how much longer it is than the way it spans at rest: 0.05 stands with bent knees, 0.006 nearly straight |
 | `hose` | An arm, leg or tail that bends in a smooth curve instead. See [characters.md](characters.md) |
 | `jiggle` | `true`, or `{"stiffness": 180, "damping": 9, "amount": 0.5, "limit": 30}`. Swings when its parent moves. Put the `pivot` at the root of the ear, leaf or tail and the `tip` at its end |
-| `route` | A line to travel along: `{"path": "M20 80C60 80 90 40 140 20", "turn": true}`, or `{"path": {"ellipse": [120, 120, 80, 80]}}` to go round, starting at the top. Draw the part where the line starts, facing the way it sets off. `"plane.travel": 1` moves it to the end at a steady share of the length, and `turn` makes it face along the line. Without a `pivot`, it turns around the start. A closed line can be looped, and `travel` can be driven by a number: the dot at the tip of a gauge |
+| `route` | A line to travel along: `{"path": "M20 80C60 80 90 40 140 20", "turn": true}`, or `{"path": {"ellipse": [120, 120, 80, 80]}}` to go round, starting at the top. `{"along": "road"}` takes the shape of another part, such as a road in the drawing. Draw the part where the line starts, facing the way it sets off. `"plane.travel": 1` moves it to the end at a steady share of the length, and `turn` makes it face along the line. Without a `pivot`, it turns around the start. A closed line can be looped, and `travel` can be driven by a number: the dot at the tip of a gauge |
 | `bones` | Bends the shape along a list of parts instead of moving it rigidly. Each bone needs a `pivot` and a `tip`. A point follows the bone it is nearest to, so what lies between one bone's `tip` and the next one's `pivot` does the stretching. For a leg and foot drawn as one shape, end the leg's bone well above the foot, or the foot gets crushed |
 
-`rig` tells the verbs which part is which: `root`, `body`, `eyes: [...]`, `feet: [...]` and `shadow`. You can leave out any that already have that name (`footL` and `footR` for feet). Fill in `feet`, or `jump` can't level them and `check` can't see them slide.
+`rig` tells the verbs which part is which: `root`, `body`, `eyes: [...]`, `feet: [...]` and `shadow`. You can leave out any that already have that name (`footL` and `footR` for feet). Fill in `feet`, or nothing bends the knees in a crouch, `jump` can't level them and `check` can't see them slide.
 
 Set up a standing character like this: `root` with its pivot on the floor, `body` in `root` with its pivot low down, feet in `root` (so they stay planted when the body squashes), face and arms in `body`, legs as limbs in `body` that reach `to` each foot. If a knee or elbow bends the wrong way, flip `bend`.
 
@@ -119,10 +120,10 @@ Beside `beats`, a motion can have:
 
 - `loop`, `duration`: for idles. A loop has to end where it starts.
 - `alternate`: plays it once more with left and right swapped, so a sway or a dance needs only half the work.
-- `lag`: the same as on a beat, for all of them.
+- `lag`: the same as on a beat, for all of them and for `tracks`.
 - `stagger`: each numbered part plays all of the motion a little after the one before it. In a loop the wave runs round without a seam. For typing dots, equalizer bars, and lists that appear row by row.
 - `essential`: see reduced motion below.
-- `tracks`: raw keys, `{"head.rotate": [[0, 0], [0.4, 12, "out"]]}`.
+- `tracks`: raw keys, `{"head.rotate": [[0, 0], [0.4, 12, "out"]]}`. The ease belongs to the way to that key. A first key that isn't 0 starts it away from rest. To send something from a motion made of tracks, add a beat that only waits: `{"do": "hold", "at": 0.35, "send": "land"}`.
 
 `settle` moves everything that beats listed above it have moved. To time one part yourself, such as eyes that stay happy into the landing, list its beats after the settle and give them an `at`.
 
@@ -142,6 +143,8 @@ Beside `beats`, a motion can have:
 | `draw` | `for` 0.4, `ease` | Draws a stroke from its first point to its last. For checks, underlines and signatures. For a trail behind a part, give it the same path as the part's `route`, and move both in one beat: `{"do": "draw", "part": "trail", "pose": {"plane.travel": 1}, "for": 1.2}` |
 | `count` | `for` 0.9, `ease` (`sineOut`) | Brings in what drives set for a part and everything in it: numbers count up, bars grow, rings fill. See [Values from the app](#values-from-the-app) |
 | `spin` | `for` 0.9, `angle` 360 | Turns at a steady speed. Loops cleanly after full turns |
+| `drift` | `for` 12, `angle` 0, `distance` | Moves on and on at a steady speed, to the right or at an `angle`. It leaves the canvas on one side and comes back on the other, for clouds. With a `distance`, such as the length of one wave, it starts over after that, which can't be seen in a pattern that repeats. Loops cleanly |
+| `walk`, `run` | `for` 0.96 and 0.6, `distance`, `height` | Steps in place, seen from the side, with `rig.feet` on the ground and the body going up and down. The arms are yours to swing. See [characters.md](characters.md#from-the-side) |
 | `pulse` | `for` 0.5, `amount` 0.08, `times` 1 | Grows a little and comes back |
 
 Every verb except `jump`, `settle` and `hold` takes `"part": "name"` to act on something other than `rig`'s part.
@@ -153,8 +156,8 @@ Every verb except `jump`, `settle` and `hold` takes `"part": "name"` to act on s
 - A state plays a `motion`, moves on to `then` when it ends, and leaves early by `on: {"trigger": "state"}` or `when: [{"input": "happy", "is": true, "to": "smile"}]` . For numbers there are `above` and `below`, which make a range together, and `rises` and `falls`, for the moment the app changes it: `{"input": "unread", "rises": true, "to": "ring"}`. Values given at the start don't count as a rise.
 - `on` and `when` beside `states` work from any state. Of the conditions in a list the first that holds decides, so put the strict ones first: above 99, then above 9, then above 0. A state's own come before those beside `states`.
 - A motion that has ended holds its last pose until the state changes. A state without a `motion` does nothing but wait.
-- `fade`: seconds to blend into a state, 0.14 by default. Interruptions keep their speed, so nothing pops, and a steady growth that is left at full speed overshoots by itself. But a short fade yanks a character out of the air. Use about 0.3 for reactions that can interrupt a jump or a raised arm. It costs nothing when starting from rest.
-- `drives` is a list beside `layers`. Each lets an input move a property, a morph or a color directly: `{"input": "lookX", "move": "face.x", "from": [-1, 1], "to": [-10, 10], "smooth": 0.2}`. `smooth` is roughly the seconds it takes to catch up: 0.2 if you leave it out, and 0 for at once. Use drives for what can be anywhere in between: gazes, moods, progress and gauges. For a choice between places, such as tabs, use states with a `fade`. The input is held within `from` first and smoothed after that, so something that shows from 0 to 1 takes all of `smooth` to appear, however far the input goes. Drives on the same property add up, so when the two halves of a -1 to 1 input differ, write one drive from `[-1, 0]` and one from `[0, 1]`. With `#` in `move`, `stagger` is how much further the input has to be for each next part: `{"input": "stars", "move": "full#.scale", "from": [0, 1], "to": [0, 1], "stagger": 1}` fills star 3 between 2 and 3. With `#` in `input` too, each part has its own: `{"input": "day#", "move": "bar#.scaleY", …}` lets `day1` move `bar1`. With `#` in `input` alone, `day1`, `day2` and so on add up in one property: `{"input": "day#", "move": "total.number", …}`.
+- `fade`: seconds to blend into a state, 0.14 by default. Interruptions keep their speed, so nothing pops, and a steady growth that is left at full speed overshoots by itself. It belongs to the state that is entered, whichever it comes from. But a short fade yanks a character out of the air. Use about 0.3 for reactions that can interrupt a jump or a raised arm. It costs nothing when starting from rest.
+- `drives` is a list beside `layers`. Each lets an input move a property, a morph or a color directly: `{"input": "lookX", "move": "face.x", "from": [-1, 1], "to": [-10, 10], "smooth": 0.2}`. `smooth` is roughly the seconds it takes to catch up: 0.2 if you leave it out, and 0 for at once. Use drives for what can be anywhere in between: gazes, moods, progress and gauges. For a choice between places, such as tabs, use states with a `fade`. The input is held within `from` first and smoothed after that, so something that shows from 0 to 1 takes all of `smooth` to appear, however far the input goes. Something that waits for a smoothed drive to arrive has to wait too: `above: 0.99` holds as soon as the app sets 1, long before the boat is there, so give that motion a pause at its start. Drives on the same property add up, for `opacity` and `scale` by how far each is from 1. So when the two halves of a -1 to 1 input differ, write one drive from `[-1, 0]` and one from `[0, 1]`. With `#` in `move`, `stagger` is how much further the input has to be for each next part: `{"input": "stars", "move": "full#.scale", "from": [0, 1], "to": [0, 1], "stagger": 1}` fills star 3 between 2 and 3. With `#` in `input` too, each part has its own: `{"input": "day#", "move": "bar#.scaleY", …}` lets `day1` move `bar1`. With `#` in `input` alone, `day1`, `day2` and so on add up in one property: `{"input": "day#", "move": "total.number", …}`.
 - A drive with `is` instead of `from` is for one value: with it the property is at the second of `to`, with any other at the first. `{"input": "today", "is": "#", "move": "bar#.fill", "to": ["$quiet", "$strong"]}` colors the bar whose number is `today`, and moves the color along when that changes. It works for true and false too.
 - `taps`: what a tap on a part does. `"body": "poke"` fires a trigger, or flips the input if it is `true` or `false`. `"plus": { "level": 3 }` sets inputs to values, and in `"star#": { "stars": "#" }` every star sets its own number. A trigger can go with the values: `"tab#": { "tab": "#", "tapped": true }`. The app hears what each tap sets (`onChange`), even if it was that already, so a tap on the open tab can scroll to the top. It can set the same input itself. Children count as their parent unless they have their own. The hollow inside a line can't be tapped, nor a part with opacity 0: for a larger target, add a shape filled with `#ffffff00`. Try it with `--play "0.3:@60/40"`, which taps that point.
 
@@ -174,6 +177,18 @@ A switch with two resting states, which can be flipped back at any moment, lets 
 ```
 
 A choice between more than two, such as tabs, puts the conditions beside the states: `"when": [{ "input": "tab", "is": 1, "to": "at1" }, { "input": "tab", "is": 2, "to": "at2" }, …]`, with `"at2": { "motion": "at2", "fade": 0.3 }` and so on. A tap halfway turns the mark round smoothly.
+
+### Effects
+
+Draw everything where it ends up, and let it come from where it starts. `opacity` at 0 or `scale` at 0 in the state before keeps it out of sight.
+
+- **A burst**: hang the stars on a group whose `pivot` is the opening they fly out of. `"stars.scale": [[0, 0.05], [0.35, 1.1, "out"], [0.6, 1]]` sends them all outwards, each on its own line. Let them fall afterwards with `"star#.y"` and a small `stagger`.
+- **Smoke, bubbles, sparks that keep coming**: a few parts with a `#` name on top of each other at the source, in a loop with a `stagger`. Clear at both ends, so nobody sees them go back: `"puff#.y": [[0, 0], [1.5, -120, "sineOut"]], "puff#.opacity": [[0, 0], [0.2, 1], [1.5, 0, "in"]]`.
+- **A gleam that crosses something**: a slanted white shape at 50% beside it, with `clip` set to what it crosses. Move its `x` across.
+- **Endless scenery**: `drift`, each speed in a layer of its own. Slower is further away. A layer that leaves its `drift` slides back to the start, so let the scenery run for as long as it shows.
+- **Flying things that leave** have to go right off the canvas, or through a `clip`.
+- **Hidden behind something**: what waits inside a box is dragged across the picture by the `fade` when the next state puts it elsewhere. Let it go back while it can't be seen, at the end of the motion that hides it: a key with the ease `hold` jumps.
+- **Something growing stronger**, such as a rocket that shakes more and more: keys that swing further each time, `[[0, 0], [0.05, 1], [0.1, -1], [0.15, 2], [0.2, -2]]`, or two `shake` beats, the second with a larger `angle`.
 
 ### Values from the app
 
@@ -208,7 +223,7 @@ Scores, percentages and charts end where the app says, so a motion can't name th
 
 ### Reduced motion
 
-People can ask their device for less motion, and both players listen. Motions, state changes and drives then skip to where they end up, and a loop stops at its first pose, all of it. In motions that don't loop, colors, opacity, looks and drawn lines still play, so don't use opacity for half of a movement: a tear that fades in but can't fall is a dot. Give a motion `"essential": true` if standing still would hide what it means: a loader has to turn, a dancing mascot doesn't. Check with `zani film --reduced`.
+People can ask their device for less motion, and both players listen. Motions, state changes and drives then skip to where they end up, and a loop stops at its first pose, all of it. Start a loop in a pose that can stand still. In motions that don't loop, and in drives, colors, opacity and drawn lines still play, and so do looks, so don't use opacity for half of a movement: a tear that fades in but can't fall is a dot. Give a motion `"essential": true` if standing still would hide what it means: a loader has to turn, a dancing mascot doesn't. A celebration becomes one still picture, so let the app say in words what it is about. Check with `zani film --reduced`.
 
 ## What good motion looks like
 

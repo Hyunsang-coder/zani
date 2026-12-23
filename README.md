@@ -7,7 +7,7 @@ Rigging and animation for the graphics inside apps, made for AI agents to write,
 Agents are good at writing files and bad at feeling motion. Zani gives them:
 
 - **Intent instead of keyframes.** `anticipate, jump, squash, settle` becomes real timing: volume-keeping squash, a true ballistic arc, planted feet and a damped recovery.
-- **Moves to borrow.** Name a character's parts the usual way, say `"use": ["biped"]` or `["pet"]`, and it can idle, wave, cheer, somersault, dance, talk, cry and look around. Characters share moves through a file of your own in the same way.
+- **Moves to borrow.** Name a character's parts the usual way, say `"use": ["biped"]` or `["pet"]`, and it can idle, wave, cheer, somersault, dance, talk, cry and look around. Seen from the side, `["side"]`, it walks and runs. Characters share moves through a file of your own in the same way.
 - **Eyes.** `zani film` draws any moment as a strip of frames that an agent can look at.
 - **A critic.** `zani check` plays every motion and every interruption, and reports sudden jumps, sliding feet, overstretched limbs, joints that come apart, loops that don't meet, leaps without a wind-up and arms that move as one, each with the time and part.
 - **A person in the loop.** `zani preview` opens a page to play, scrub, tweak and leave notes on a frame. Changes save to the same file, one value at a time, and agents read the notes with `zani notes`.
@@ -25,7 +25,7 @@ npm link                                    # puts `zani` on your path
 zani preview examples/gami/gami.motion.json
 ```
 
-Then give your agent the skill in [skill/SKILL.md](skill/SKILL.md). It holds the workflow, the whole format and what good motion looks like. [skill/characters.md](skill/characters.md) covers people and animals. For Claude Code:
+Then give your agent the skill in [skill/SKILL.md](skill/SKILL.md). It holds the workflow, the whole format and what good motion looks like. [skill/characters.md](skill/characters.md) covers people and animals, and [skill/art.md](skill/art.md) how to draw things that can move. For Claude Code:
 
 ```sh
 mkdir -p ~/.claude/skills && ln -s "$PWD/skill" ~/.claude/skills/zani
@@ -36,10 +36,10 @@ mkdir -p ~/.claude/skills && ln -s "$PWD/skill" ~/.claude/skills/zani
 | Command | |
 |---|---|
 | `zani art art.svg --for biped` | Says what in a drawing will get in the way of moving it |
-| `zani import art.svg` | Turns an SVG into named parts |
+| `zani import art.svg` | Turns an SVG into named parts. `--into file` puts a new version of a drawing into a file that is rigged already |
 | `zani rig art.svg --for biped` | Gives a drawing whose pieces are named its joints, so that it can move at once |
 | `zani check file` | Validates, then plays everything looking for mistakes |
-| `zani film file --motion hop` | Draws frames into one PNG |
+| `zani film file --motion hop` | Draws frames into one PNG. Shows what an SVG looks like, too |
 | `zani film file --play "0.3:poke,1:lookX=0.8"` | The same, live, with triggers and inputs. `--inputs "unread=5"` opens it with values |
 | `zani preview file` | Opens the page for people |
 | `zani notes file` | Lists their notes |
@@ -72,7 +72,7 @@ ZaniView(gami)          // handles taps by itself
 gami.fire("poke")
 ```
 
-[examples/web](examples/web/index.html) and [examples/ios](examples/ios/Sources/GamiExample.swift) play the same `gami.compiled.json`. [examples/fox](examples/fox) is a character that borrows its moves: `fox.svg` as it was drawn, and `fox.motion.json` just as `zani rig` made it. [examples/ui](examples/ui) has a toggle, a star rating, typing dots, a loader that ends in success or failure, a progress ring, a paper plane that flies a loop, a reward whose points roll up, a week of bars that grow to what the app sets, and a bell with an unread badge.
+[examples/web](examples/web/index.html) and [examples/ios](examples/ios/Sources/GamiExample.swift) play the same `gami.compiled.json`. [examples/fox](examples/fox) is a character that borrows its moves: `fox.svg` as it was drawn, and `fox.motion.json` just as `zani rig` made it. [examples/courier](examples/courier) does the same from the side, and walks. [examples/gift](examples/gift) is a box that bursts open, and [examples/harbor](examples/harbor) a scene with clouds, waves and a boat. [examples/ui](examples/ui) has a toggle, a star rating, typing dots, a loader that ends in success or failure, a progress ring, a paper plane that flies a loop, a reward whose points roll up, a week of bars that grow to what the app sets, and a bell with an unread badge.
 
 ## How it works
 
