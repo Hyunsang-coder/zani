@@ -61,6 +61,7 @@ const graphics = built({
     { id: "glow", shape: { ellipse: [60, 60, 20, 20] }, fill: { radial: { center: [60, 60], radius: 20 }, stops: [[0, "#ffffff"], [1, "#ffffff00"]] } },
     { id: "ring", parent: "disc", shape: { ellipse: [60, 60, 48, 48] }, stroke: { color: "$idle", width: 8 } },
     { id: "tick", parent: "disc", shape: "M42 62L55 75L80 47", stroke: { color: "#ffffff", width: 9, cap: "butt" } },
+    { id: "frame", shape: "M130 130H180V180H130Z", stroke: { color: "$done", width: 6 } },
   ],
   inputs: { finish: "trigger", again: "trigger", level: 0 },
   motions: {
@@ -74,7 +75,7 @@ const graphics = built({
     rest: { loop: true, tracks: { "disc.x": [[0, 12], [0.4, -12], [0.8, 12]], "tick.end": [[0, 0.5], [0.4, 1], [0.8, 0.5]] } },
   },
   layers: { main: { start: "wait", states: { wait: { motion: "wait", on: { finish: "finish" } }, finish: { motion: "finish", fade: 0.2, on: { again: "rest" } }, rest: { motion: "rest", fade: 0.2 } } } },
-  drives: [{ input: "level", move: "ring.end", from: [0, 1], to: [0.4, 1] }],
+  drives: [{ input: "level", move: "ring.end", from: [0, 1], to: [0.4, 1] }, { input: "level", move: "frame.end", from: [0, 1], to: [0.8, 1] }],
 });
 
 /** A line without a fill, and a patch that is much larger than the window it shows through. */

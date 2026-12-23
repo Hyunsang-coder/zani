@@ -1,6 +1,6 @@
 import { END, isScale, MORPH, OPACITY, ROTATE, SCALE_X, SCALE_Y, START, X, Y } from "./doc.ts";
 import type { Doc, Key, Motion } from "./doc.ts";
-import { contains, limbCurve, near, trim } from "./path.ts";
+import { contains, limbCurve, near, shut, trim } from "./path.ts";
 import type { Contour } from "./path.ts";
 
 /**
@@ -245,7 +245,7 @@ export class Player {
     const [start, end] = [clamp(this.props[i][START]), clamp(1 + this.props[i][END])];
     if (start <= 0 && end >= 1) return null;
     if (end - start < STUB) return [];
-    return trim(this.outline(i).map((pts, c) => ({ closed: this.doc.parts[i].paths![c].closed, pts })), start, end);
+    return trim(this.outline(i).map((pts, c) => shut({ closed: this.doc.parts[i].paths![c].closed, pts })), start, end);
   }
 
   /** How far a fill or stroke has moved towards each of its tints. */

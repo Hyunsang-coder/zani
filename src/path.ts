@@ -198,6 +198,13 @@ function split(p: number[], t: number): [number[], number[]] {
   return [[...a, ...ab, ...abc, ...mid], [...mid, ...bcd, ...cd, ...d]];
 }
 
+/** Adds the last side of a closed contour, which is otherwise only implied. */
+export function shut({ closed, pts }: Contour): Contour {
+  const [x, y, ex, ey] = [pts[0], pts[1], pts[pts.length - 2], pts[pts.length - 1]];
+  if (!closed || Math.hypot(ex - x, ey - y) < 0.01) return { closed, pts };
+  return { closed, pts: [...pts, ex + (x - ex) / 3, ey + (y - ey) / 3, ex + ((x - ex) * 2) / 3, ey + ((y - ey) * 2) / 3, x, y] };
+}
+
 /** The stretch of some contours between two fractions of their whole length. */
 export function trim(contours: Contour[], start: number, end: number): Contour[] {
   const CHORDS = 16;

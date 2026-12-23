@@ -193,7 +193,8 @@ public final class LimberPlayer {
     func trimmed(_ i: Int) -> [[Double]]? {
         let (start, end) = (min(1, max(0, props[i][Prop.start])), min(1, max(0, 1 + props[i][Prop.end])))
         if start <= 0 && end >= 1 { return nil }
-        return end - start < Self.stub ? [] : trim(outline(i), start, end)
+        if end - start < Self.stub { return [] }
+        return trim(outline(i).enumerated().map { doc.parts[i].paths![$0.offset].closed ? shut($0.element) : $0.element }, start, end)
     }
 
     /// How far a fill or stroke has moved towards each of its tints.
@@ -413,6 +414,13 @@ private func sample(_ keys: [LimberDoc.Key], _ t: Double) -> Double {
         return a.v + (b.v - a.v) * ease(b.e, (t - a.t) / (b.t - a.t))
     }
     return keys[keys.count - 1].v
+}
+
+/// Adds the last side of a closed contour, which is otherwise only implied.
+private func shut(_ pts: [Double]) -> [Double] {
+    let (x, y, ex, ey) = (pts[0], pts[1], pts[pts.count - 2], pts[pts.count - 1])
+    if hypot(ex - x, ey - y) < 0.01 { return pts }
+    return pts + [ex + (x - ex) / 3, ey + (y - ey) / 3, ex + ((x - ex) * 2) / 3, ey + ((y - ey) * 2) / 3, x, y]
 }
 
 /// The stretch of some contours between two fractions of their whole length.

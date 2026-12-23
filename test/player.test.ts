@@ -209,6 +209,14 @@ test("a line about to be drawn shows nothing, not even a dot", () => {
   assert.equal(player.trimmed(slash), null, "all of it is there in the end");
 });
 
+test("the last side of a closed outline is drawn like the others", () => {
+  const player = new Player(built(box({
+    parts: [{ id: "frame", shape: "M20 20H60V60H20Z", stroke: { color: "#336699", width: 4 } }], rig: {},
+    motions: { half: { tracks: { "frame.end": [[0, 0.875]] } } }, layers: { main: { start: "half", states: { half: { motion: "half" } } } },
+  })));
+  assert.deepEqual(player.trimmed(0)![0].pts.slice(-2).map((v) => Math.round(v)), [20, 40]);
+});
+
 test("conditions and inputs", () => {
   const doc = built(box({
     inputs: { asleep: false, speed: 0 },
