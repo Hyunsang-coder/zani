@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { edit, load } from "../src/file.ts";
 import { Player } from "../src/player.ts";
-import { flipped, joints, moved, still, together } from "../src/preview/joints.ts";
+import { flipped, joints, matched, moved, still, together, uneven } from "../src/preview/joints.ts";
 import { resume } from "../src/preview/resume.ts";
 import type { Joint } from "../src/preview/joints.ts";
 import type { Source } from "../src/source.ts";
@@ -22,7 +22,7 @@ test("a joint that is dragged ends up under the pointer, wherever its part has b
   source.parts[0].offset = [12, -5];
   source.parts.find((p) => p.id === "body")!.rotate = 30;
   source.parts.find((p) => p.id === "head")!.tip = [100, 27];
-  for (const joint of open(source, "smile")) {
+  for (const joint of open(source, "smile").filter((j) => j.kind !== "elbow")) {
     const next = structuredClone(source);
     for (const { path, value } of moved([joint], 7, 4)) {
       let target = next as never as Record<string | number, never>;
@@ -52,7 +52,7 @@ test("a hip takes every line of the leg along, and a wrist the hand", () => {
   assert.ok(after.doc, JSON.stringify(after.problems));
   assert.equal(after.text.split("\n").filter((l, i) => l !== text.split("\n")[i]).length, 2);
   const rest = joints(after.source!, new Player(still(after.doc!)));
-  near(rest.findLast((j) => j.part === "armL")!.at, [end.at[0] + 10, end.at[1] - 20]);
+  near(rest.findLast((j) => j.part === "armL" && j.kind === "hose")!.at, [end.at[0] + 10, end.at[1] - 20]);
 });
 
 test("a knee turns the other way for every line of the leg", () => {
@@ -76,4 +76,17 @@ test("a character that is being changed goes on with what it was doing", () => {
 
   const other = figure({ inputs: { cheer: "trigger", happy: false } });
   assert.deepEqual(resume(built(other), player).states, ["idle"]);
+});
+
+test("a joint that is off is pointed out, and takes its place from the other side", () => {
+  const { source, doc } = example("fox");
+  const see = () => joints(source!, new Player(still(load(JSON.stringify(source)).doc!)));
+  assert.deepEqual(uneven(joints(source!, new Player(still(doc!))), 1100), []);
+  const arm = source!.parts.find((p) => p.id === "armL")!;
+  const right = arm.hose!.path;
+  arm.hose!.path = "M490 1200C460 1205 333.6 1138.6 312.1 1203.1";
+  source!.parts.find((p) => p.id === "head")!.pivot![0] += 150;
+  assert.deepEqual(uneven(see(), 1100), ["head", "armL", "armR"]);
+  for (const { path, value } of matched(source!, see(), "armL")) if (path[2] === "hose") arm.hose!.path = value as string;
+  near(arm.hose!.path.match(/[\d.]+/g)!.map(Number).map((v, i) => (Math.abs(v - Number(right.match(/[\d.]+/g)![i])) < 6 ? 0 : 1)), [0, 0, 0, 0, 0, 0, 0, 0]);
 });

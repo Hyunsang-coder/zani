@@ -13,10 +13,15 @@ export const PROPS = ["x", "y", "rotate", "scaleX", "scaleY", "opacity", "start"
 /** What turns a head, before its own morphs. */
 const TURNS = ["turnX", "turnY"];
 const DEFAULT_FADE = 0.14;
-const JOINTS = 4;
+export const JOINTS = 4;
 /** How far the end of a hose trails behind its root, in seconds. */
 const HOSE_LAG = 0.08;
-const HOSE_JIGGLE = { stiffness: 150, damping: 9, amount: 0.1, limit: 10 };
+export const HOSE_JIGGLE = { stiffness: 150, damping: 9, amount: 0.1, limit: 10 };
+export const JIGGLE = { stiffness: 180, damping: 9, amount: 0.5, limit: 30 };
+
+/** How far a hose spreads its curl: what it says itself, or for an arm what the style says. */
+export const softness = (source: Source, libraries: Record<string, Source>, part: SourcePart): number =>
+  part.hose!.soft ?? (/^arm/.test(part.id) ? source.use?.map((u) => libraries[typeof u === "string" ? u : u.from]?.styles?.[source.style!]?.soft).find((v) => v !== undefined) : undefined) ?? 1;
 
 const FIELDS = {
   file: "format name size colors use style axis parts looks rig motions inputs layers drives taps",
@@ -372,8 +377,7 @@ class Compiler {
     const line = measure((flipped ? reflect(contours, this.axis) : contours)[0]);
     const count = hose.joints ?? JOINTS;
     if (!Number.isInteger(count) || count < 2 || count > 16) this.stop([...at, "joints"], "must be a whole number from 2 to 16");
-    const spread = /^arm/.test(part.id) ? this.src.use?.map((u) => this.libraries[typeof u === "string" ? u : u.from]?.styles?.[this.src.style!]?.soft).find((v) => v !== undefined) : undefined;
-    const [bend, soft] = [hose.bend ?? 0.5, hose.soft ?? spread ?? 1];
+    const [bend, soft] = [hose.bend ?? 0.5, softness(this.src, this.libraries, part)];
     for (const [name, v] of Object.entries({ bend, soft })) if (!(v >= 0 && v <= 1)) this.stop([...at, name], "must be between 0 and 1");
     const points = Array.from({ length: count + 1 }, (_, k) => line(k / count).map((v) => round(v)) as Vec);
     // Every joint after the first takes an equal share when soft is 1. The lower it is, the more goes to the joints near the bend.
@@ -617,7 +621,7 @@ class Compiler {
       };
     }
     if (part.jiggle) {
-      const settings = part.jiggle === true ? {} : part.jiggle;
+      const settings = { ...JIGGLE, ...(part.jiggle === true ? {} : part.jiggle) };
       this.fields(settings, [...path, "jiggle"], "jiggle");
       let tip = part.tip;
       if (!tip && contours) {
@@ -628,8 +632,8 @@ class Compiler {
       if (Math.hypot(dx, dy) < 1)
         this.error([...path, "jiggle"], `"${part.id}" needs a pivot at one end (or a "tip"), or it has nothing to swing`);
       out.jiggle = {
-        stiffness: settings.stiffness ?? 180, damping: settings.damping ?? 9, amount: settings.amount ?? 0.5,
-        limit: settings.limit ?? 30, length: round(Math.hypot(dx, dy)), angle: round(Math.atan2(dy, dx), 6),
+        stiffness: settings.stiffness, damping: settings.damping, amount: settings.amount,
+        limit: settings.limit, length: round(Math.hypot(dx, dy)), angle: round(Math.atan2(dy, dx), 6),
       };
     }
   }

@@ -25,7 +25,7 @@
   #bar h1 { font-size: 20px; font-weight: 700; margin: 0; letter-spacing: -.01em; }
   #views { display: flex; gap: 2px; flex-wrap: wrap; }
   #views button[aria-pressed=true] { background: var(--graphite); color: #fff; }
-  #rig { margin-left: auto; }
+  #saved { margin-left: auto; color: var(--worn); }
   #rig[aria-pressed=true] { background: var(--blue); color: #fff; }
 
   #stage { grid-area: stage; position: relative; min-height: 0; margin: 0 0 0 16px; border-radius: 4px; background: var(--glass); box-shadow: inset 0 0 0 1px #fff, inset 0 0 60px #b9cde055; overflow: hidden; }
@@ -33,7 +33,9 @@
   #stage.picking #motion { cursor: crosshair; }
   #stage.rigging canvas { width: 50%; }
   #stage.rigging #motion { left: 50%; }
-  #stage:not(.rigging) #bench { display: none; }
+  #stage:not(.rigging) :is(#bench, #zoom) { display: none; }
+  #zoom { position: absolute; top: 8px; left: 8px; z-index: 1; display: flex; }
+  #zoom button { background: #ffffffd9; }
   #inputs { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; justify-content: center; pointer-events: none; }
   #inputs > * { pointer-events: auto; }
   #inputs button { background: var(--blue); color: #fff; font-weight: 600; padding: 8px 18px; }
@@ -98,11 +100,13 @@
   <header id="bar">
     <h1 id="name"></h1>
     <nav id="views" aria-label="What to play"></nav>
+    <span id="saved" role="status"></span>
     <button id="rig" aria-pressed="false">Joints</button>
     <button id="undo">Undo</button>
   </header>
   <main id="stage">
     <canvas id="bench" aria-label="Joints at rest"></canvas>
+    <div id="zoom"><button id="closer">Zoom in</button><button id="fit" hidden>Show all</button></div>
     <canvas id="motion" aria-label="Animation"></canvas>
     <div id="inputs"></div>
     <form id="write" hidden>

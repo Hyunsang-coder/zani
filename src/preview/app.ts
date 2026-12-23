@@ -1,12 +1,12 @@
 import { draw, textBox } from "../canvas.ts";
-import { compile } from "../compile.ts";
+import { HOSE_JIGGLE, JIGGLE, compile, softness } from "../compile.ts";
 import type { Doc } from "../doc.ts";
 import type { Note } from "../file.ts";
 import { bounds, contains } from "../path.ts";
 import { Player, TICK, solo } from "../player.ts";
-import type { Beat, Path, Problem, Source } from "../source.ts";
+import type { Beat, Path, Problem, Source, SourcePart } from "../source.ts";
 import { EASES, VERBS, numbered } from "../verbs.ts";
-import { flipped, joints, moved, owner, steers, still, together } from "./joints.ts";
+import { flipped, joints, matched, moved, owner, steers, still, together, uneven } from "./joints.ts";
 import type { Edit, Joint } from "./joints.ts";
 import { resume } from "./resume.ts";
 
@@ -31,6 +31,7 @@ const spacing = $<HTMLCanvasElement>("#spacing");
 let remote: Remote;
 let loaded = "";
 let checking: ReturnType<typeof setTimeout>;
+let telling: ReturnType<typeof setTimeout>;
 let source: Source;
 let doc: Doc;
 let player: Player;
@@ -49,6 +50,9 @@ let rest: Player;
 let dots: Joint[] = [];
 /** The part of the canvas that the drawing at rest takes up, as [x, y, width, height]. */
 let close = [0, 0, 1, 1];
+/** Whether a person has zoomed in or moved the view, so that it stays there. */
+let zoomed = false;
+let pan: { from: [number, number]; view: number[]; moved: boolean } | null = null;
 let under: Joint | undefined;
 /** The joint being dragged. `from` and `to` are places of the pointer, and `to` waits for the next frame. A click without a drag selects `next`. */
 let drag: { group: Joint[]; from: [number, number]; to?: [number, number]; edits: Edit[]; next?: string } | null = null;
@@ -100,13 +104,24 @@ function recompile(next = source) {
   source = next;
   doc = result.doc;
   rest = new Player(still(doc));
-  dots = joints(source, rest, chosen());
+  dots = placed();
   // The view stays where it is while a joint is on the move.
-  if (!drag) close = closeUp();
+  if (!drag && !zoomed) close = closeUp();
   if (view !== LIVE && motionIndex() < 0) view = LIVE;
   if (view === LIVE) live(player && resume(doc, player));
   else seek(Math.min(time, motion().duration));
 }
+
+/** The joints there are to drag. An elbow counts only where a curl gathers. */
+const placed = () => joints(source, rest, chosen()).filter((d) => d.kind !== "elbow" || softness(source, remote.libraries, source.parts.find((p) => p.id === d.part)!) < 1);
+
+const within = (id: string | undefined, group: string): boolean => {
+  const parent = source.parts.find((p) => p.id === id)?.parent;
+  return !!parent && (parent === group || within(owner(parent), group));
+};
+
+/** Those on show. The many inside a head wait until someone looks closer or selects one of them. */
+const onShow = () => dots.filter((d) => (!steers(d) || d.part === chosen()) && (zoomed || !within(d.part, "head") || d.part === chosen() || within(chosen(), "head")));
 
 /** Where the drawing is at rest, with a margin. The room above it for jumps would only make the joints smaller. */
 function closeUp() {
@@ -132,6 +147,9 @@ async function send(path: string, body: object) {
   // What was refused is still on show, so go back to what the file says.
   if (problem) loaded = "";
   await refresh();
+  $("#saved").textContent = problem ? "" : path === "/undo" ? "Undone" : "Saved";
+  clearTimeout(telling);
+  telling = setTimeout(() => { $("#saved").textContent = ""; }, 2000);
   if (!problem) return;
   message = problem;
   renderPanel();
@@ -218,7 +236,7 @@ function paintJoints() {
   const { ctx, scale } = sheet(bench, rest);
   const own = chosen();
   // The selected part goes on top, and the others step back.
-  const steady = dots.filter((d) => !steers(d) || d.part === own).sort((a, b) => Number(a.part === own) - Number(b.part === own));
+  const steady = onShow().sort((a, b) => Number(a.part === own) - Number(b.part === own));
   ctx.fillStyle = "#ffffff8c";
   ctx.fillRect(0, 0, ...doc.size);
   const stroke = (pts: number[][], color: string, width: number, curve = false) => {
@@ -240,7 +258,7 @@ function paintJoints() {
     const ink = p.id === own ? BLUE : "#5b6573";
     ctx.globalAlpha = own && p.id !== own ? 0.4 : 1;
     const [pivot, tip] = ["pivot", "tip"].map((kind) => mine.find((d) => d.kind === kind)?.at);
-    if (pivot && tip) stroke([pivot, tip], ink, 2);
+    if (pivot && tip && steady.some((d) => d.part === p.id)) stroke([pivot, tip], ink, 2);
     if (p.limb) stroke([mine[0].at, world(`${p.id.replace("#", "1")}:lower`), world(p.limb.to.replace("#", "1"))], ink, 2);
     if (p.hose) {
       const line = mine.filter((d) => d.kind === "hose").map((d) => d.at);
@@ -248,12 +266,15 @@ function paintJoints() {
       if (p.id === own) line.forEach((at, k) => k % 3 && stroke([at, line[k % 3 === 1 ? k - 1 : k + 1]], ink, 1));
     }
   }
-  const lit = under ? together(under, dots) : [];
+  const lit = drag ? dots.filter((d) => drag!.group.some((g) => g.part === d.part && g.kind === d.kind && g.point === d.point)) : under ? together(under, dots) : [];
   for (const d of steady) {
     const size = (lit.includes(d) ? 7 : 5) / scale;
     ctx.globalAlpha = own && d.part !== own && !lit.includes(d) ? 0.4 : 1;
     ctx.beginPath();
-    if (steers(d)) ctx.rect(d.at[0] - size * 0.8, d.at[1] - size * 0.8, size * 1.6, size * 1.6);
+    if (d.kind === "elbow") {
+      for (const [dx, dy] of [[0, -1.5], [1.5, 0], [0, 1.5], [-1.5, 0]]) ctx.lineTo(d.at[0] + dx * size, d.at[1] + dy * size);
+      ctx.closePath();
+    } else if (steers(d)) ctx.rect(d.at[0] - size * 0.8, d.at[1] - size * 0.8, size * 1.6, size * 1.6);
     else ctx.arc(...d.at, size, 0, 7);
     ctx.fillStyle = d.part === own || lit.includes(d) ? BLUE : "#ffffff";
     ctx.strokeStyle = d.part === own || lit.includes(d) ? "#ffffff" : "#262b33";
@@ -263,7 +284,7 @@ function paintJoints() {
   }
   ctx.globalAlpha = 1;
   if (!under) return;
-  const names = [...new Set(lit.map((d) => d.part))].join(", ");
+  const names = under.kind === "elbow" ? `${under.part} bends here` : [...new Set(lit.map((d) => d.part))].join(", ");
   ctx.font = `600 ${13 / scale}px system-ui, sans-serif`;
   const wide = ctx.measureText(names).width;
   const left = Math.min(under.at[0] + 14 / scale, close[0] + close[2] - wide);
@@ -312,7 +333,7 @@ function paint() {
 }
 
 /** Where the pointer is on the character. */
-function pointed(event: PointerEvent, on = canvas): [number, number] {
+function pointed(event: MouseEvent, on = canvas): [number, number] {
   const box = on.getBoundingClientRect();
   const { scale, x, y } = placement(on);
   return [(event.clientX - box.left - x) / scale, (event.clientY - box.top - y) / scale];
@@ -327,7 +348,7 @@ function jointsAt([x, y]: [number, number], favor = 0): Joint[] {
   const { scale } = placement(bench);
   const far = (d: Joint) => Math.hypot(d.at[0] - x, d.at[1] - y);
   const rank = (d: Joint) => far(d) * scale - (d.part === own ? favor : 0);
-  return dots.filter((d) => (!steers(d) || d.part === own) && far(d) * scale < 12).sort((a, b) => rank(a) - rank(b));
+  return onShow().filter((d) => far(d) * scale < 12).sort((a, b) => rank(a) - rank(b));
 }
 
 /** The entry in the file that the selected part comes from. */
@@ -336,19 +357,30 @@ const chosen = () => (part && source.parts[origin(part)]?.id) || "";
 function select(id: string) {
   part = id;
   beat = -1;
-  dots = joints(source, rest, chosen());
+  dots = placed();
   render();
+}
+
+/** The arm or leg that a drawing bends with, if it is one. Clicking a sleeve is after the arm, and clicking again after the sleeve. */
+function carrier(id: string): string | undefined {
+  const { bones = [] } = source.parts[origin(id)];
+  const limbs = new Set((Array.isArray(bones) ? bones : Object.keys(bones)).map(owner).filter((b) => source.parts.some((p) => p.id === b && (p.hose || p.limb))));
+  return limbs.size === 1 ? [...limbs][0] : undefined;
 }
 
 bench.addEventListener("pointerdown", (event) => {
   if (!doc || drag) return;
   const at = pointed(event, bench);
   under = jointAt(at);
-  if (!under) return select(doc.parts[rest.partAt(...at)]?.id ?? "");
+  if (!under) {
+    pan = { from: [event.clientX, event.clientY], view: close, moved: false };
+    bench.setPointerCapture(event.pointerId);
+    return;
+  }
   // Where joints crowd, such as both arms of someone seen from the side, each click goes on to the next part.
   const here = [...new Set(jointsAt(at).filter((d) => !steers(d)).map((d) => d.part))];
   const turn = here.indexOf(chosen());
-  drag = { group: together(under, dots), from: at, edits: [], next: turn >= 0 ? here[(turn + 1) % here.length] : undefined };
+  drag = { group: event.altKey ? [under] : together(under, dots), from: at, edits: [], next: turn >= 0 ? here[(turn + 1) % here.length] : undefined };
   dragging = true;
   bench.setPointerCapture(event.pointerId);
   // Of several parts that share the joint, the one that was selected stays so.
@@ -357,6 +389,15 @@ bench.addEventListener("pointerdown", (event) => {
 });
 bench.addEventListener("pointermove", (event) => {
   if (!doc) return;
+  if (pan) {
+    const [dx, dy] = [event.clientX - pan.from[0], event.clientY - pan.from[1]];
+    if (!pan.moved && Math.hypot(dx, dy) < 4) return;
+    pan.moved = zoomed = true;
+    const { scale } = placement(bench);
+    close = [pan.view[0] - dx / scale, pan.view[1] - dy / scale, pan.view[2], pan.view[3]];
+    renderZoom();
+    return;
+  }
   const at = pointed(event, bench);
   if (!drag) under = jointAt(at);
   // A click is not a move.
@@ -366,7 +407,17 @@ bench.addEventListener("pointermove", (event) => {
 bench.addEventListener("pointerleave", () => {
   if (!drag) under = undefined;
 });
-bench.addEventListener("lostpointercapture", () => {
+bench.addEventListener("lostpointercapture", (event) => {
+  if (pan) {
+    const { moved: went } = pan;
+    pan = null;
+    if (!went) {
+      const hit = doc.parts[rest.partAt(...pointed(event, bench))]?.id ?? "";
+      const limb = hit && carrier(hit);
+      select(limb && limb !== chosen() ? limb : hit);
+    }
+    return;
+  }
   if (!drag) return;
   const { group, from, to, edits, next } = drag;
   drag = null;
@@ -379,6 +430,25 @@ bench.addEventListener("lostpointercapture", () => {
     void refresh();
   }
 });
+/** Zooms the drawing at rest around a point that stays where it is. */
+function zoom(by: number, [x, y]: [number, number] = [close[0] + close[2] / 2, close[1] + close[3] / 2]) {
+  const whole = closeUp();
+  const next = Math.min(whole[2], Math.max(whole[2] / 20, close[2] / by));
+  const k = next / close[2];
+  zoomed = next < whole[2];
+  close = zoomed ? [x - (x - close[0]) * k, y - (y - close[1]) * k, close[2] * k, close[3] * k] : whole;
+  renderZoom();
+}
+function renderZoom() {
+  $("#fit").hidden = !zoomed;
+}
+bench.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  if (doc && !drag && !pan) zoom(Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.002)), pointed(event, bench));
+}, { passive: false });
+$("#closer").addEventListener("click", () => zoom(1.5));
+$("#fit").addEventListener("click", () => zoom(0));
+
 addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || !drag) return;
   drag = null;
@@ -648,6 +718,7 @@ function partPanel(): HTMLElement {
     parents.forEach((id, n) => line.append(n ? ", then " : "", el("button", { class: "link", onclick: () => select(id) }, id)));
     section.append(line);
   }
+  if (rigging) section.append(el("p", { class: "hint" }, "This moves the whole part, with its joints and everything on it:"));
   section.append(
     slider("Move across", path, ox, -100, 100, 1, (v) => [v, source.parts[i].offset?.[1] ?? 0]),
     slider("Move down", path, oy, -100, 100, 1, (v) => [source.parts[i].offset?.[0] ?? 0, v]),
@@ -656,16 +727,41 @@ function partPanel(): HTMLElement {
   return section;
 }
 
-const JOINTS = { pivot: "Turns around", tip: "Far end", from: "Starts at", hose: "Curve" };
+/** Chooses what a part hangs on. It can't be anything that hangs on the part itself. */
+function attachment(i: number, p: SourcePart): HTMLElement {
+  const inside = (id?: string): boolean => !!id && (owner(id) === p.id || inside(source.parts.find((q) => q.id === owner(id))?.parent));
+  const ids = source.parts.filter((q) => !q.limb && !inside(q.id)).map((q) => q.id);
+  const now = p.parent ?? "";
+  const select = el("select", { ariaLabel: "Moves with", onchange: () => send("/edit", [{ path: ["parts", i, "parent"], value: select.value || undefined }]) },
+    ...["", ...(now && !ids.includes(now) ? [now] : []), ...ids].map((id) => el("option", { value: id }, id || "nothing")));
+  select.value = now;
+  return el("div", { class: "row" }, el("span", {}, "Moves with"), select);
+}
+
+/** How a part swings by itself after what it hangs on. */
+function swing(i: number, p: SourcePart): HTMLElement[] {
+  const path: Path = ["parts", i, "jiggle"];
+  const box = el("input", { type: "checkbox", ariaLabel: "Swings", checked: !!p.jiggle, onchange: () => send("/edit", [{ path, value: box.checked || undefined }]) });
+  const toggle = el("label", { class: "row" }, el("span", {}, "Swings"), box);
+  if (!p.jiggle) return [toggle];
+  const now = { ...(p.hose ? HOSE_JIGGLE : JIGGLE), ...(p.jiggle === true ? {} : p.jiggle) };
+  const row = (label: string, key: keyof typeof now, max: number, step: number) => (p.jiggle === true
+    ? slider(label, path, now[key], 0, max, step, (v) => ({ [key]: v }))
+    : slider(label, [...path, key], now[key], 0, max, step));
+  return [toggle, row("How much", "amount", 1, 0.01), row("At most", "limit", 90, 1), row("Stiffness", "stiffness", 500, 5), row("Damping", "damping", 40, 0.5)];
+}
+
+const JOINTS = { pivot: "Turns around", tip: "Far end", from: "Starts at", hose: "Curve", elbow: "Bends at" };
 
 /** The joints of the selected part in numbers, and how its shape bends. */
 function rigPanel(): HTMLElement {
   const i = origin(part);
   const p = source.parts[i];
   const section = el("section", {}, el("h2", {}, "Joints"));
-  const own = dots.filter((d) => d.part === p.id);
+  const all = dots.filter((d) => d.part === p.id);
+  const own = all.filter((d) => d.kind !== "elbow");
   for (const d of own) {
-    const name = d.kind !== "hose" ? JOINTS[d.kind] : d.point === 0 ? "Starts at" : d.point === d.line.length / 2 - 1 ? "Ends at" : steers(d) ? "Curve" : "Passes";
+    const name = d.kind !== "hose" ? JOINTS[d.kind] : d.point === 0 ? "Starts at" : d.point === d.line.length / 2 - 1 ? "Ends at" : d.point % 3 === 1 ? "Curve after" : d.point % 3 === 2 ? "Curve before" : "Passes";
     const field = (axis: 0 | 1) => {
       const input = el("input", { type: "number", step: "1", value: String(Math.round(d.own[axis] * 10) / 10), ariaLabel: `${name} ${d.point || ""} ${axis ? "down" : "across"}` });
       input.addEventListener("change", () => {
@@ -685,7 +781,14 @@ function rigPanel(): HTMLElement {
     ids.forEach((id, n) => line.append(n ? ", " : "", el("button", { class: "link", onclick: () => select(id) }, id)));
     return line;
   };
-  if (along.length) section.append(links("Shares a joint with ", along));
+  if (along.length) section.append(links("Shares a joint with ", along), el("p", { class: "hint" }, "Hold Option or Alt while dragging to move this one alone."));
+  if (p.hose) {
+    if (all.length > own.length) section.append(slider(JOINTS.elbow, ["parts", i, "hose", "bend"], p.hose.bend ?? 0.5, 0, 1, 0.01));
+    section.append(slider("Softness", ["parts", i, "hose", "soft"], softness(source, remote.libraries, p), 0, 1, 0.01));
+  }
+  if (p.limb) section.append(links("Ends at ", [p.limb.to]));
+  const other = matched(source, dots, p.id);
+  if (other.length) section.append(el("button", { class: "copy", onclick: () => send("/edit", other) }, "Match the other side"));
   if (p.limb?.bend !== 0 && p.limb) section.append(el("button", { class: "copy", onclick: () => send("/edit", flipped(source, p.id)) }, "Bend the other way"));
   if (p.bones) {
     const shares: Record<string, number> = Array.isArray(p.bones) ? Object.fromEntries(p.bones.map((id) => [id, 1])) : p.bones;
@@ -701,6 +804,8 @@ function rigPanel(): HTMLElement {
     }
   }
   if (section.childElementCount === 1) section.append(el("p", { class: "hint" }, "It has none of its own and moves with what it is attached to."));
+  section.append(attachment(i, p));
+  if (p.jiggle || p.hose || (p.pivot && p.tip)) section.append(...swing(i, p));
   return section;
 }
 
@@ -709,11 +814,17 @@ function renderPanel() {
   if (message) sections.push(el("p", { class: "error", role: "alert" } as never, message));
   if (rigging) {
     if (part) sections.push(partPanel(), rigPanel());
-    else sections.push(el("p", { class: "hint" }, "Drag a joint on the left and see on the right how it moves. Click a part to see its joints in numbers."));
+    else sections.push(el("p", { class: "hint" }, "Drag a joint on the left and see on the right how it moves. Click a part to see its joints in numbers. Scroll to zoom in, which also shows the joints inside the head, and drag beside the joints to move the view. L and R are the left and right of the picture."));
+    const odd = uneven(dots, close[3]);
+    if (odd.length) {
+      const line = el("p", {}, "Look at these first. They are not where the other side or the middle says: ");
+      odd.forEach((id, n) => line.append(n ? ", " : "", el("button", { class: "link", onclick: () => select(id) }, id)));
+      sections.push(el("section", {}, el("h2", {}, "May be wrong"), line));
+    }
   }
   if (view !== LIVE) {
     const borrowed = !source.motions?.[view];
-    if (borrowed) {
+    if (borrowed && !rigging) {
       sections.push(el("section", {}, el("p", { class: "hint" }, "This motion is shared between characters. Give this one its own copy to change it."),
         el("button", { class: "copy", onclick: () => {
           beat = Math.max(0, beat);
