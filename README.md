@@ -16,7 +16,7 @@ It's early: version 0.0.1, not published to npm yet, and the format may still ch
 
 ## Try it
 
-You need Node 22.18 or later.
+You need Node 22.18 or later, and a clone of this repository.
 
 ```sh
 npm install
@@ -24,6 +24,8 @@ npm run build
 npm link                                    # puts `zani` on your path
 zani preview examples/gami/gami.motion.json
 ```
+
+Installed in another project, it is `npx zani`, and brings only the examples that the skill points to: `node_modules/zani/examples/fox` and its neighbors.
 
 Then give your agent the skill in [skill/SKILL.md](skill/SKILL.md). It holds the workflow, the whole format and what good motion looks like. [skill/characters.md](skill/characters.md) covers people and animals, and [skill/art.md](skill/art.md) how to draw things that can move. For Claude Code:
 
@@ -46,7 +48,7 @@ mkdir -p ~/.claude/skills && ln -s "$PWD/skill" ~/.claude/skills/zani
 | `zani notes file` | Lists their notes |
 | `zani build file` | Compiles for the players |
 | `zani verbs` | Lists the motion verbs |
-| `zani moves` | Lists the moves a character can borrow |
+| `zani moves` | Lists the moves a character can borrow. `zani moves biped wave` shows one in full, and `zani moves biped body` a layer with its states |
 
 ## Sprite sheets
 

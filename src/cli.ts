@@ -3,7 +3,7 @@ import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Event } from "./checks.ts";
-import { builtIn, fitted, library, load, readNotes, writeMotion, writeNotes } from "./file.ts";
+import { builtIn, fitted, inline, library, load, readNotes, writeMotion, writeNotes } from "./file.ts";
 import type { Loaded } from "./file.ts";
 import { spritesheet } from "./spritesheet.ts";
 import { film } from "./film.ts";
@@ -47,13 +47,14 @@ const HELP = `zani: character animation that agents can write, see and fix
   zani notes <file> [--done <id>]               Read people's comments, or mark one as dealt with
   zani build <file> [-o file.json]              Compile for the web and Swift players
   zani verbs                                    List the motion verbs
-  zani moves [name] [motion]                    List the moves a character can borrow, what one set brings, or one motion in full
+  zani moves [name] [motion]                    List the moves a character can borrow, what one set brings, or one motion in full.
+                                               So can a layer, with its states and fades, or "drives"
       --fit fox.motion.json  Write that motion in this character's own sizes, to copy into its file and change`;
 
 // Bad flags and unreadable files are the caller's to fix, so say what's wrong without a stack trace.
 process.on("uncaughtException", (error: NodeJS.ErrnoException) => {
   if (!error.code) throw error;
-  fail(error.code === "EEXIST" ? `${error.path} already exists. Pick another name with -o` : error.message);
+  fail(error.code === "EEXIST" ? `${error.path} already exists. Pick another name with -o, or put a new version of its drawing into it with zani import <art.svg> --into ${error.path}` : error.message);
 });
 
 const { values, positionals } = parseArgs({
@@ -107,7 +108,14 @@ if (values.help || !command) {
   for (const name of file ? [file] : builtIn()) {
     const { motions = {}, inputs = {}, layers = {}, drives = [], taps = {} } = library(name);
     if (detail) {
-      if (!motions[detail]) fail(`"${name}" has no motion called "${detail}". It has: ${Object.keys(motions).join(", ")}`);
+      const layer = layers[detail];
+      if (detail === "drives") console.log(`"drives": [\n${drives.map((d) => `  ${inline(d)}`).join(",\n")}\n]`);
+      else if (!motions[detail] && !layer) fail(`"${name}" has no motion or layer called "${detail}". Its motions: ${Object.keys(motions).join(", ")}. Its layers: ${Object.keys(layers).join(", ")}. "drives" shows what its inputs move`);
+      if (layer) {
+        const { states = {}, ...rest } = layer;
+        console.log(`// The layer:\n"${detail}": {\n${Object.entries(rest).map(([key, v]) => `  "${key}": ${inline(v)},\n`).join("")}  "states": {\n${Object.entries(states).map(([id, state]) => `    "${id}": ${inline(state)}`).join(",\n")}\n  }\n}`);
+      }
+      if (!motions[detail]) continue;
       let motion = motions[detail];
       if (values.fit) {
         const own = load(readFileSync(values.fit, "utf8"), false, values.fit);
