@@ -53,7 +53,8 @@ export function film(doc: Doc, options: FilmOptions): Buffer {
   const tracked = trail.map((id) => doc.parts.findIndex((p) => p.id === id));
   const dots: number[][] = tracked.map(() => []);
   const scale = width / doc.size[0];
-  const [cellW, cellH] = [width, Math.round(doc.size[1] * scale) + 26];
+  const head = events.length || sent.length || doc.motions.some((m) => m.events) ? 42 : 26;
+  const [cellW, cellH] = [width, Math.round(doc.size[1] * scale) + head];
   const columns = Math.min(frames, 6);
   const gap = 6;
   const sheet = createCanvas(columns * (cellW + gap) + gap, Math.ceil(frames / columns) * (cellH + gap) + gap);
@@ -85,7 +86,7 @@ export function film(doc: Doc, options: FilmOptions): Buffer {
       ctx.fillText(sent.join(", "), x + 7, y + 34, cellW - 14);
       sent = [];
     }
-    ctx.translate(x, y + 26);
+    ctx.translate(x, y + head);
     ctx.scale(scale, scale);
     draw(ctx, player);
     dots.forEach((path, t) => {
