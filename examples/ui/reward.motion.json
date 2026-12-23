@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "name": "Reward",
+  "size": [240, 220],
+  "colors": { "ink": "#1d2433", "paper": "#ffffff", "sun": "#ffc21a", "edge": "#e08a00", "pink": "#ff6b8a", "sky": "#4f8cff", "gain": "#b3261e" },
+  "parts": [
+    { "id": "all", "pivot": [120, 120] },
+    { "id": "spark1", "parent": "all", "opacity": 0, "route": { "path": "M132.9 44.6L145.1 15.0" }, "shape": { "ellipse": [132.9, 44.6, 5, 5] }, "fill": "$sun" },
+    { "id": "spark2", "parent": "all", "opacity": 0, "route": { "path": "M151.4 62.9L180.9 50.6" }, "shape": { "ellipse": [151.4, 62.9, 5, 5] }, "fill": "$pink" },
+    { "id": "spark3", "parent": "all", "opacity": 0, "route": { "path": "M151.4 88.9L181.0 101.1" }, "shape": { "ellipse": [151.4, 88.9, 5, 5] }, "fill": "$sky" },
+    { "id": "spark4", "parent": "all", "opacity": 0, "route": { "path": "M133.1 107.4L145.4 136.9" }, "shape": { "ellipse": [133.1, 107.4, 5, 5] }, "fill": "$sun" },
+    { "id": "spark5", "parent": "all", "opacity": 0, "route": { "path": "M107.1 107.4L94.9 137.0" }, "shape": { "ellipse": [107.1, 107.4, 5, 5] }, "fill": "$pink" },
+    { "id": "spark6", "parent": "all", "opacity": 0, "route": { "path": "M88.6 89.1L59.1 101.4" }, "shape": { "ellipse": [88.6, 89.1, 5, 5] }, "fill": "$sky" },
+    { "id": "spark7", "parent": "all", "opacity": 0, "route": { "path": "M88.6 63.1L59.0 50.9" }, "shape": { "ellipse": [88.6, 63.1, 5, 5] }, "fill": "$sun" },
+    { "id": "spark8", "parent": "all", "opacity": 0, "route": { "path": "M106.9 44.6L94.6 15.1" }, "shape": { "ellipse": [106.9, 44.6, 5, 5] }, "fill": "$pink" },
+    { "id": "star", "parent": "all", "pivot": [120, 78], "shape": "M120.0 44.0L130.0 64.2L152.3 67.5L136.2 83.3L140.0 105.5L120.0 95.0L100.0 105.5L103.8 83.3L87.7 67.5L110.0 64.2Z", "fill": "$sun", "stroke": { "color": "$edge", "width": 7 } },
+    { "id": "shine", "parent": "star", "shape": "M108 72Q112 62 118 58", "stroke": { "color": "#ffffffcc", "width": 5 } },
+    { "id": "pill", "parent": "all", "shape": { "rect": [50, 130, 140, 42, 21] }, "fill": "$ink" },
+    // The app sets "points", and the number rolls to it.
+    { "id": "total", "parent": "pill", "text": { "value": "{number} XP", "at": [120, 151], "size": 22, "width": 116 }, "fill": "$paper" },
+    // Words come from the app too, already in the person's language. Long ones shrink to the width.
+    { "id": "label", "parent": "all", "text": { "value": "{label}", "at": [120, 194], "size": 18, "width": 200 }, "fill": "$ink" },
+    { "id": "gain", "parent": "all", "opacity": 0, "text": { "value": "+{gain}", "at": [196, 104], "size": 26, "weight": 800 }, "fill": "$gain" }
+  ],
+  "inputs": { "points": 1200, "gain": 50, "label": "Nice work!", "earn": "trigger" },
+  "motions": {
+    "earn": {
+      "beats": [
+        { "pose": { "star.scale": 0.8, "star.rotate": -14 }, "for": 0.14 },
+        { "pose": { "star.scale": 1.18, "star.rotate": 10 }, "for": 0.16, "ease": "out" },
+        { "do": "pop", "part": "gain", "at": 0.24, "for": 0.3 },
+        { "pose": { "spark#.opacity": 1 }, "at": 0.2, "for": 0.05 },
+        { "pose": { "spark#.travel": 1 }, "at": 0.2, "for": 0.5, "ease": "out" },
+        { "pose": { "spark#.scale": 0, "spark#.opacity": 0 }, "at": 0.45, "for": 0.25 },
+        { "pose": { "star.scale": 1, "star.rotate": 0 }, "at": 0.3, "for": 0.6, "ease": { "spring": 2 } },
+        { "do": "pulse", "part": "pill", "at": 0.34, "for": 0.4 },
+        { "pose": { "gain.y": -24, "gain.opacity": 0 }, "at": 1.0, "for": 0.4, "ease": "in" }
+      ]
+    }
+  },
+  "layers": { "main": { "start": "rest", "states": { "rest": { "on": { "earn": "earn" } }, "earn": { "motion": "earn", "then": "rest", "fade": 0.2, "on": { "earn": "earn" } } } } },
+  "drives": [{ "input": "points", "move": "total.number", "from": [0, 100000], "to": [0, 100000], "smooth": 0.7 }],
+  "taps": { "all": "earn" }
+}

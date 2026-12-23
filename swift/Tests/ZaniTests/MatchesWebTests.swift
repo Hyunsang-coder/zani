@@ -15,11 +15,39 @@ final class MatchesWebTests: XCTestCase {
     func testControls() throws { try replay("controls") }
     func testRoutes() throws { try replay("routes") }
     func testLines() throws { try replay("lines") }
+    func testWords() throws { try replay("words") }
     func testOpened() throws { try replay("opened") }
 
     func testNewerFormatIsRefused() {
         let text = #"{"format":2,"name":"","size":[1,1],"parts":[],"order":[],"limbs":[],"slots":[],"motions":[],"inputs":[],"layers":[],"drives":[],"taps":[]}"#
         XCTAssertThrowsError(try ZaniDoc(data: Data(text.utf8)))
+    }
+
+    /// Fonts differ between platforms, so this checks where the ink is instead of comparing pictures.
+    func testTextSitsAroundItsPoint() throws {
+        let text = { (align: String, width: String) in
+            ##"{"format":1,"name":"","size":[200,100],"parts":[{"id":"t","parent":-1,"x":100,"y":50,"opacity":1,"fill":{"color":"#000000"},"text":{"words":["HHHH"],"at":[0,0],"size":40,"weight":700,"align":"\##(align)","decimals":0\##(width)}}],"order":[0],"limbs":[],"slots":[],"motions":[],"inputs":[],"layers":[],"drives":[],"taps":[]}"##
+        }
+        func ink(_ json: String) throws -> CGRect {
+            let player = ZaniPlayer(try ZaniDoc(data: Data(json.utf8)))
+            let data = try pixels(200, 100) { context in
+                context.translateBy(x: 0, y: 100)
+                context.scaleBy(x: 1, y: -1)
+                player.draw(in: context)
+            }
+            let dark = (0..<200 * 100).filter { data[$0 * 4] < 128 }.map { (x: $0 % 200, y: $0 / 200) }
+            let (x, y) = (dark.map(\.x), dark.map(\.y))
+            return CGRect(x: x.min()!, y: y.min()!, width: x.max()! + 1 - x.min()!, height: y.max()! + 1 - y.min()!)
+        }
+        let middle = try ink(text("center", ""))
+        XCTAssertEqual(middle.midX, 100, accuracy: 1)
+        XCTAssertEqual(middle.midY, 50, accuracy: 1)
+        XCTAssertEqual(middle.height, 40 * 0.7, accuracy: 2)
+        XCTAssertEqual(try ink(text("left", "")).minX, 100, accuracy: 5)
+        XCTAssertEqual(try ink(text("right", "")).maxX, 100, accuracy: 5)
+        let narrow = try ink(text("center", #","width":50"#))
+        XCTAssertEqual(narrow.width, 50, accuracy: 5)
+        XCTAssertEqual(narrow.midY, 50, accuracy: 1)
     }
 
     private struct Expected: Decodable {
@@ -29,14 +57,27 @@ final class MatchesWebTests: XCTestCase {
             let name: String?
             let at: [Double]?
             let value: Double?
+            let words: String?
+            enum CodingKeys: CodingKey { case tick, action, name, at, value }
+            init(from decoder: Decoder) throws {
+                let box = try decoder.container(keyedBy: CodingKeys.self)
+                tick = try box.decode(Int.self, forKey: .tick)
+                action = try box.decode(String.self, forKey: .action)
+                name = try box.decodeIfPresent(String.self, forKey: .name)
+                at = try box.decodeIfPresent([Double].self, forKey: .at)
+                words = try? box.decode(String.self, forKey: .value)
+                value = try? box.decode(Double.self, forKey: .value)
+            }
         }
         struct Look: Decodable {
             let tick: Int
             let states: [String]
             let alpha: [Double]
             let outlines: [[[Double]]]
+            let words: [String]?
         }
         let inputs: [String: Double]?
+        let texts: [String: String]?
         let steps: [Step]
         let looks: [Look]
         let events: [String]
@@ -45,7 +86,7 @@ final class MatchesWebTests: XCTestCase {
     private func replay(_ name: String) throws {
         let doc = try ZaniDoc(contentsOf: fixture("\(name).json"))
         let expected = try JSONDecoder().decode(Expected.self, from: Data(contentsOf: fixture("\(name).expected.json")))
-        let player = ZaniPlayer(doc, inputs: expected.inputs ?? [:])
+        let player = ZaniPlayer(doc, inputs: expected.inputs ?? [:], texts: expected.texts ?? [:])
         var events: [String] = []
         player.onEvent = { [unowned player] in events.append("\($0) \(player.ticks)") }
         player.onChange = { [unowned player] in events.append("\($0)=\(String(format: "%.1f", $1)) \(player.ticks)") }
@@ -54,7 +95,8 @@ final class MatchesWebTests: XCTestCase {
             while player.ticks < step.tick { player.step() }
             switch step.action {
             case "fire": player.fire(step.name!)
-            case "set": player.set(step.name!, step.value!)
+            case "set":
+                if let words = step.words { player.set(step.name!, words) } else { player.set(step.name!, step.value!) }
             case "reduce": player.reduced = true
             case "tap": XCTAssertTrue(player.tap(at: CGPoint(x: step.at![0], y: step.at![1])))
             default: try compare(player, looks.next()!, name)
@@ -73,6 +115,10 @@ final class MatchesWebTests: XCTestCase {
             XCTAssertEqual(player.outline(i).map(\.count), outline.map(\.count), place)
         }
         XCTAssertLessThan(worst, 0.001, "\(place): outlines differ by \(worst) units")
+        if let words = look.words {
+            XCTAssertEqual(player.doc.parts.indices.map(player.words), words, place)
+            return
+        }
 
         let (width, height) = (Int(player.doc.size[0]), Int(player.doc.size[1]))
         let mine = try pixels(width, height) { context in

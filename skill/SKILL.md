@@ -70,6 +70,7 @@ Comments are allowed. All coordinates are canvas coordinates in the rest pose, y
 | `offset` | Nudges the part and its children without redrawing |
 | `opacity` | 0 to 1. A parent's passes on to its children. To hide a part, use the same property at rest and at the end of its motions: one that starts at opacity 0 and ends at scale 0 flashes up when both fade back |
 | `evenOdd` | `true` cuts holes where a path overlaps itself |
+| `text` | One line of words instead of a `shape`: see [Words and numbers](#words-and-numbers) |
 | `clip` | Shows only what falls inside another part's shape, such as a tongue in a mouth. The other part needs no `fill` if it is only there for this. It holds for children too: to keep a whole scene inside a rounded panel, give the group its parts hang on a `clip` |
 | `mirror` | For symmetrical drawings, draw only the left half. `"twin"` adds a second part on the other side: `armL` gets an `armR`. `"join"` adds the other half to the same part, for things that always move together. The mirror stands at `axis`, a field beside `size`; default: the middle |
 | `morphs` | Named alternative shapes. They need the same path commands in the same order as `shape`. For a smooth change, keep the handles on both sides of each smooth point equally long in both |
@@ -83,11 +84,26 @@ Comments are allowed. All coordinates are canvas coordinates in the rest pose, y
 
 Set up a standing character like this: `root` with its pivot on the floor, `body` in `root` with its pivot low down, feet in `root` (so they stay planted when the body squashes), face and arms in `body`, legs as limbs in `body` that reach `to` each foot. If a knee or elbow bends the wrong way, flip `bend`.
 
+### Words and numbers
+
+```jsonc
+{ "id": "total", "text": { "value": "{number} XP", "at": [120, 151], "size": 22, "width": 116 }, "fill": "$paper" },
+{ "id": "label", "text": { "value": "{label}", "at": [120, 194], "size": 18, "width": 200 }, "fill": "$ink" }
+```
+
+One line, in one color. `at` is where it goes, with y halfway up the capitals: give it the centre of a button or a ring and it sits in the middle. Also `weight` (100 to 900, default 700), `align` (`"left"`, `"center"`, `"right"`), `decimals` and `font`, a family the app has loaded. The default is the device's own font, which writes every language and looks a little different on each platform.
+
+- `{number}` is the part's own number. Count with `"pose": { "total.number": 50 }`, or have it roll to whatever the app sets: `{ "input": "points", "move": "total.number", "from": [0, 100000], "to": [0, 100000], "smooth": 0.7 }`. Changing back to a state that doesn't mention it takes it back to 0, so stay in the state or hide the text first. `settle` leaves it alone.
+- `{name}` is an input: a number as it is, or words. `"inputs": { "label": "Nice work!" }` declares words, and the app sets them: `set("label", "...")`.
+- Words belong to the app, in the person's language. Write only a stand-in here, and give the text a `width`: anything longer shrinks to fit. Film the longest one you expect with `--play "0:label=..."`.
+- Numbers get the separators of the device's language. For a year, or anything else that shouldn't have them, use words.
+- Taps go through a text to what is behind it.
+
 ### Motions
 
 A motion is a list of beats that play one after another. A beat has a verb (`do`), a `pose`, or both.
 
-- `pose`: values to reach, as `"part.property": value`. Properties are `x`, `y` (distance from rest), `rotate` (degrees, clockwise), `scaleX`, `scaleY`, `scale` (1 is rest), `opacity`, any morph name (0 to 1), `fill` and `stroke` (a color: `"disc.fill": "$done"`), and `start` and `end`, which cut a stroke short (0 is its first point, 1 its last; an ellipse starts at the top and runs clockwise). A part with a `route` also has `travel`: how far along it is, from 0 to 1. Values are measured from rest, not from the previous beat.
+- `pose`: values to reach, as `"part.property": value`. Properties are `x`, `y` (distance from rest), `rotate` (degrees, clockwise), `scaleX`, `scaleY`, `scale` (1 is rest), `opacity`, any morph name (0 to 1), `fill` and `stroke` (a color: `"disc.fill": "$done"`), and `start` and `end`, which cut a stroke short (0 is its first point, 1 its last; an ellipse starts at the top and runs clockwise). A part with a `route` also has `travel`: how far along it is, from 0 to 1. A text with `{number}` has `number`. Values are measured from rest, not from the previous beat.
 - `*` in a name means both sides: `"arm*.rotate": 20` lifts both arms outwards, because the right side is mirrored.
 - `#` in a name means every number: `"dot#.y": -8` moves `dot1`, `dot2`, `dot3` and so on. With `"stagger": 0.1` on the beat they take turns, 0.1 seconds apart in the order of their numbers, and the next beat waits for the last one. Below 0, the last goes first.
 - `for`: seconds. `at`: start time, to overlap an earlier beat.
@@ -127,7 +143,7 @@ Every verb except `jump`, `settle` and `hold` takes `"part": "name"` to act on s
 
 ### Reacting
 
-- `inputs`: `"trigger"`, or a starting value (`false`, `0`).
+- `inputs`: `"trigger"`, or a starting value (`false`, `0`, or words for a [text](#words-and-numbers)).
 - `layers` run at the same time and add up, so keep blinking in its own layer and it carries on through a jump. Each has a `start` state and `states`.
 - A state plays a `motion`, moves on to `then` when it ends, and leaves early by `on: {"trigger": "state"}` or `when: [{"input": "happy", "is": true, "to": "smile"}]` (`above` and `below` work for numbers). `on` and `when` beside `states` work from any state.
 - A motion that has ended holds its last pose until the state changes. A state without a `motion` does nothing but wait.
@@ -195,4 +211,4 @@ dot.onEvent = { name in if name == "land" { playThud() } }
 dot.onChange = { input, value in if input == "on" { save(value == 1) } }
 ```
 
-Both handle taps from `taps` and reduced motion by themselves. There is no text or bitmap inside an animation: let the app put its own text over or beside it, so that it stays readable, translated and accessible.
+Both handle taps from `taps` and reduced motion by themselves. Screen readers see one picture, so give the canvas or view a label that says what it shows, [words](#words-and-numbers) included, and change it when they do. There are no bitmaps inside an animation.

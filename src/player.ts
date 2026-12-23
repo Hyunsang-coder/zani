@@ -1,4 +1,4 @@
-import { END, isScale, MORPH, OPACITY, ROTATE, SCALE_X, SCALE_Y, START, TRAVEL, X, Y } from "./doc.ts";
+import { END, isScale, MORPH, NUMBER, OPACITY, ROTATE, SCALE_X, SCALE_Y, START, TRAVEL, X, Y } from "./doc.ts";
 import type { Doc, Key, Motion, State } from "./doc.ts";
 import { contains, follow, limbCurve, near, shut, trim } from "./path.ts";
 import type { Cut } from "./path.ts";
@@ -73,6 +73,15 @@ interface JiggleRun {
   turnStep: number;
 }
 
+const formats = new Map<number, Intl.NumberFormat>();
+
+/** Writes a number the way the device's language does. */
+function digits(value: number, decimals: number): string {
+  if (!formats.has(decimals)) formats.set(decimals, new Intl.NumberFormat(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }));
+  // Adding 0 turns -0 into 0.
+  return formats.get(decimals)!.format(Math.floor(value * 10 ** decimals + 0.5) / 10 ** decimals + 0);
+}
+
 /** After a full turn a part looks the way it did before, so there is nothing to turn back. */
 const unwound = (gap: number, prop: number) => (prop === 2 && Math.abs(gap) > 270 ? gap - 360 * Math.round(gap / 360) : gap);
 
@@ -92,6 +101,7 @@ export class Player {
   reduced = false;
 
   private inputs = new Map<string, number>();
+  private texts = new Map<string, string>();
   private fired = new Set<string>();
   private layers: LayerRun[];
   private jiggles: JiggleRun[] = [];
@@ -104,14 +114,14 @@ export class Player {
   private debt = 0;
 
   /** `inputs` are values that hold from the start: everything is where they lead to, with nothing left to play. */
-  constructor(doc: Doc, inputs: Record<string, number | boolean> = {}) {
+  constructor(doc: Doc, inputs: Record<string, number | boolean | string> = {}) {
     this.doc = doc;
     this.world = new Float64Array(doc.parts.length * 6);
     this.alpha = new Float64Array(doc.parts.length);
     this.stretch = doc.limbs.map(() => 1);
     this.values = doc.slots.map(() => 0);
-    this.props = doc.parts.map((p) => [0, 0, 0, 1, 1, 0, 0, 0, 0, ...(p.morphs ?? []).map(() => 0), ...(p.tints ?? []).map(() => 0)]);
-    for (const input of doc.inputs) this.inputs.set(input.id, input.value);
+    this.props = doc.parts.map((p) => [0, 0, 0, 1, 1, 0, 0, 0, 0, 0, ...(p.morphs ?? []).map(() => 0), ...(p.tints ?? []).map(() => 0)]);
+    for (const { id, value, text } of doc.inputs) this.set(id, text ?? value);
     for (const [input, value] of Object.entries(inputs)) this.set(input, value);
     for (const i of doc.order) {
       const part = doc.parts[i];
@@ -143,8 +153,9 @@ export class Player {
     this.fired.add(trigger);
   }
 
-  set(input: string, value: number | boolean) {
-    this.inputs.set(input, Number(value));
+  set(input: string, value: number | boolean | string) {
+    if (typeof value === "string") this.texts.set(input, value);
+    else this.inputs.set(input, Number(value));
   }
 
   get(input: string): number {
@@ -236,6 +247,13 @@ export class Player {
       }
       return pts;
     });
+  }
+
+  /** What a text part says now. */
+  words(i: number): string {
+    const { words, decimals } = this.doc.parts[i].text!;
+    const said = (name: string) => (name === "number" ? digits(this.props[i][NUMBER], decimals) : this.texts.get(name) ?? digits(this.get(name), decimals));
+    return words.map((word, k) => (k % 2 ? said(word) : word)).join("");
   }
 
   /** How wide a part's stroke is now, with the scale of the part and its parents. */
@@ -339,8 +357,8 @@ export class Player {
   private enter(run: LayerRun, motion: number, state: number, fade: number) {
     const first = this.pose(run, motion, 0);
     const second = this.pose(run, motion, TICK);
-    // A line that nobody could see has nothing to carry over: it would only leave a dot where it is about to be drawn.
-    const unseen = (slot: number) => { const { part, prop } = this.doc.slots[slot]; return (prop === START || prop === END) && this.alpha[part] <= 0; };
+    // What nobody could see has nothing to carry over: a line would leave a dot where it is about to be drawn, and a count would start from the last one.
+    const unseen = (slot: number) => { const { part, prop } = this.doc.slots[slot]; return (prop === START || prop === END || prop === NUMBER) && this.alpha[part] <= 0; };
     const blends = run.slots.map((slot) => fade > 0 && !this.doc.slots[slot].snap && !unseen(slot) && !this.stills(motion, slot));
     run.gap = run.out.map((v, k) => (blends[k] ? unwound(v - first[k], this.doc.slots[run.slots[k]].prop) : 0));
     run.gapSpeed = run.out.map((v, k) => (blends[k] ? (v - run.before[k] - (second[k] - first[k])) / TICK : 0));

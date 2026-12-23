@@ -8,7 +8,7 @@ import { load } from "../src/file.ts";
 import { Player } from "../src/player.ts";
 import { box, built, figure, gamiText } from "./helpers.ts";
 
-type Step = [tick: number, action: "fire" | "set" | "tap" | "look" | "reduce", name?: string | [number, number], value?: number];
+type Step = [tick: number, action: "fire" | "set" | "tap" | "look" | "reduce", name?: string | [number, number], value?: number | string];
 
 /** The parts of the format the example doesn't use. */
 const extras = built(box({
@@ -156,6 +156,22 @@ const lines = built({
   taps: { scene: "far" },
 });
 
+/** Words from the app, a number that a motion counts, one that an input drives and one shown as it is. */
+const words = built({
+  format: 1, name: "Words", size: [200, 120],
+  parts: [
+    { id: "card", shape: { rect: [10, 10, 180, 100, 16] }, fill: "#ffffff" },
+    { id: "label", parent: "card", text: { value: "{label}!", at: [100, 34], size: 18, width: 150 }, fill: "#1d2433" },
+    { id: "count", parent: "card", text: { value: "+{number}", at: [100, 64], size: 30, weight: 800 }, fill: "#c62536", opacity: 0 },
+    { id: "share", text: { value: "{number}%", at: [20, 96], size: 12, align: "left", decimals: 1 }, fill: "#4a5270" },
+    { id: "lives", text: { value: "x{lives}", at: [180, 96], size: 12, align: "right" }, fill: "#4a5270" },
+  ],
+  inputs: { label: "Level up", lives: 3, done: 0, earn: "trigger" },
+  motions: { earn: { beats: [{ pose: { "count.opacity": 1 }, for: 0.1 }, { pose: { "count.number": 50, "card.scale": 1.1 }, for: 0.5 }, { do: "settle" }] } },
+  layers: { main: { start: "rest", states: { rest: { on: { earn: "earn" } }, earn: { motion: "earn", then: "rest" } } } },
+  drives: [{ input: "done", move: "share.number", from: [0, 1], to: [0, 100] }],
+});
+
 /** Opened on the third tab, and later sent across at once with something hanging on. */
 const opened = built({
   format: 1, name: "Opened", size: [160, 60],
@@ -170,7 +186,7 @@ const opened = built({
   drives: [{ input: "level", move: "bar.scaleX", from: [0, 1], to: [0, 1], smooth: 0.4 }],
 });
 
-const cases: { name: string; doc: Doc; inputs?: Record<string, number>; steps: Step[] }[] = [
+const cases: { name: string; doc: Doc; inputs?: Record<string, number>; texts?: Record<string, string>; steps: Step[] }[] = [
   {
     name: "gami", doc: load(gamiText).doc!,
     steps: [
@@ -218,6 +234,10 @@ const cases: { name: string; doc: Doc; inputs?: Record<string, number>; steps: S
     steps: [[1, "look"], [10, "fire", "go"], [35, "look"], [80, "look"], [81, "tap", [30, 90]], [125, "look"]],
   },
   {
+    name: "words", doc: words, inputs: { lives: 2 }, texts: { label: "레벨 업" },
+    steps: [[0, "look"], [5, "fire", "earn"], [6, "set", "done", 0.456], [40, "look"], [41, "set", "label", "Done"], [90, "look"], [150, "look"], [160, "fire", "earn"], [170, "look"], [175, "reduce"], [176, "fire", "earn"], [180, "look"]],
+  },
+  {
     name: "opened", doc: opened, inputs: { tab: 3, level: 0.7 },
     steps: [[0, "look"], [20, "look"], [21, "set", "tab", 2], [34, "look"], [60, "set", "tab", 1], [64, "look"], [90, "set", "tab", 3], [120, "look"]],
   },
@@ -227,8 +247,8 @@ const round = (v: number) => Number(v.toFixed(4)) + 0;
 
 export function makeFixtures(): Map<string, string | Buffer> {
   const files = new Map<string, string | Buffer>();
-  for (const { name, doc, inputs, steps } of cases) {
-    const player = new Player(doc, inputs);
+  for (const { name, doc, inputs, texts, steps } of cases) {
+    const player = new Player(doc, { ...inputs, ...texts });
     const looks: object[] = [];
     const events: string[] = [];
     player.onEvent = (event) => events.push(`${event} ${player.ticks}`);
@@ -240,7 +260,9 @@ export function makeFixtures(): Map<string, string | Buffer> {
       else if (action === "reduce") player.reduced = true;
       else if (action === "tap") player.tap(...(argument as [number, number]));
       else {
-        looks.push({ tick, states: player.states, alpha: [...player.alpha].map(round), outlines: doc.parts.map((_, i) => player.outline(i).map((c) => c.map(round))) });
+        looks.push({ tick, states: player.states, alpha: [...player.alpha].map(round), outlines: doc.parts.map((_, i) => player.outline(i).map((c) => c.map(round))), words: doc.parts.some((p) => p.text) ? doc.parts.map((p, i) => (p.text ? player.words(i) : "")) : undefined });
+        // The two platforms write in fonts of their own, so there is no picture to compare.
+        if (doc.parts.some((p) => p.text)) continue;
         const canvas = createCanvas(doc.size[0], doc.size[1]);
         const ctx = canvas.getContext("2d");
         ctx.fillStyle = "#ffffff";
@@ -250,7 +272,7 @@ export function makeFixtures(): Map<string, string | Buffer> {
       }
     }
     files.set(`${name}.json`, JSON.stringify(doc));
-    files.set(`${name}.expected.json`, JSON.stringify({ inputs, steps: steps.map(([tick, action, argument, value]) => ({ tick, action, name: typeof argument === "string" ? argument : undefined, at: Array.isArray(argument) ? argument : undefined, value })), looks, events }));
+    files.set(`${name}.expected.json`, JSON.stringify({ inputs, texts, steps: steps.map(([tick, action, argument, value]) => ({ tick, action, name: typeof argument === "string" ? argument : undefined, at: Array.isArray(argument) ? argument : undefined, value })), looks, events }));
   }
   return files;
 }

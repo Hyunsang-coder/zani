@@ -1,8 +1,8 @@
-import { draw } from "../canvas.ts";
+import { draw, textBox } from "../canvas.ts";
 import { compile } from "../compile.ts";
 import type { Doc } from "../doc.ts";
 import type { Note } from "../file.ts";
-import { bounds } from "../path.ts";
+import { bounds, contains } from "../path.ts";
 import { Player, TICK, solo } from "../player.ts";
 import type { Beat, Path, Problem, Source } from "../source.ts";
 import { EASES, VERBS, numbered } from "../verbs.ts";
@@ -173,7 +173,7 @@ function paint() {
   if (selected >= 0) {
     const [px, py] = [player.world[selected * 6 + 4], player.world[selected * 6 + 5]];
     ctx.strokeStyle = BLUE;
-    const outline = player.outline(selected);
+    const outline = doc.parts[selected].text ? textBox(ctx, player, selected) : player.outline(selected);
     if (outline.length) {
       const box = bounds(outline);
       ctx.strokeRect(box.minX - 3, box.minY - 3, box.maxX - box.minX + 6, box.maxY - box.minY + 6);
@@ -211,7 +211,8 @@ canvas.addEventListener("pointerdown", (event) => {
     player.tap(...at);
     return;
   }
-  const hit = doc.parts[player.partAt(...at)]?.id ?? "";
+  const text = doc.parts.findLastIndex((p, i) => p.text && player.alpha[i] > 0.01 && contains(textBox(canvas.getContext("2d")!, player, i), ...at));
+  const hit = doc.parts[Math.max(text, player.partAt(...at))]?.id ?? "";
   if (noting) {
     noting = false;
     draft = { at, part: hit || undefined };
@@ -423,7 +424,7 @@ function beatPanel(): HTMLElement {
     }
     const kind = prop.split(".")[1];
     const far = Math.max(150, Math.round(Math.max(...doc.size) / 2));
-    const [min, max, step] = kind === "rotate" || kind === "curl" ? [-180, 180, 1] : kind === "x" || kind === "y" ? [-far, far, 1] : kind.startsWith("scale") ? [0, 2, 0.01] : [0, 1, 0.01];
+    const [min, max, step] = kind === "rotate" || kind === "curl" ? [-180, 180, 1] : kind === "x" || kind === "y" ? [-far, far, 1] : kind.startsWith("scale") ? [0, 2, 0.01] : kind === "number" ? [Math.min(0, 2 * value), Math.max(100, 2 * value), 1] : [0, 1, 0.01];
     section.append(slider(prop, [...path, "pose", prop], value, min, max, step));
   }
   if (b.pose) {
@@ -460,6 +461,7 @@ function partPanel(): HTMLElement {
   }
   section.append(
     slider("Move across", path, ox, -100, 100, 1, (v) => [v, source.parts[i].offset?.[1] ?? 0]),
+    ...(p.text ? [slider("Size", ["parts", i, "text", "size"], p.text.size, 1, Math.round(doc.size[1] / 2), 0.5)] : []),
     slider("Move down", path, oy, -100, 100, 1, (v) => [source.parts[i].offset?.[0] ?? 0, v]),
   );
   return section;
@@ -525,6 +527,11 @@ function renderInputs() {
   if (!doc) return;
   $("#inputs").replaceChildren(...doc.inputs.map((input) => {
     if (input.type === "trigger") return el("button", { onclick: () => player.fire(input.id) }, input.id);
+    if (input.type === "text") {
+      const words = el("input", { type: "text", value: input.text });
+      words.addEventListener("input", () => player.set(input.id, words.value));
+      return el("label", {}, input.id, words);
+    }
     // As far as anything in the file asks for.
     const told = [input.value, ...doc.drives.filter((d) => d.input === input.id).flatMap((d) => d.from), ...doc.taps.flatMap(([, id, value]) => (id === input.id ? value ?? [] : []))];
     const control = input.type === "boolean"

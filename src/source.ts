@@ -15,7 +15,8 @@ export interface Source {
   /** Which parts the motion verbs act on. Default: the parts with the usual names. */
   rig?: Rig;
   motions?: Record<string, SourceMotion>;
-  inputs?: Record<string, "trigger" | boolean | number>;
+  /** "trigger", or the value it starts with. Any other string is words for a text to show. */
+  inputs?: Record<string, "trigger" | boolean | number | string>;
   layers?: Record<string, SourceLayer>;
   drives?: SourceDrive[];
   /** null takes a borrowed tap away. */
@@ -63,6 +64,21 @@ export type SourcePaint =
   | { linear: { from: Vec; to: Vec }; stops: [number, string][] }
   | { radial: { center: Vec; radius: number }; stops: [number, string][] };
 
+export interface SourceText {
+  /** {number} is the part's own number, which motions and drives change. {name} is an input. */
+  value: string;
+  /** Where `align` says, and halfway up the capitals. */
+  at: Vec;
+  size: number;
+  /** From 100 to 900. */
+  weight?: number;
+  /** A family that the app has loaded. Default: the device's own. */
+  font?: string;
+  align?: "left" | "center" | "right";
+  width?: number;
+  decimals?: number;
+}
+
 export interface SourcePart {
   id: string;
   parent?: string;
@@ -70,6 +86,8 @@ export interface SourcePart {
   pivot?: Vec;
   /** The far end of a bone or of something that jiggles. */
   tip?: Vec;
+  /** One line of words instead of a shape. */
+  text?: SourceText;
   /** Nudges the part and its children without redrawing them. */
   offset?: Vec;
   shape?: Shape;

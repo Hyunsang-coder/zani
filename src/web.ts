@@ -8,7 +8,7 @@ export type { Doc };
 export interface Mounted {
   player: Player;
   fire(trigger: string): void;
-  set(input: string, value: number | boolean): void;
+  set(input: string, value: number | boolean | string): void;
   unmount(): void;
 }
 
@@ -16,7 +16,7 @@ export interface MountOptions {
   /** Hears the names that motions send as they play. */
   onEvent?: (name: string) => void;
   /** Values that hold from the start, such as the tab that is open. Everything is where they lead to, with nothing left to play. */
-  inputs?: Record<string, number | boolean>;
+  inputs?: Record<string, number | boolean | string>;
   /** Hears what every tap sets an input to, even if it was that already. A switch is 1 or 0. */
   onChange?: (input: string, value: number) => void;
 }

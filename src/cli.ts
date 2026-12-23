@@ -103,7 +103,7 @@ if (values.help || !command) {
       console.log(`"${detail}": ${writeMotion(motion)}`);
       continue;
     }
-    console.log(`"use": ["${name}"]\n  motions  ${Object.entries(motions).map(([id, m]) => `${id}${m.loop ? " (loop)" : ""}`).join(", ")}\n  inputs   ${Object.entries(inputs).map(([id, v]) => `${id} (${typeof v === "number" ? "number" : v === "trigger" ? v : "boolean"})`).join(", ")}`);
+    console.log(`"use": ["${name}"]\n  motions  ${Object.entries(motions).map(([id, m]) => `${id}${m.loop ? " (loop)" : ""}`).join(", ")}\n  inputs   ${Object.entries(inputs).map(([id, v]) => `${id} (${v === "trigger" ? v : typeof v === "string" ? "text" : typeof v})`).join(", ")}`);
     const used = new Set(Object.values(motions).flatMap((m) => [...(m.beats ?? []).flatMap((b) => [...Object.keys(b.pose ?? {}), ...(b.part ? [b.part] : [])]), ...Object.keys(m.tracks ?? {})]).map((p) => p.split(".")[0]));
     console.log(`  parts    ${[...used].sort().join(", ")}`);
     if (!file) continue;
@@ -182,7 +182,7 @@ if (values.help || !command) {
     const input = doc.inputs.find((i) => i.id === match[2]);
     if (!input) return fail(`No input called "${match[2]}". It has: ${doc.inputs.map((i) => i.id).join(", ")}`);
     if ((input.type === "trigger") !== (match[3] === undefined)) return fail(`"${input.id}" is a ${input.type}, so write ${input.type === "trigger" ? `time:${input.id}` : `time:${input.id}=value`}`);
-    return match[3] === undefined ? [Number(match[1]), input.id] : [Number(match[1]), input.id, Number(match[3] === "true" ? 1 : match[3] === "false" ? 0 : match[3])];
+    return match[3] === undefined ? [Number(match[1]), input.id] : [Number(match[1]), input.id, input.type === "text" ? match[3] : Number(match[3] === "true" ? 1 : match[3] === "false" ? 0 : match[3])];
   });
   const from = number("from", 0);
   const out = values.out ?? "film.png";

@@ -45,7 +45,23 @@ export interface Part {
   clip?: number[];
   /** Evenly spaced points on the way, and degrees turned by each, all from where the way starts. */
   route?: { closed: boolean; points: number[]; turns?: number[] };
+  text?: Text;
   jiggle?: { stiffness: number; damping: number; amount: number; limit: number; length: number; angle: number };
+}
+
+/** One line in the device's own font, or in one that the app has loaded. */
+export interface Text {
+  /** Every second entry is a name whose value goes there: "number" for the part's own, or an input. */
+  words: string[];
+  /** Relative to the pivot. The middle of the capitals is at y. */
+  at: [number, number];
+  size: number;
+  weight: number;
+  font?: string;
+  align: "left" | "center" | "right";
+  /** Anything wider shrinks to this. */
+  width?: number;
+  decimals: number;
 }
 
 export interface Paint {
@@ -76,8 +92,10 @@ export const START = 6;
 export const END = 7;
 /** How far along its route a part is, as a share of the whole way. */
 export const TRAVEL = 8;
+/** What a text part counts to. */
+export const NUMBER = 9;
 /** Properties from here up are weights: first the part's morphs, then its tints. */
-export const MORPH = 9;
+export const MORPH = 10;
 
 export interface Slot {
   part: number;
@@ -109,8 +127,9 @@ export interface Motion {
 
 export interface Input {
   id: string;
-  type: "trigger" | "boolean" | "number";
+  type: "trigger" | "boolean" | "number" | "text";
   value: number;
+  text?: string;
 }
 
 export interface Condition {

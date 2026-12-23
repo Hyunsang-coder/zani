@@ -1,15 +1,15 @@
-import { END, MORPH, OPACITY, TRAVEL } from "./doc.ts";
-import type { Condition, Doc, Key, Limb, Motion, Paint, Part, Slot } from "./doc.ts";
+import { END, MORPH, NUMBER, OPACITY, TRAVEL } from "./doc.ts";
+import type { Condition, Doc, Key, Limb, Motion, Paint, Part, Slot, Text } from "./doc.ts";
 import { borrow, turn } from "./moves.ts";
 import type { Line, Loan } from "./moves.ts";
 import { along, bounds, contains, ellipse, join, limbCurve, measure, parsePath, rect, reflect, shut, subdivide } from "./path.ts";
 import type { Contour } from "./path.ts";
 import { TICK, sample } from "./player.ts";
-import type { Along, Beat, Path, Pose, Problem, Rig, Shape, Source, SourceCondition, SourceEase, SourcePaint, SourcePart, SourceTap, Vec } from "./source.ts";
+import type { Along, Beat, Path, Pose, Problem, Rig, Shape, Source, SourceCondition, SourceEase, SourcePaint, SourcePart, SourceTap, SourceText, Vec } from "./source.ts";
 import { EASES, VERBS, numbered, resolveEase } from "./verbs.ts";
 import type { Stage } from "./verbs.ts";
 
-export const PROPS = ["x", "y", "rotate", "scaleX", "scaleY", "opacity", "start", "end", "travel"];
+export const PROPS = ["x", "y", "rotate", "scaleX", "scaleY", "opacity", "start", "end", "travel", "number"];
 const DEFAULT_FADE = 0.14;
 const JOINTS = 4;
 /** How far the end of a hose trails behind its root, in seconds. */
@@ -18,7 +18,8 @@ const HOSE_JIGGLE = { stiffness: 150, damping: 9, amount: 0.1, limit: 10 };
 
 const FIELDS = {
   file: "format name size colors use axis parts looks rig motions inputs layers drives taps",
-  part: "id parent pivot tip offset shape evenOdd fill stroke opacity clip morphs bones limb hose route mirror jiggle",
+  part: "id parent pivot tip offset shape evenOdd fill stroke opacity clip morphs bones limb hose route mirror jiggle text",
+  text: "value at size weight font align width decimals",
   stroke: "color width cap join dash",
   limb: "from to bend slack",
   hose: "path width joints bend soft",
@@ -78,6 +79,9 @@ interface Move {
   by: number;
 }
 
+/** The names that a text shows the values of. */
+const names = (text: Text) => text.words.filter((_, k) => k % 2);
+
 class Compiler {
   problems: Problem[] = [];
   rig: Rig = {};
@@ -134,11 +138,18 @@ class Compiler {
 
     const motions = Object.entries(src.motions ?? {}).map(([id, m]) => this.motion(id, m));
     const inputs = Object.entries(src.inputs ?? {}).map(([id, value]) => {
-      if (value !== "trigger" && typeof value !== "boolean" && typeof value !== "number")
-        this.error(["inputs", id], 'must be "trigger", true/false, or a starting number');
-      const type = value === "trigger" ? "trigger" : typeof value === "boolean" ? "boolean" : "number";
-      return { id, type, value: value === "trigger" ? 0 : Number(value) } as const;
+      if (!["string", "boolean", "number"].includes(typeof value)) this.error(["inputs", id], 'must be "trigger", true/false, a starting number, or words for a text to show');
+      if (value === "trigger") return { id, type: value, value: 0 } as const;
+      if (typeof value === "string") {
+        if (!this.parts.some((p) => p.text && names(p.text).includes(id))) this.warn(["inputs", id], `is words that no text shows. Put {${id}} in the "value" of one, or write "trigger" if something should happen when it is sent`);
+        return { id, type: "text", value: 0, text: value } as const;
+      }
+      return { id, type: typeof value === "boolean" ? "boolean" : "number", value: Number(value) } as const;
     });
+    this.parts.forEach(({ text }, i) => text && names(text).forEach((name) => {
+      const path = [...this.paths[i], "text", "value"];
+      if (name !== "number") this.input(name, path, "shown");
+    }));
     const layers = Object.keys(src.layers ?? {}).map((id) => this.layer(id));
     const drives = (src.drives ?? []).flatMap((d, i) => {
       const path = ["drives", i];
@@ -169,9 +180,12 @@ class Compiler {
       if (does === null) return [];
       const path = ["taps", name];
       // Everything drawn along a hose or hanging on it belongs to its first joint.
-      return this.sides(name, path).flatMap(({ id }) => this.tap(this.part(this.hoses.get(id)?.joints[0] ?? id, path), does, path, name.endsWith("#") ? Number(id.slice(name.length - 1)) : undefined));
+      return this.sides(name, path).flatMap(({ id }) => this.sources[this.index.get(id)!].text ? this.stop(path, `"${id}" is a text, which lets taps through to what is behind it. Put the tap on that, or on the group they are both in`) : this.tap(this.part(this.hoses.get(id)?.joints[0] ?? id, path), does, path, name.endsWith("#") ? Number(id.slice(name.length - 1)) : undefined));
     });
     this.snapLooks(motions);
+    this.parts.forEach(({ id, text }, i) => {
+      if (text && names(text).includes("number") && !this.slots.some((s) => s.part === i && s.prop === NUMBER)) this.warn([...this.paths[i], "text", "value"], `{number} stays 0. Move "${id}.number" with a motion or a drive`);
+    });
     return {
       format: 1, name: src.name, size: src.size, parts: this.parts, order: this.order, limbs: this.limbs,
       slots: this.slots, motions, inputs, layers, drives, taps,
@@ -343,6 +357,7 @@ class Compiler {
       let pivot = part.pivot ?? (attached ? up.points.at(-1) : start);
       if (start && pivot && Math.hypot(pivot[0] - start[0], pivot[1] - start[1]) > 1)
         this.warn([...this.paths[i], "route"], `starts at [${start.map((v) => round(v, 1)).join(", ")}], away from the pivot of "${part.id}", so the part will move beside the line. Start the path at the pivot, or leave "pivot" out to turn around the start`);
+      if (!pivot && isVec(part.text?.at)) pivot = part.text.at;
       if (!pivot && part.shape !== undefined) {
         const box = bounds(this.outline(i, part.shape, [...this.paths[i], "shape"]).map((c) => c.pts));
         pivot = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2];
@@ -452,7 +467,8 @@ class Compiler {
     if (part.fill && isAlong(part.shape) && part.shape.width === undefined) this.error(path, `"${part.id}" has a fill but no width, so it is only a line. Give the ${part.hose ? "hose" : "shape"} a "width"`);
     if (part.bones && !contours) this.error([...path, "bones"], "only a part with a shape can bend along bones");
     if (contours && !part.fill && !part.stroke && !this.sources.some((p) => p.clip === part.id)) this.error(path, `"${part.id}" has a shape but no fill or stroke, and nothing is clipped to it, so it would be invisible`);
-    if (!out.paths && !contours && (part.fill || part.stroke)) this.error(path, `"${part.id}" has a fill or stroke but no shape`);
+    if (part.text) out.text = this.text(i, part.text, path);
+    else if (!out.paths && !contours && (part.fill || part.stroke)) this.error(path, `"${part.id}" has a fill or stroke but no shape`);
     if (!contours && part.morphs) this.error([...path, "morphs"], "only a part with a shape can morph");
 
     if (contours) {
@@ -495,6 +511,26 @@ class Compiler {
         limit: settings.limit ?? 30, length: round(Math.hypot(dx, dy)), angle: round(Math.atan2(dy, dx), 6),
       };
     }
+  }
+
+  private text(i: number, text: SourceText, path: Path): Part["text"] {
+    const part = this.sources[i];
+    const at: Path = [...path, "text"];
+    if (!isObject(text)) this.stop(at, 'must be {"value": the words, "at": [x, y], "size": number}');
+    this.fields(text, at, "text");
+    for (const field of ["shape", "stroke", "morphs", "bones", "limb", "hose", "mirror"] as const) if (part[field] !== undefined) this.error([...path, field], `a text can't have a "${field}". Give that a part of its own`);
+    if (typeof part.fill !== "string") this.error([...path, "fill"], "a text needs one color to be written in");
+    if (typeof text.value !== "string") this.stop([...at, "value"], "must be the words to show");
+    if (!isVec(text.at)) this.stop([...at, "at"], "must be [x, y], with y halfway up the capitals");
+    for (const field of ["size", "width"] as const) if (!(text[field]! > 0) && (field === "size" || text.width !== undefined)) this.error([...at, field], "must be a number above 0");
+    const { weight = 700, align = "center", decimals = 0 } = text;
+    if (!(weight >= 100 && weight <= 900)) this.error([...at, "weight"], "must be from 100 (thin) to 900 (heavy)");
+    if (!["left", "center", "right"].includes(align)) this.error([...at, "align"], 'must be "left", "center" or "right"');
+    if (!Number.isInteger(decimals) || decimals < 0 || decimals > 6) this.error([...at, "decimals"], "must be a whole number from 0 to 6");
+    return {
+      words: text.value.split(/\{([^{}]*)\}/), at: text.at.map((v, k) => round(v + this.shifts[i][k] - this.pivots[i][k])) as Vec, size: text.size, weight,
+      ...(text.font && { font: text.font }), align, ...(text.width && { width: text.width }), decimals,
+    };
   }
 
   private dash(dash: number[], cap: string | undefined, path: Path): number[] {
@@ -757,7 +793,8 @@ class Compiler {
             const [{ prop }] = this.expand(name, at, 1);
             return tracks.get(prop)?.at(-1)!.v ?? this.rest(prop);
           },
-          displaced: () => [...tracks].filter(([p, keys]) => Math.abs(keys.at(-1)!.v - this.rest(p)) > 1e-6).map(([p]) => p),
+          // A count is a result, not something to put back.
+          displaced: () => [...tracks].filter(([p, keys]) => !p.endsWith(".number") && Math.abs(keys.at(-1)!.v - this.rest(p)) > 1e-6).map(([p]) => p),
           rest: (p) => this.rest(p),
           lap: (p) => this.lap(p),
         };
@@ -778,7 +815,7 @@ class Compiler {
       source.beats?.forEach((beat, i) => play(this.swapped(beat, half), i));
     }
     // A loop starts where it ends, so a beat can go from the last pose to the first one.
-    if (loop) for (const [prop, keys] of tracks) if (!placed.has(prop) && !/\.(start|end|travel)$/.test(prop) && !this.comesRound(prop, keys)) keys[0].v = keys.at(-1)!.v;
+    if (loop) for (const [prop, keys] of tracks) if (!placed.has(prop) && !/\.(start|end|travel|number)$/.test(prop) && !this.comesRound(prop, keys)) keys[0].v = keys.at(-1)!.v;
 
     const raw = new Map<string, Key[]>();
     for (const turn of source.alternate ? [0, half] : [0]) {
@@ -1030,8 +1067,9 @@ class Compiler {
       code = MORPH + this.morphNames[part].length + k;
     } else if ((prop === "start" || prop === "end") && !this.sources[part].stroke) this.stop(path, `"${id}" has no stroke, and "${prop}" is about how much of a stroke is drawn`);
     else if (code === TRAVEL && !this.sources[part].route) this.stop(path, `"${id}" has no "route" to travel along. Give the part one: {"path": SVG path data}`);
+    else if (code === NUMBER && !(this.parts[part].text && names(this.parts[part].text).includes("number"))) this.stop(path, `"${id}" shows no number. Give it a "text" with {number} in its "value"`);
     if (code < 0) {
-      const known = [...PROPS.filter((p) => p !== "travel" || this.sources[part].route), "scale", ...(["fill", "stroke"] as const).filter((of) => this.sources[part][of]), ...(this.hoses.has(id) ? ["curl", "stretch"] : []), ...this.morphNames[part]];
+      const known = [...PROPS.filter((p) => (p !== "travel" || this.sources[part].route) && (p !== "number" || this.sources[part].text)), "scale", ...(["fill", "stroke"] as const).filter((of) => this.sources[part][of]), ...(this.hoses.has(id) ? ["curl", "stretch"] : []), ...this.morphNames[part]];
       this.stop(path, `"${id}" has no property "${prop}"${suggest(prop, known)} It has ${known.join(", ")}`);
     }
     const found = this.slots.findIndex((s) => s.part === part && s.prop === code);
@@ -1121,6 +1159,10 @@ class Compiler {
   private input(name: string, path: Path, type?: string) {
     const { inputs = {} } = this.src;
     if (!(name in inputs)) this.stop(path, `no input called "${name}"${suggest(name, Object.keys(inputs))} Declare it under "inputs"`);
+    const words = typeof inputs[name] === "string" && inputs[name] !== "trigger";
+    if (type === "shown") {
+      if (!words && typeof inputs[name] !== "number") this.stop(path, `"${name}" is ${inputs[name] === "trigger" ? "a trigger" : "true or false"}, and a text can only show words or a number`);
+    } else if (words) this.stop(path, `"${name}" is words for a text to show ("${inputs[name]}"). Something that happens is a "trigger"`);
     if (type === "trigger" && inputs[name] !== "trigger") this.stop(path, `"${name}" must be a trigger to be used here`);
     if (type === "number" && typeof inputs[name] !== "number") this.stop(path, `"${name}" must be a number to be used here`);
   }

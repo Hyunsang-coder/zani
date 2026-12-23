@@ -42,6 +42,20 @@ public struct ZaniDoc: Decodable, Sendable {
         let clip: [Int]?
         let route: Route?
         let jiggle: Jiggle?
+        let text: Text?
+    }
+
+    struct Text: Decodable, Sendable {
+        /// Every second entry is a name whose value goes there: "number" for the part's own, or an input.
+        let words: [String]
+        /// Relative to the pivot. The middle of the capitals is at y.
+        let at: [Double]
+        let size, weight: Double
+        let font: String?
+        let align: String
+        /// Anything wider shrinks to this.
+        let width: Double?
+        let decimals: Int
     }
 
     struct Route: Decodable, Sendable {
@@ -99,7 +113,7 @@ public struct ZaniDoc: Decodable, Sendable {
     }
 
     enum Prop {
-        static let x = 0, y = 1, rotate = 2, scaleX = 3, scaleY = 4, opacity = 5, start = 6, end = 7, travel = 8, morph = 9
+        static let x = 0, y = 1, rotate = 2, scaleX = 3, scaleY = 4, opacity = 5, start = 6, end = 7, travel = 8, number = 9, morph = 10
     }
 
     struct Key: Decodable, Sendable {
@@ -129,6 +143,7 @@ public struct ZaniDoc: Decodable, Sendable {
     struct Input: Decodable, Sendable {
         let id, type: String
         let value: Double
+        let text: String?
     }
 
     struct Exit: Decodable, Sendable {

@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 
 private let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -6,7 +7,7 @@ private let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
 extension ZaniPlayer {
     /// Draws the current frame in canvas units, with y pointing down. Scale the context first to fit it somewhere.
     public func draw(in context: CGContext) {
-        for (i, part) in doc.parts.enumerated() where part.paths != nil && alpha[i] > 0 {
+        for (i, part) in doc.parts.enumerated() where (part.paths != nil || part.text != nil) && alpha[i] > 0 {
             context.saveGState()
             defer { context.restoreGState() }
             context.setAlpha(alpha[i])
@@ -14,8 +15,13 @@ extension ZaniPlayer {
                 context.addPath(path(clip))
                 context.clip(using: doc.parts[clip].evenOdd == true ? .evenOdd : .winding)
             }
-            let outline = path(i)
             let m = world[i]
+            if let text = part.text {
+                context.concatenate(CGAffineTransform(a: m.a, b: m.b, c: m.c, d: m.d, tx: m.tx, ty: m.ty))
+                write(words(i), text, part.fill?.color?.mixed(with: tints(i, of: "fill")).cgColor, in: context)
+                continue
+            }
+            let outline = path(i)
             if let fill = part.fill { paint(fill, tints(i, of: "fill"), outline, part.evenOdd == true ? .evenOdd : .winding, m, in: context) }
             if let stroke = part.stroke {
                 context.setStrokeColor(stroke.color.mixed(with: tints(i, of: "stroke")).cgColor)
@@ -37,6 +43,23 @@ extension ZaniPlayer {
                 }
             }
         }
+    }
+
+    private func write(_ words: String, _ text: ZaniDoc.Text, _ color: CGColor?, in context: CGContext) {
+        let font = text.typeface
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: words, attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): color as Any,
+        ]))
+        let width = CTLineGetTypographicBounds(line, nil, nil, nil)
+        var scale = text.size / ZaniDoc.Text.set
+        if let most = text.width, width * scale > most { scale = most / width }
+        context.translateBy(x: text.at[0], y: text.at[1])
+        // Core Text writes with y pointing up.
+        context.scaleBy(x: scale, y: -scale)
+        context.textMatrix = .identity
+        context.textPosition = CGPoint(x: -width * (text.align == "left" ? 0 : text.align == "right" ? 1 : 0.5), y: -CTFontGetCapHeight(font) / 2)
+        CTLineDraw(line, context)
     }
 
     func path(_ i: Int) -> CGPath {
@@ -86,6 +109,26 @@ extension ZaniPlayer {
             context.drawRadialGradient(gradient, startCenter: center, startRadius: 0, endCenter: center, endRadius: radial.radius, options: beyond)
         }
         context.restoreGState()
+    }
+}
+
+extension ZaniDoc.Text {
+    /// Text is set at one size and scaled from there, so that it comes out the same whatever the units of the canvas are.
+    static let set = 100.0
+
+    var typeface: CTFont {
+        // What Core Text calls the weights from 100 to 900.
+        let weights = [-0.8, -0.6, -0.4, 0, 0.23, 0.3, 0.4, 0.56, 0.62]
+        let place = min(8, max(0, weight / 100 - 1))
+        let (low, high) = (weights[Int(place)], weights[min(8, Int(place) + 1)])
+        let traits = [kCTFontWeightTrait: low + (high - low) * (place - place.rounded(.down))]
+        if let font {
+            let own = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: font, kCTFontTraitsAttribute: traits] as CFDictionary)
+            let found = CTFontCreateWithFontDescriptor(own, Self.set, nil)
+            if CTFontCopyFamilyName(found) as String == font { return found }
+        }
+        let system = CTFontCopyFontDescriptor(CTFontCreateUIFontForLanguage(.system, Self.set, nil)!)
+        return CTFontCreateWithFontDescriptor(CTFontDescriptorCreateCopyWithAttributes(system, [kCTFontTraitsAttribute: traits] as CFDictionary), Self.set, nil)
     }
 }
 

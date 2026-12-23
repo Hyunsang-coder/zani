@@ -1,3 +1,5 @@
+import { createCanvas } from "@napi-rs/canvas";
+import { textBox } from "./canvas.ts";
 import { PROPS } from "./compile.ts";
 import { TRAVEL } from "./doc.ts";
 import type { Doc } from "./doc.ts";
@@ -8,6 +10,8 @@ import type { Problem, Rig } from "./source.ts";
 
 const STEP = 2;
 const FRAME = STEP * TICK;
+const ruler = createCanvas(1, 1).getContext("2d") as unknown as CanvasRenderingContext2D;
+const outlineOf = (player: Player, i: number) => (player.doc.parts[i].text ? textBox(ruler, player, i) : player.outline(i));
 
 /**
  * Plays every motion, and every trigger through the live state machine, looking
@@ -82,7 +86,7 @@ interface Watched {
   outlines: number[][][][];
 }
 
-export type Event = [time: number, trigger: string, value?: number];
+export type Event = [time: number, trigger: string, value?: number | string];
 
 function watch(player: Player, seconds: number, events: Event[] = []): Watched {
   const run: Watched = { times: [], world: [], stretch: [], shown: [], outlines: [] };
@@ -95,7 +99,7 @@ function watch(player: Player, seconds: number, events: Event[] = []): Watched {
     run.stretch.push([...player.stretch]);
     const shown = player.doc.parts.map((_, i) => isShown(player, i));
     run.shown.push(shown);
-    if (!events.length) run.outlines.push(shown.map((s, i) => (s ? player.outline(i) : [])));
+    if (!events.length) run.outlines.push(shown.map((s, i) => (s ? outlineOf(player, i) : [])));
     while (queue.length && queue[0][0] <= time + 1e-9) player.fire(queue.shift()![1]);
     for (let k = 0; k < STEP; k++) player.step();
   }
@@ -104,12 +108,12 @@ function watch(player: Player, seconds: number, events: Event[] = []): Watched {
 
 /** Whether anything of a part is drawn: it may be clear, cut short, shrunk to nothing, only there to clip to, or outside what it is clipped to. */
 function isShown(player: Player, i: number): boolean {
-  const { paths, fill, stroke, clip } = player.doc.parts[i];
-  if (!paths || !(fill || stroke) || player.alpha[i] <= 0.01) return false;
+  const { paths, text, fill, stroke, clip } = player.doc.parts[i];
+  if (!(paths || text) || !(fill || stroke) || player.alpha[i] <= 0.01) return false;
   const [a, b, c, d] = player.world.subarray(i * 6, i * 6 + 4);
   if (Math.abs(a * d - b * c) < 1e-6 || (!fill && player.trimmed(i)?.length === 0)) return false;
   if (!clip) return true;
-  const own = bounds(player.outline(i));
+  const own = bounds(outlineOf(player, i));
   const pen = player.strokeWidth(i) / 2;
   const [w, h] = player.doc.size;
   return clip.every((c) => {
@@ -133,20 +137,20 @@ const at = (t: number) => `${t.toFixed(2)}s`;
 
 function offCanvas(doc: Doc, run: Watched, report: Report) {
   const [w, h] = doc.size;
-  const worst = new Map<string, { by: number; part: string; time: number }>();
+  const worst = new Map<string, { by: number; part: string; time: number; text: boolean }>();
   run.outlines.forEach((parts, f) =>
     parts.forEach((outline, i) => {
       if (!outline.length || doc.parts[i].clip) return;
       const box = bounds(outline);
       const over = { left: -box.minX, top: -box.minY, right: box.maxX - w, bottom: box.maxY - h };
       for (const [side, by] of Object.entries(over))
-        if (by > 1 && by > (worst.get(side)?.by ?? 0)) worst.set(side, { by, part: doc.parts[i].id, time: run.times[f] });
+        if (by > 1 && by > (worst.get(side)?.by ?? 0)) worst.set(side, { by, part: doc.parts[i].id, time: run.times[f], text: !!doc.parts[i].text });
     }),
   );
-  for (const [side, { by, part, time }] of worst) {
+  for (const [side, { by, part, time, text }] of worst) {
     const room = Math.ceil(by / 10 + 1) * 10;
     const more = side === "top" || side === "left" ? ` and give every part without a parent an "offset" of ${side === "top" ? `[0, ${room}]` : `[${room}, 0]`}` : "";
-    report(`"${part}" goes ${Math.round(by)} units past the ${side} edge of the canvas at ${at(time)}. To make room, add ${room} to the ${side === "top" || side === "bottom" ? "height" : "width"} in "size"${more}. If it is meant to leave, give it a "clip" to leave through`);
+    report(`"${part}" goes ${Math.round(by)} units past the ${side} edge of the canvas at ${at(time)}. ${text ? `Give the text a "width" to shrink into. ` : ""}To make room, add ${room} to the ${side === "top" || side === "bottom" ? "height" : "width"} in "size"${more}. If it is meant to leave, give it a "clip" to leave through`);
   }
 }
 

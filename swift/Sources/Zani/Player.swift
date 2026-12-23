@@ -54,6 +54,7 @@ public final class ZaniPlayer {
     }
 
     private var inputs: [String: Double] = [:]
+    private var texts: [String: String] = [:]
     private var fired: Set<String> = []
     private var layers: [LayerRun] = []
     private var jiggles: [Int: JiggleRun] = [:]
@@ -65,17 +66,19 @@ public final class ZaniPlayer {
     private var debt = 0.0
 
     /// `inputs` are values that hold from the start: everything is where they lead to, with nothing left to play. A switch is 1 or 0.
-    public init(_ doc: ZaniDoc, inputs given: [String: Double] = [:]) {
+    /// `texts` are the words for inputs that are shown as they are.
+    public init(_ doc: ZaniDoc, inputs given: [String: Double] = [:], texts words: [String: String] = [:]) {
         self.doc = doc
         let count = doc.parts.count
         world = Array(repeating: Matrix(), count: count)
         alpha = Array(repeating: 0, count: count)
         values = Array(repeating: 0, count: doc.slots.count)
-        props = doc.parts.map { [0, 0, 0, 1, 1, 0, 0, 0, 0] + Array(repeating: 0, count: ($0.morphs?.count ?? 0) + ($0.tints?.count ?? 0)) }
+        props = doc.parts.map { [0, 0, 0, 1, 1, 0, 0, 0, 0, 0] + Array(repeating: 0, count: ($0.morphs?.count ?? 0) + ($0.tints?.count ?? 0)) }
         restX = Array(repeating: 0, count: count)
         restY = Array(repeating: 0, count: count)
-        for input in doc.inputs { inputs[input.id] = input.value }
+        for input in doc.inputs { (inputs[input.id], texts[input.id]) = (input.value, input.text) }
         inputs.merge(given) { $1 }
+        texts.merge(words) { $1 }
         for i in doc.order {
             let part = doc.parts[i]
             restX[i] = part.x + (part.parent < 0 ? 0 : restX[part.parent])
@@ -106,6 +109,10 @@ public final class ZaniPlayer {
 
     public func set(_ input: String, _ value: Bool) {
         inputs[input] = value ? 1 : 0
+    }
+
+    public func set(_ input: String, _ words: String) {
+        texts[input] = words
     }
 
     /// The current state's name in each layer.
@@ -153,6 +160,23 @@ public final class ZaniPlayer {
         solve()
         // Told last, so that a listener can fire a trigger for the next step.
         for name in sent { onEvent?(name) }
+    }
+
+    /// What a text part says now.
+    func words(_ i: Int) -> String {
+        guard let text = doc.parts[i].text else { return "" }
+        return text.words.enumerated().map { k, word in
+            if k % 2 == 0 { return word }
+            if word == "number" { return digits(props[i][Prop.number], text.decimals) }
+            return texts[word] ?? digits(inputs[word] ?? 0, text.decimals)
+        }.joined()
+    }
+
+    /// Writes a number the way the device's language does.
+    private func digits(_ value: Double, _ decimals: Int) -> String {
+        let scale = pow(10, Double(decimals))
+        // Adding 0 turns -0 into 0.
+        return ((value * scale + 0.5).rounded(.down) / scale + 0).formatted(.number.precision(.fractionLength(decimals)))
     }
 
     /// World-space contours of a part after morphing and skinning.
@@ -295,10 +319,10 @@ public final class ZaniPlayer {
         let next = doc.layers[i].states[state]
         let first = pose(run, next.motion, 0)
         let second = pose(run, next.motion, Self.tick)
-        // A line that nobody could see has nothing to carry over: it would only leave a dot where it is about to be drawn.
+        // What nobody could see has nothing to carry over: a line would leave a dot where it is about to be drawn, and a count would start from the last one.
         let blends = run.slots.map { slot in
             let (part, prop) = (doc.slots[slot].part, doc.slots[slot].prop)
-            let unseen = (prop == Prop.start || prop == Prop.end) && alpha[part] <= 0
+            let unseen = (prop == Prop.start || prop == Prop.end || prop == Prop.number) && alpha[part] <= 0
             return next.fade > 0 && doc.slots[slot].snap != true && !unseen && !stills(next.motion, slot)
         }
         layers[i].gap = first.indices.map { k in
