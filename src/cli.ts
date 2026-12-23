@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Event } from "./checks.ts";
 import { builtIn, fitted, library, load, readNotes, writeMotion, writeNotes } from "./file.ts";
 import type { Loaded } from "./file.ts";
+import { spritesheet } from "./spritesheet.ts";
 import { film } from "./film.ts";
 import type { FilmOptions } from "./film.ts";
 import { checkArt } from "./art.ts";
@@ -23,6 +24,11 @@ const HELP = `zani: character animation that agents can write, see and fix
   zani rig <file> --for biped|pet|side          Give a drawing whose pieces are named its joints, so that it can move at once
       --part child           The group that is the character, if there is a scene around it. For zani art as well
   zani check <file> [--json]                    Validate, then play every motion looking for mistakes
+  zani export <file> --motion <name> [-o sheet.png]   Write a transparent sprite sheet and sheet.atlas.json
+      --format spritesheet --transparent   The default output
+      --fps <n>              Frames per second (1–120). Default 30
+      --columns <n>          Frames per row. Default: a roughly square grid
+      --width <px>           Width of one frame. Default 256
   zani film <file> [options] [-o film.png]      Draw frames of the motion into one image, or show what an SVG looks like
       --motion <name>        Play one motion alone. Default: the live state machine
       --play "0.3:poke,1:lookX=0.8"   Fire triggers and set inputs at given times. "0.3:@60/40" taps that point
@@ -52,6 +58,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     out: { type: "string", short: "o" }, json: { type: "boolean" }, motion: { type: "string" }, play: { type: "string" }, inputs: { type: "string" }, back: { type: "string" }, crop: { type: "string" }, into: { type: "string" },
+    fps: { type: "string" }, columns: { type: "string" }, format: { type: "string" }, transparent: { type: "boolean" },
     from: { type: "string" }, to: { type: "string" }, frames: { type: "string" }, trail: { type: "string" },
     width: { type: "string" }, port: { type: "string" }, done: { type: "string" }, for: { type: "string" }, part: { type: "string" }, reduced: { type: "boolean" }, rest: { type: "boolean" }, fit: { type: "string" }, help: { type: "boolean", short: "h" },
   },
@@ -123,7 +130,7 @@ if (values.help || !command) {
     console.log(`  sends    ${Object.entries(motions).flatMap(([id, m]) => (m.beats ?? []).filter((b) => b.send).map((b) => `${b.send} (in ${id})`)).join(", ") || "nothing"}`);
     console.log(`  looks    ${Object.entries(motions).map(([id, m]) => [id, [...new Set([m.look, ...(m.beats ?? []).map((b) => b.look)].flatMap((l) => Object.entries(l ?? {}).map(([g, n]) => `${g} ${n}`)))]] as const).filter(([, l]) => l.length).map(([id, l]) => `${id}: ${l.join(", ")}`).join("; ")}`);
   }
-} else if (!["art", "import", "rig", "check", "film", "preview", "notes", "build"].includes(command)) {
+} else if (!["art", "import", "rig", "check", "export", "film", "preview", "notes", "build"].includes(command)) {
   fail(`Unknown command "${command}".\n\n${HELP}`);
 } else if (!file) {
   fail(`zani ${command} needs a file.`);
@@ -197,6 +204,30 @@ if (values.help || !command) {
     console.log(found.some(Boolean) ? `${found[0]} errors, ${found[1]} warnings.${hints}` : `No problems found.${hints} Now look at it: zani film`);
   }
   if (!loaded.doc) process.exitCode = 1;
+} else if (command === "export") {
+  const { doc } = open();
+  if (!values.motion) fail("Choose a motion with --motion <name>");
+  if (values.format !== undefined && values.format !== "spritesheet") fail("--format must be spritesheet");
+  const out = values.out ?? "sheet.png";
+  if (!/\.png$/i.test(out)) fail("Choose a .png file with -o");
+  const atlas = out.slice(0, -4) + ".atlas.json";
+  let sheet;
+  try {
+    sheet = spritesheet(doc, {
+      motion: values.motion, width: Number(values.width ?? 256), fps: Number(values.fps ?? 30),
+      columns: values.columns === undefined ? undefined : Number(values.columns),
+    });
+  } catch (error) {
+    fail((error as Error).message);
+  }
+  writeFileSync(out, sheet.png, { flag: "wx" });
+  try {
+    writeFileSync(atlas, JSON.stringify({ image: basename(out), ...sheet.atlas }, null, 2) + "\n", { flag: "wx" });
+  } catch (error) {
+    unlinkSync(out);
+    throw error;
+  }
+  console.log(`Wrote ${resolve(out)} and ${resolve(atlas)}`);
 } else if (command === "film") {
   const { doc } = open();
   const motion = values.motion === undefined ? -1 : doc.motions.findIndex((m) => m.id === values.motion);
