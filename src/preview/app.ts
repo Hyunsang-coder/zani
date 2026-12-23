@@ -46,6 +46,8 @@ let dragging = false;
 let rigging = false;
 let rest: Player;
 let dots: Joint[] = [];
+/** The part of the canvas that the drawing at rest takes up, as [x, y, width, height]. */
+let close = [0, 0, 1, 1];
 let under: Joint | undefined;
 /** The joint being dragged. `from` and `to` are places of the pointer, and `to` waits for the next frame. */
 let drag: { group: Joint[]; from: [number, number]; to?: [number, number]; edits: Edit[] } | null = null;
@@ -98,9 +100,19 @@ function recompile(next = source) {
   doc = result.doc;
   rest = new Player(still(doc));
   dots = joints(source, rest, chosen());
+  // The view stays where it is while a joint is on the move.
+  if (!drag) close = closeUp();
   if (view !== LIVE && motionIndex() < 0) view = LIVE;
   if (view === LIVE) live();
   else seek(Math.min(time, motion().duration));
+}
+
+/** Where the drawing is at rest, with a margin. The room above it for jumps would only make the joints smaller. */
+function closeUp() {
+  const { minX, minY, maxX, maxY } = bounds(doc.parts.flatMap((p, i) => ((p.fill || p.stroke) && p.paths && rest.alpha[i] > 0.01 ? rest.outline(i) : [])));
+  if (!(maxX > minX && maxY > minY)) return [0, 0, ...doc.size];
+  const edge = Math.max(maxX - minX, maxY - minY) * 0.06;
+  return [minX - edge, minY - edge, maxX - minX + 2 * edge, maxY - minY + 2 * edge];
 }
 
 /** Starts the character from the beginning, with its controls following what taps change. */
@@ -146,8 +158,9 @@ function show(next: string, at = 0) {
 function placement(on = canvas) {
   const { width, height } = on.getBoundingClientRect();
   const room = height - (view === LIVE ? $("#inputs").offsetHeight + 20 : 0);
-  const scale = Math.min(width / doc.size[0], room / doc.size[1]);
-  return { width, height, scale, x: (width - doc.size[0] * scale) / 2, y: (room - doc.size[1] * scale) / 2 };
+  const [left, top, wide, tall] = on === bench ? close : [0, 0, ...doc.size];
+  const scale = Math.min(width / wide, room / tall);
+  return { width, height, scale, x: (width - wide * scale) / 2 - left * scale, y: (room - tall * scale) / 2 - top * scale };
 }
 
 let last = performance.now();
@@ -244,7 +257,7 @@ function paintJoints() {
   const names = [...new Set(lit.map((d) => d.part))].join(", ");
   ctx.font = `600 ${13 / scale}px system-ui, sans-serif`;
   const wide = ctx.measureText(names).width;
-  const left = Math.max(0, Math.min(under.at[0] + 14 / scale, doc.size[0] - wide));
+  const left = Math.min(under.at[0] + 14 / scale, close[0] + close[2] - wide);
   ctx.lineWidth = 4 / scale;
   ctx.lineJoin = "round";
   ctx.strokeStyle = "#ffffff";
