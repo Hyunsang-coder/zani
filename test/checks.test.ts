@@ -92,6 +92,24 @@ test("a leap out of nowhere is a hint, and a crouch answers it", () => {
   assert.doesNotMatch(moving({ beats: [{ do: "anticipate" }, leap] }, { rig }), /winding up/);
 });
 
+test("a crouch counts under a sky as well", () => {
+  const leap = { pose: { "root.y": -40 }, for: 0.2 };
+  const sky = { ...box(), parts: [{ id: "sky", shape: { rect: [0, 0, 200, 200] as [number, number, number, number] }, fill: "#88bbee" }, ...box().parts] };
+  assert.doesNotMatch(moving({ beats: [{ do: "anticipate" }, leap] }, sky), /winding up/);
+});
+
+test("scenery that is left on its way rushes back, unless the next state stops the same motion", () => {
+  const scene = (halt: object, motions = {}) => found(box({
+    inputs: { walking: true }, rig: {},
+    parts: [{ id: "street", shape: "M-200 190H400", stroke: { color: "#336699", width: 4, dash: [10, 10] } }],
+    motions: { street: { loop: true, beats: [{ do: "drift", part: "street", angle: 180, distance: 60, for: 1 }] }, ...motions },
+    layers: { street: { start: "go", states: { go: { motion: "street", when: [{ input: "walking", is: false, to: "halt" }] }, halt } } },
+  }));
+  assert.match(scene({}), /is left for "halt" with "street" somewhere on its way/);
+  assert.equal(scene({ motion: "street", speed: 0 }), "");
+  assert.equal(scene({ motion: "gone" }, { gone: { tracks: { "street.opacity": [[0, 0]] } } }), "", "nobody sees it go back");
+});
+
 test("arms that do exactly the same are a hint", () => {
   const arms = (pose: Record<string, number>) => found(figure({ motions: { m: { beats: [{ pose }] } }, layers: undefined }));
   assert.match(arms({ "arm*.rotate": 60 }), /"armL" and "armR" do the same thing/);

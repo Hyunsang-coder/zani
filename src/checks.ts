@@ -1,7 +1,7 @@
 import { createCanvas } from "@napi-rs/canvas";
 import { textBox } from "./canvas.ts";
 import { PROPS } from "./compile.ts";
-import { TRAVEL } from "./doc.ts";
+import { TRAVEL, X, Y } from "./doc.ts";
 import type { Doc } from "./doc.ts";
 import { bounds, contains, flatten } from "./path.ts";
 import type { Box } from "./path.ts";
@@ -38,6 +38,7 @@ export function checkMotion(doc: Doc, rig: Rig = {}): Problem[] {
   });
 
   for (const layer of doc.layers) {
+    astray(doc, layer, problems);
     const triggers = [...new Set([...layer.on, ...layer.states.flatMap((s) => s.on)].map((o) => o.input))];
     const firsts = new Map(triggers.map((t) => [t, watch(new Player(doc), 1.8, [[0.3, t]])]));
     const usual = doc.parts.map((_, i) => Math.max(...[...firsts.values()].map((run) => fastest(run, i).speed)));
@@ -294,6 +295,26 @@ function loops(doc: Doc, m: number, report: Report) {
   for (const [part, props] of open) report(`doesn't loop cleanly: ${props.map((prop) => `"${doc.parts[part].id}" ${prop}`).join(" and ")} ends away from where it starts. Finish with a settle or a matching pose`);
 }
 
+/** Scenery that goes on and on is nowhere near its start when its state is left, and rushes back there. */
+function astray(doc: Doc, layer: Doc["layers"][number], problems: Problem[]) {
+  for (const state of layer.states) {
+    const motion = doc.motions[state.motion];
+    if (!motion?.loop) continue;
+    // One that starts over is put back at once, by a key that holds.
+    const parts = motion.tracks.filter(({ slot, keys }) => [X, Y, TRAVEL].includes(doc.slots[slot].prop) && keys.some((k, i) => i && k.e?.length === 0 && Math.abs(k.v - keys[i - 1].v) > 1)).map(({ slot }) => doc.slots[slot].part);
+    const exits = new Set([...state.on, ...state.when, ...layer.on].map(({ to }) => to).concat(state.then < 0 ? [] : state.then));
+    for (const next of [...exits].map((to) => layer.states[to]).filter((s) => s.motion !== state.motion)) {
+      const there = next.motion < 0 ? atRest(doc) : new Player(solo(doc, next.motion));
+      for (let t = 0; next.motion >= 0 && t < doc.motions[next.motion].duration; t += TICK) there.step();
+      const seen = parts.filter((i) => doc.parts.some((_, k) => lineage(doc, k).includes(i) && there.alpha[k] > 0));
+      if (seen.length)
+        problems.push({ level: "warning", path: ["layers", layer.id, "states", state.id], message: `is left for "${next.id}" with "${doc.parts[seen[0]].id}" somewhere on its way, and it rushes back to the start from there. Give "${next.id}" the motion "${motion.id}" as well, with "speed": 0, and it stops where it is` });
+    }
+  }
+}
+
+const lineage = (doc: Doc, i: number): number[] => (i < 0 ? [] : [i, ...lineage(doc, doc.parts[i].parent)]);
+
 /** A leap that comes from nowhere: the body rises fast, and nothing sank first. */
 function windUp(doc: Doc, run: Watched, root: number, hint: Report) {
   const y = run.world.map((w) => w[root * 6 + 5]);
@@ -303,7 +324,7 @@ function windUp(doc: Doc, run: Watched, root: number, hint: Report) {
   if (f < 0) return;
   let off = f;
   while (off > 0 && y[off - 1] > y[off] + size * 1e-4) off--;
-  const top = (k: number) => Math.min(...run.outlines[k].filter((o) => o.length).map((o) => bounds(o).minY));
+  const top = (k: number) => Math.min(...run.outlines[k].filter((o, i) => o.length && lineage(doc, i).includes(root)).map((o) => bounds(o).minY));
   const before = run.outlines.slice(Math.max(0, off - Math.round(0.5 / FRAME)), off + 1).map((_, k) => top(Math.max(0, off - Math.round(0.5 / FRAME)) + k));
   if (Math.max(...before) - Math.min(before[0], top(0)) < size * 0.01)
     hint(`leaps at ${at(run.times[off])} without winding up. Crouch first with "anticipate", so that the jump has something to push from`);
