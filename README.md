@@ -12,11 +12,24 @@ Agents are good at writing files and bad at feeling motion. Zani gives them:
 - **A critic.** `zani check` plays every motion and every interruption, and reports sudden jumps, sliding feet, overstretched limbs, joints that come apart, loops that don't meet, leaps without a wind-up and arms that move as one, each with the time and part.
 - **A person in the loop.** `zani preview` opens a page to play, scrub, tweak and leave notes on a frame. "Joints" shows the drawing at rest beside the motion, to drag a shoulder, hip or pivot that `zani rig` guessed wrong. Changes save to the same file, one value at a time, and agents read the notes with `zani notes`.
 
-It's early: version 0.0.1, not published to npm yet, and the format may still change.
+It's early: version 0.0.1, and the format may still change.
 
 ## Try it
 
-You need Node 22.18 or later, and a clone of this repository.
+You need Node 22.18 or later.
+
+```sh
+npm install zani
+npx zani preview node_modules/zani/examples/fox/fox.motion.json
+```
+
+Then give your agent the skill in [skill/SKILL.md](skill/SKILL.md). It holds the workflow, the whole format and what good motion looks like. [skill/characters.md](skill/characters.md) covers people and animals, and [skill/art.md](skill/art.md) how to draw things that can move. For Claude Code:
+
+```sh
+mkdir -p ~/.claude/skills && ln -s "$PWD/node_modules/zani/skill" ~/.claude/skills/zani
+```
+
+To work on Zani itself, clone this repository:
 
 ```sh
 npm install
@@ -26,14 +39,6 @@ zani preview examples/gami/gami.motion.json
 ```
 
 Without `npm link`, write `node dist/cli.js` instead of `zani`.
-
-Installed in another project, it is `npx zani`, and brings only the examples that the skill points to: `node_modules/zani/examples/fox` and its neighbors.
-
-Then give your agent the skill in [skill/SKILL.md](skill/SKILL.md). It holds the workflow, the whole format and what good motion looks like. [skill/characters.md](skill/characters.md) covers people and animals, and [skill/art.md](skill/art.md) how to draw things that can move. For Claude Code:
-
-```sh
-mkdir -p ~/.claude/skills && ln -s "$PWD/skill" ~/.claude/skills/zani
-```
 
 ## Commands
 
