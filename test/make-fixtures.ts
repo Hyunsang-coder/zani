@@ -289,29 +289,52 @@ const turned = built({
 });
 
 /** Four legs on hidden bones, the hind ones with a heel, and one in front without a joint, whose edges lie under them. */
+const fourLegs: SourcePart[] = [
+  { id: "root", pivot: [110, 150] },
+  { id: "body", parent: "root", pivot: [110, 130] },
+  { id: "hips", parent: "body", pivot: [110, 70], tip: [70, 80] },
+  { id: "chest", parent: "body", pivot: [110, 70], tip: [160, 60] },
+  ...(["Far", "Near"] as const).flatMap((side, k): SourcePart[] => [
+    { id: `hind${side}Bones`, parent: "hips", limb: { from: [70 + k * 8, 84], to: `hind${side}Hock`, bend: 1, slack: 0.05 } },
+    { id: `fore${side}Bones`, parent: "chest", limb: { from: [150 + k * 8, 84], to: `fore${side}Paw`, ...(k ? { bend: 1, slack: 0.02 } : { bend: 0 }) } },
+    { id: `hind${side}Heel`, parent: `hind${side}Paw`, pivot: [66 + k * 8, 142], tip: [62 + k * 8, 116] },
+    { id: `hind${side}Hock`, parent: `hind${side}Heel`, pivot: [62 + k * 8, 116] },
+    { id: `hind${side}Leg`, parent: "hips", shape: { rect: [60 + k * 8, 72, 16, 72, 7] }, fill: "#cb741d", ...(k ? { stroke: { color: "#451a03", width: 4 }, edge: `hind${side}Leg` } : {}), bones: [`hind${side}Bones:upper`, `hind${side}Bones:lower`, `hind${side}Heel`] },
+    { id: `fore${side}Leg`, parent: "chest", shape: `M${142 + k * 8} 76H${158 + k * 8}V144H${142 + k * 8}Z`, fill: "#cb741d", bones: [...(k ? [] : ["chest"]), `fore${side}Bones:upper`, `fore${side}Bones:lower`] },
+    ...(k ? [{ id: "line", parent: "chest", edge: "foreNearLeg", shape: "M150 76V144M166 76V144", stroke: { color: "#451a03", width: 4 }, bones: ["foreNearBones:upper", "foreNearBones:lower"] }] : []),
+    { id: `hind${side}Paw`, parent: "root", pivot: [66 + k * 8, 142], shape: { rect: [58 + k * 8, 138, 26, 12, 5] }, fill: "#ffe6b5" },
+    { id: `fore${side}Paw`, parent: "root", pivot: [150 + k * 8, 142], shape: { rect: [142 + k * 8, 138, 26, 12, 5] }, fill: "#ffe6b5" },
+  ]),
+  { id: "torso", parent: "body", shape: { rect: [56, 48, 120, 46, 22] }, fill: "#cb741d", bones: ["hips", "chest"] },
+];
 const animal = built({
-  format: 1, name: "Animal", size: [240, 160],
-  parts: [
-    { id: "root", pivot: [110, 150] },
-    { id: "body", parent: "root", pivot: [110, 130] },
-    { id: "hips", parent: "body", pivot: [110, 70], tip: [70, 80] },
-    { id: "chest", parent: "body", pivot: [110, 70], tip: [160, 60] },
-    ...(["Far", "Near"] as const).flatMap((side, k): SourcePart[] => [
-      { id: `hind${side}Bones`, parent: "hips", limb: { from: [70 + k * 8, 84], to: `hind${side}Hock`, bend: 1, slack: 0.05 } },
-      { id: `fore${side}Bones`, parent: "chest", limb: { from: [150 + k * 8, 84], to: `fore${side}Paw`, ...(k ? { bend: 1, slack: 0.02 } : { bend: 0 }) } },
-      { id: `hind${side}Heel`, parent: `hind${side}Paw`, pivot: [66 + k * 8, 142], tip: [62 + k * 8, 116] },
-      { id: `hind${side}Hock`, parent: `hind${side}Heel`, pivot: [62 + k * 8, 116] },
-      { id: `hind${side}Leg`, parent: "hips", shape: { rect: [60 + k * 8, 72, 16, 72, 7] }, fill: "#cb741d", ...(k ? { stroke: { color: "#451a03", width: 4 }, edge: `hind${side}Leg` } : {}), bones: [`hind${side}Bones:upper`, `hind${side}Bones:lower`, `hind${side}Heel`] },
-      { id: `fore${side}Leg`, parent: "chest", shape: `M${142 + k * 8} 76H${158 + k * 8}V144H${142 + k * 8}Z`, fill: "#cb741d", bones: [...(k ? [] : ["chest"]), `fore${side}Bones:upper`, `fore${side}Bones:lower`] },
-      ...(k ? [{ id: "line", parent: "chest", edge: "foreNearLeg", shape: "M150 76V144M166 76V144", stroke: { color: "#451a03", width: 4 }, bones: ["foreNearBones:upper", "foreNearBones:lower"] }] : []),
-      { id: `hind${side}Paw`, parent: "root", pivot: [66 + k * 8, 142], shape: { rect: [58 + k * 8, 138, 26, 12, 5] }, fill: "#ffe6b5" },
-      { id: `fore${side}Paw`, parent: "root", pivot: [150 + k * 8, 142], shape: { rect: [142 + k * 8, 138, 26, 12, 5] }, fill: "#ffe6b5" },
-    ]),
-    { id: "torso", parent: "body", shape: { rect: [56, 48, 120, 46, 22] }, fill: "#cb741d", bones: ["hips", "chest"] },
-  ],
+  format: 1, name: "Animal", size: [240, 160], parts: fourLegs,
   inputs: { going: 0 },
   motions: { walk: { loop: true, beats: [{ do: "walk", for: 1 }] }, run: { loop: true, beats: [{ do: "run", for: 0.5 }] }, still: { beats: [{ pose: { "body.y": 0 } }] } },
   layers: { main: { start: "still", when: [{ input: "going", is: 0, to: "still" }, { input: "going", is: 1, to: "walk" }, { input: "going", is: 2, to: "run" }], states: { still: { motion: "still", fade: 0.2 }, walk: { motion: "walk", fade: 0.2 }, run: { motion: "run", fade: 0.2 } } } },
+});
+
+/** The same animal, which takes its last steps when a foot comes down, on a ground that goes by the state it is in. */
+export const stopped = built({
+  format: 1, name: "Stopped", size: [240, 160],
+  parts: [{ id: "ground", shape: "M0 156H480", stroke: { color: "#4a5270", width: 6, dash: [12, 12] } }, ...fourLegs],
+  inputs: { walking: false, halt: "trigger" },
+  motions: {
+    walk: { loop: true, beats: [{ do: "walk", for: 1, distance: 96 }] }, still: { beats: [{ pose: { "body.y": 0 } }] },
+    near: { beats: [{ do: "stop", foot: "foreNearPaw", send: "stop" }] }, far: { beats: [{ do: "stop", after: "walk", foot: "hindFarPaw", send: "stop" }] },
+    ground: { loop: true, beats: [{ do: "drift", part: "ground", angle: 180, distance: 24, for: 0.25 }] },
+  },
+  layers: {
+    ground: { start: "halt", states: {
+      halt: { motion: "ground", speed: 0, fade: 0.5, when: [{ input: "body.walk", is: true, to: "going" }] },
+      going: { motion: "ground", fade: 0.2, when: [{ input: "body.walk", is: false, to: "halt" }] },
+    } },
+    body: { start: "walk", states: {
+      still: { motion: "still", when: [{ input: "walking", is: true, to: "walk" }] },
+      walk: { motion: "walk", fade: 0.2, on: { halt: "still" }, when: [{ input: "walking", is: false, at: "foreNearPaw", to: "near" }, { input: "walking", is: false, at: "hindFarPaw", to: "far" }] },
+      near: { motion: "near", then: "still", fade: 0.3 }, far: { motion: "far", then: "still", fade: 0.3 },
+    } },
+  },
 });
 
 const cases: { name: string; doc: Doc; inputs?: Record<string, number>; texts?: Record<string, string>; steps: Step[] }[] = [
@@ -392,6 +415,10 @@ const cases: { name: string; doc: Doc; inputs?: Record<string, number>; texts?: 
   {
     name: "animal", doc: animal,
     steps: [[1, "look"], [5, "set", "going", 1], [50, "look"], [80, "look"], [120, "set", "going", 2], [130, "look"], [160, "look"], [170, "look"], [200, "set", "going", 0], [212, "look"], [260, "look"]],
+  },
+  {
+    name: "stopped", doc: stopped, inputs: { walking: 1 },
+    steps: [[1, "look"], [100, "set", "walking", 0], [130, "look"], [160, "look"], [200, "look"], [240, "look"], [270, "set", "walking", 1], [330, "look"], [345, "set", "walking", 0], [350, "fire", "halt"], [360, "look"], [420, "look"]],
   },
 ];
 

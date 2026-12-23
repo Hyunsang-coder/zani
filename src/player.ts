@@ -99,6 +99,9 @@ function digits(value: number, decimals: number): string {
 /** After a full turn a part looks the way it did before, so there is nothing to turn back. */
 const unwound = (gap: number, prop: number) => (prop === 2 && Math.abs(gap) > 270 ? gap - 360 * Math.round(gap / 360) : gap);
 
+/** How often a motion has passed a moment of its own, less one. */
+const rounds = (m: Motion, time: number, t: number) => (m.loop ? Math.floor((time - t + 1e-6) / m.duration) : time >= t - 1e-6 ? 0 : -1);
+
 export class Player {
   readonly doc: Doc;
   /** Six numbers per part (a b c d tx ty): x' = ax + cy + tx, y' = bx + dy + ty. */
@@ -361,23 +364,26 @@ export class Player {
     return to[0] + (to[1] - to[0]) * Math.min(1, Math.max(0, u));
   }
 
-  private nextState(i: number): number {
+  private nextState(i: number, settled = false): number {
     const layer = this.doc.layers[i];
     const run = this.layers[i];
     const state = layer.states[run.state];
     for (const { input, to } of state.on) if (this.fired.has(input)) return to;
     for (const { input, to } of layer.on) if (this.fired.has(input)) return to;
-    const to = this.wanted(run.state, state);
+    const to = this.wanted(run, state, settled);
     if (to >= 0) return to;
     const duration = state.motion < 0 ? 0 : this.doc.motions[state.motion].duration;
     const { speed = 1 } = state;
     return state.then >= 0 && (speed < 0 ? run.time <= 1e-9 : speed > 0 && run.time >= duration - 1e-9) ? state.then : -1;
   }
 
-  /** Where the values of the inputs lead from a state, or -1 if they leave it as it is. */
-  private wanted(current: number, state: State): number {
-    const found = state.when.find(({ input, is, above, below, rises, falls }) => {
-      const [now, last] = [this.get(input), this.last.get(input) ?? 0];
+  /** Where the values of the inputs lead from a state, or -1 if they leave it as it is. Once all has `settled`, every moment has come. */
+  private wanted(run: LayerRun, state: State, settled = false): number {
+    const { state: current, time, pace } = run;
+    const motion: Motion | undefined = this.doc.motions[state.motion];
+    const found = state.when.find(({ input, is, above, below, rises, falls, at, state: other }) => {
+      const [now, last] = [other ? Number(this.layers[other[0]].state === other[1]) : this.get(input), this.last.get(input) ?? 0];
+      if (at && !settled && !at.some((t) => rounds(motion!, time, t) !== rounds(motion!, time - TICK * pace, t))) return false;
       return (is === undefined || now === is) && (above === undefined || this.now(input) > above) && (below === undefined || this.now(input) < below) && (!rises || now > last) && (!falls || now < last);
     });
     // Something that happens can start a state over. Something that is merely so can't.
@@ -389,7 +395,7 @@ export class Player {
     const run = this.layers[i];
     const { states } = this.doc.layers[i];
     for (let hops = 0; hops < states.length; hops++) {
-      const next = hops ? this.nextState(i) : this.wanted(run.state, states[run.state]);
+      const next = hops ? this.nextState(i, true) : this.wanted(run, states[run.state], true);
       if (next < 0) break;
       const motion: Motion | undefined = this.doc.motions[states[next].motion];
       run.state = next;
@@ -446,8 +452,7 @@ export class Player {
   private passed(motion: number, before: number, now: number): string[] {
     const m: Motion | undefined = this.doc.motions[motion];
     if (!m?.events || now <= before) return [];
-    const round = (time: number, t: number) => (m.loop ? Math.floor((time - t + 1e-6) / m.duration) : time >= t - 1e-6 ? 0 : -1);
-    return m.events.filter(({ t }) => round(now, t) > round(before, t)).map((e) => e.name);
+    return m.events.filter(({ t }) => rounds(m, now, t) > rounds(m, before, t)).map((e) => e.name);
   }
 
   private pose(run: LayerRun, motion: number, time: number, speed = 1): number[] {

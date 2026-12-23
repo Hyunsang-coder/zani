@@ -73,12 +73,12 @@ for (const [name, svg, kind] of [["bear", bear], ["fox", fox], ["person", mia], 
 
 for (const [name, svg] of [["short", biscuit], ["long", hound]]) test(`an animal on ${name} legs walks, runs and sits without slipping or sinking`, () => {
   const { doc, problems } = rig(svg, "quadruped");
-  assert.deepEqual(problems.map((p) => /^(walks in its place)/.exec(p.message)?.[1]), ["walks in its place", "walks in its place"]);
+  assert.deepEqual(problems.map((p) => /^(walks in its place|comes to a stand)/.exec(p.message)?.[1]).filter((m, k, all) => m !== all[k - 1]), ["walks in its place", "comes to a stand"]);
   const low = (player: Player, ids: RegExp) => Math.max(...doc!.parts.flatMap((p, i) => (p.paths && ids.test(p.id) ? [bounds(player.outline(i)).maxY] : [])));
   const [paws, rump] = [/^(fore|hind)(Near|Far)Paw/, /^torso|^hind.*Leg/];
   const still = new Player({ ...doc!, layers: [], drives: [] });
   const [ground, tall] = [low(still, paws), low(still, paws) - low(still, /^nose/)];
-  for (const id of ["walk", "run", "sit"]) {
+  for (const id of ["walk", "run", "stopNear", "stopFar", "brake", "sit"]) {
     const index = doc!.motions.findIndex((m) => m.id === id);
     const player = new Player(solo(doc!, index));
     for (let t = 1; t < doc!.motions[index].duration * 120; t++) {
@@ -149,7 +149,7 @@ test("from the side, both legs bend forwards and the feet keep up with the groun
   assert.deepEqual(part("nearLeg").limb!.from, [446, 706], "a leg drawn as a line starts where the line does");
   assert.deepEqual(part("nearFoot").pivot, [446, 890]);
   assert.equal(part("farHand").parent, "farArm");
-  assert.deepEqual(problems.map((p) => /every ([\d.]+)s/.exec(p.message)?.[1]), ["0.96", "0.6"], "walk and run say how fast the ground goes");
+  assert.deepEqual(problems.map((p) => /(?:every|for) ([\d.]+)s/.exec(p.message)?.[1]), ["0.96", "0.6", "0.48", "0.60"], "walking, running and stopping say how fast the ground goes");
   const standing = new Player({ ...doc!, layers: [], drives: [] });
   const walking = new Player(solo(doc!, doc!.motions.findIndex((m) => m.id === "walk")));
   const foot = doc!.parts.findIndex((p) => p.id === "nearFoot");
@@ -160,6 +160,60 @@ test("from the side, both legs bend forwards and the feet keep up with the groun
     [least, most] = [Math.min(least, by), Math.max(most, by)];
   }
   assert.ok(least < -60 && most > 60, `the foot goes from ${least} to ${most}`);
+});
+
+for (const [name, svg, kind] of [["person", courier, "side"], ["puppy", biscuit, "quadruped"], ["hound", hound, "quadruped"]] as const) test(`a ${name} takes a last step before standing still, on a ground that stops along with it`, () => {
+  const { source, problems } = rig(svg, kind);
+  const said = (motion: RegExp, what: RegExp) => what.exec(problems.find((p) => motion.test(p.path.join(".")) && what.test(p.message))!.message)!.slice(1).map(Number);
+  for (const [gait, input, stop] of [["walk", "walking", /stopNear/], ["run", "running", /brake/]] as const) {
+    const [distance, every] = said(new RegExp(`${gait}$`), /by (\d+) units every ([\d.]+)s/);
+    const [, slowing] = said(stop, /another (\d+) units .* for ([\d.]+)s/);
+    const { doc } = load(JSON.stringify({
+      ...source, motions: { ...source!.motions, street: { loop: true, beats: [{ do: "drift", part: "street", angle: 180, distance, for: every }] } },
+      parts: [{ id: "street", pivot: [0, 0] }, ...source!.parts],
+      layers: { ...source!.layers, street: { start: "still", states: {
+        still: { motion: "street", speed: 0, fade: slowing, when: [{ input: `body.${gait}`, is: true, to: "going" }] },
+        going: { motion: "street", fade: 0.2, when: [{ input: `body.${gait}`, is: false, to: "still" }] },
+      } } },
+    }));
+    const feet = doc!.parts.flatMap((p, i) => (/^(near|far)Foot$|^(fore|hind)(Near|Far)Paw$/.test(p.id) ? [i] : []));
+    const under = (i: number, foot: number): boolean => i >= 0 && (i === foot || under(doc!.parts[i].parent, foot));
+    const sole = (player: Player, foot: number) => doc!.parts.flatMap((p, i) => (p.paths && under(i, foot) ? player.outline(i).flatMap((c) => { const pts = flatten(c); return Array.from({ length: pts.length / 2 }, (_, k) => [pts[k * 2], pts[k * 2 + 1]]); }) : []));
+    const ground = feet.map((foot) => Math.max(...sole(new Player({ ...doc!, layers: [], drives: [] }), foot).map(([, y]) => y)));
+    const body = doc!.layers.findIndex((l) => l.id === "body");
+    for (const wait of [200, 217, 239]) {
+      const player = new Player(doc!, { [input]: 1 });
+      const heard: string[] = [];
+      player.onEvent = (event) => heard.push(event);
+      for (let t = 0; t < wait; t++) player.step();
+      player.set(input, 0);
+      let waited = 0;
+      for (; player.states[body] === gait; waited++) player.step();
+      assert.ok(waited <= 64, `it stops within half a second (${waited} steps)`);
+      assert.deepEqual(heard, ["stop"]);
+      const slips = feet.map(() => 0);
+      let before = { street: player.world[4], soles: feet.map((foot) => sole(player, foot)) };
+      while (player.states[body] !== "idle") {
+        player.step();
+        const now = { street: player.world[4], soles: feet.map((foot) => sole(player, foot)) };
+        const by = now.street - before.street;
+        if (Math.abs(by) < distance / 2) now.soles.forEach((points, n) => {
+          const low = points.reduce((best, [, y], k) => (y > points[best][1] ? k : best), 0);
+          if (points[low][1] > ground[n] - 1 && before.soles[n][low][1] > ground[n] - 1) slips[n] += Math.abs(points[low][0] - before.soles[n][low][0] - by);
+        });
+        before = now;
+      }
+      assert.ok(Math.max(...slips) < doc!.size[1] * 0.025, `${gait}: the feet slip by ${slips.map(Math.round)}`);
+      const rest = new Player({ ...doc!, layers: [], drives: [] });
+      feet.forEach((foot) => assert.ok(Math.abs(player.world[foot * 6 + 4] - rest.world[foot * 6 + 4]) < 1, "every foot is back where it was drawn"));
+    }
+    const player = new Player(doc!, { [input]: 1 });
+    for (let t = 0; t < 200; t++) player.step();
+    player.set(input, 0);
+    player.fire("halt");
+    player.step();
+    assert.equal(player.states[body], "idle", "there is a way to stop at once");
+  }
 });
 
 test("a piece without a usual name moves with what it covers, and that is said", () => {

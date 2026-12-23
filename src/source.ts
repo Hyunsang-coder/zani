@@ -155,6 +155,9 @@ export interface Beat {
   angle?: number;
   distance?: number;
   times?: number;
+  /** For `stop`: the motion that walked, and the foot that has just come down. */
+  after?: string;
+  foot?: string;
   /** A name sent to the app when the beat starts, to time a sound or a haptic by. */
   send?: string;
 }
@@ -191,8 +194,12 @@ export interface SourceState {
   when?: SourceCondition[];
 }
 
-/** `above` and `below` together are a range. `rises` and `falls` hold at the moment the value changes. */
-export type SourceCondition = { input: string; is?: number | boolean; above?: number; below?: number; rises?: true; falls?: true; to: string };
+/**
+ * `above` and `below` together are a range. `rises` and `falls` hold at the moment the value changes.
+ * With `at`, only when the motion gets to these times, or to where it puts down this foot. An `input` such
+ * as "body.walk" is true while the layer `body` is in its state `walk`.
+ */
+export type SourceCondition = { input: string; at?: number | number[] | string; is?: number | boolean; above?: number; below?: number; rises?: true; falls?: true; to: string };
 
 export interface SourceLayer {
   /** Both can be left to a borrowed layer with the same name. */

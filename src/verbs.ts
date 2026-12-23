@@ -38,6 +38,27 @@ export interface Stage {
     on?: { id: string; at: Vec };
     body?: Vec;
   };
+  /** The steps that a motion takes, if it walks or runs. */
+  steps(motion: string): Steps | undefined;
+  /** Says how far the ground still goes from this moment, and how long that takes. */
+  slows(time: number, ground: Slowing): void;
+}
+
+/** The ground slows down evenly to a stop. To the left is below 0. */
+export interface Slowing {
+  time: number;
+  distance: number;
+}
+
+/** A beat that walks or runs, as a motion in this file plays it. */
+export interface Steps {
+  gait: keyof typeof GAITS;
+  /** When the first round starts, and how long each takes. */
+  at: number;
+  for: number;
+  /** 0 for what suits the legs. */
+  distance: number;
+  height: number;
 }
 
 export interface Verb {
@@ -52,7 +73,9 @@ export interface Verb {
   eased?: boolean;
   /** When a pose given with the verb should be reached. Default: at the end. */
   peak?(start: number, end: number): number;
-  run(stage: Stage, beat: Required<Pick<Beat, "amount" | "height" | "angle" | "distance" | "times">> & Pick<Beat, "ease">, start: number, end: number, targets: string[]): void;
+  /** For a verb that takes as long as it takes. */
+  lasts?(stage: Pick<Stage, "foot" | "steps">, beat: Beat, feet: string[]): number | undefined;
+  run(stage: Stage, beat: Required<Pick<Beat, "amount" | "height" | "angle" | "distance" | "times">> & Pick<Beat, "ease" | "after" | "foot">, start: number, end: number, targets: string[]): void;
 }
 
 export const EASES: Record<string, number[] | undefined> = {
@@ -119,14 +142,39 @@ const swung = ([x, y]: Vec, [px, py]: Vec, degrees: number): Vec => {
   return [px + (x - px) * cos - (y - py) * sin, py + (x - px) * sin + (y - py) * cos];
 };
 
-/**
- * One round of steps on the spot, for a figure seen from the side. While a foot is down it moves
- * back with the ground, and rolls from the heel over the toes without slipping.
- */
-const steps = (two: Gait, four: Gait): Verb["run"] => (stage, options, start, end, [body, ...feet]) => {
-  const COUNT = 32;
-  const { stance, strike, push, stride, lift, bob, low, falls, rock = [0, 0], arch = [0, 0] } = feet.length === 4 ? four : two;
-  const shapes = feet.map((id) => stage.foot(id));
+/** For two feet, and for four. */
+export const GAITS = {
+  walk: [
+    { stance: 0.6, strike: 20, push: 42, stride: 1.9, lift: 0.1, bob: 0.05, low: 0.1 },
+    { stance: 0.64, strike: 8, push: 34, stride: 1.5, lift: 0.12, bob: 0.015, low: 0.1, rock: [1.2, 0.2] },
+  ],
+  run: [
+    { stance: 0.36, strike: 8, push: 50, stride: 2.9, lift: 0.34, bob: 0.08, low: 0.16 },
+    { stance: 0.26, strike: 4, push: 44, stride: 3.2, lift: 0.3, bob: 0.06, low: 0.14, falls: [0, 0.55, 0.1, 0.45], rock: [6, 0.17], arch: [8, 0.92] },
+  ],
+} satisfies Record<string, [Gait, Gait]>;
+
+const gaitFor = (name: keyof typeof GAITS, feet: number): Gait => GAITS[name][feet === 4 ? 1 : 0];
+
+/** How far into its own round each foot is when a round starts. */
+const phase = ({ falls }: Gait, feet: number, n: number) => (falls ? 1 - falls[n] : n / feet);
+
+/** The share of a round after which a foot comes down. */
+const landing = (gait: Gait, feet: number, n: number) => { const p = 1 - phase(gait, feet, n); return p > 1 - 1e-9 ? 0 : p; };
+
+/** When a foot comes down in each round of a motion, in seconds. */
+export const lands = (steps: Steps, feet: string[], foot: string) => steps.at + landing(gaitFor(steps.gait, feet.length), feet.length, feet.indexOf(foot)) * steps.for;
+
+interface Step {
+  x: number;
+  y: number;
+  angle: number;
+}
+
+/** How a figure seen from the side moves its feet, and what that does to the rest of it. */
+function stepping(foot: Stage["foot"], gait: Gait, options: { distance: number; height: number }, feet: string[]) {
+  const { stance, strike, push, stride, lift, bob, low, rock = [0, 0], arch = [0, 0] } = gait;
+  const shapes = feet.map((id) => foot(id));
   const long = Math.max(...shapes.map(({ leg, sole }) => leg ?? 3 * Math.max(...sole.map(([, y]) => y))));
   const distance = options.distance || stride * long;
   const height = options.height || lift * long;
@@ -155,7 +203,7 @@ const steps = (two: Gait, four: Gait): Verb["run"] => (stage, options, start, en
     const middle = down[FINE] / 2;
     const speed = -distance * (1 - stance);
     const leaving = (down[FINE] - down[FINE - 1]) * (FINE / stance) * (1 - stance);
-    return (at: number) => {
+    const at = (at: number): Step => {
       const p = at % 1;
       const turned = angle(p);
       if (p <= stance) {
@@ -167,46 +215,138 @@ const steps = (two: Gait, four: Gait): Verb["run"] => (stage, options, start, en
       const x = (2 * q ** 3 - 3 * q ** 2 + 1) * down[FINE] + (q ** 3 - 2 * q ** 2 + q) * leaving + (q ** 3 - q ** 2) * speed;
       return { x: (x - middle) * ahead, y: flat - under(turned) - height * Math.sin(Math.PI * q) ** 1.3, angle: turned * ahead };
     };
+    return { at, ahead, flat, under };
   });
 
-  const rounds = Array.from({ length: COUNT }, (_, k) => k / COUNT);
   const wave = (p: number) => bob * long * Math.cos(4 * Math.PI * (p - low));
-  const phase = (n: number) => (falls ? 1 - falls[n] : n / feet.length);
   const once = ([degrees, at]: [number, number], p: number) => degrees * Math.cos(2 * Math.PI * (p - at));
   const ahead = Math.sign(shapes.reduce((sum, { sole }) => sum + Math.max(...sole.map(([x]) => x)) + Math.min(...sole.map(([x]) => x)), 0)) || 1;
   const rocks = (p: number) => -ahead * once(rock, p);
   // A round back brings its two ends down and closer together.
   const bends = ({ on, hip }: (typeof shapes)[number], p: number) => (on && hip ? once(arch, p) * Math.sign(hip[0] - on.at[0]) : 0);
-  const pose = (n: number, p: number) => {
-    const { x, y, angle } = paths[n](p + phase(n));
-    const { hip, on, body: middle, heel } = shapes[n];
-    const top = hip && on && middle ? swung(swung(hip, on.at, bends(shapes[n], p)), middle, rocks(p)) : hip;
-    if (!heel || !top || !hip) return { x, y, angle, top, end: [x, y] as Vec, lean: 0 };
-    // The bone up to the heel leans the way the whole leg does, and more as the toes push off.
-    const lean = ((Math.atan2(top[0] - x, y - top[1]) - Math.atan2(hip[0], -hip[1])) * 180) / Math.PI + angle * 0.4;
-    const [dx, dy] = swung(heel.top, [0, 0], lean);
-    return { x, y, angle, top, end: [x + dx, y + dy] as Vec, lean };
-  };
-  // Low enough for each leg to reach its foot all the way through.
-  const drop = Math.max(0, ...shapes.flatMap(({ leg }, n) => rounds.map((p) => {
-    const { top, end: [x, y] } = pose(n, p);
-    return top && leg ? y - Math.sqrt(Math.max(0, (leg * 0.998) ** 2 - (x - top[0]) ** 2)) - top[1] - wave(p) : 0;
-  })));
   const backs = new Map(shapes.flatMap((shape) => (shape.on && arch[0] ? [[shape.on.id, shape]] : [])));
+
+  /** What a foot asks of its leg, with the body and the back moved by a part of what a round does to them. */
+  const pose = (n: number, { x, y, angle }: Step, p: number, share = 1) => {
+    const { hip, on, body: middle, heel, leg } = shapes[n];
+    const top = hip && on && middle ? swung(swung(hip, on.at, bends(shapes[n], p) * share), middle, rocks(p) * share) : hip;
+    let [end, lean]: [Vec, number] = [[x, y], 0];
+    if (heel && top && hip) {
+      // The bone up to the heel leans the way the whole leg does, and more as the toes push off.
+      lean = ((Math.atan2(top[0] - x, y - top[1]) - Math.atan2(hip[0], -hip[1])) * 180) / Math.PI + angle * 0.4;
+      const [dx, dy] = swung(heel.top, [0, 0], lean);
+      end = [x + dx, y + dy];
+    }
+    // How far the body has to come down for the leg to reach.
+    const low = top && leg ? end[1] - Math.sqrt(Math.max(0, (leg * 0.998) ** 2 - (end[0] - top[0]) ** 2)) - top[1] : -Infinity;
+    return { x, y, angle, lean, low };
+  };
+  const COUNT = 32;
+  const rounds = Array.from({ length: COUNT }, (_, k) => k / COUNT);
+  const step = (n: number, p: number) => pose(n, paths[n].at(p + phase(gait, feet.length, n)), p);
+  // Low enough for each leg to reach its foot all the way through.
+  const drop = Math.max(0, ...feet.flatMap((_, n) => rounds.map((p) => step(n, p).low - wave(p))));
+
+  /** Every property of a moment, with the feet as they are given. */
+  const props = (body: string, p: number, sunk: number, steps: ReturnType<typeof pose>[], share = 1): [string, number][] => [
+    [`${body}.y`, sunk],
+    ...(rock[0] ? [[`${body}.rotate`, rocks(p) * share] as [string, number]] : []),
+    ...[...backs].map(([id, shape]): [string, number] => [`${id}.rotate`, bends(shape, p) * share]),
+    ...feet.flatMap((foot, n): [string, number][] => {
+      const { x, y, angle, lean } = steps[n];
+      const { heel } = shapes[n];
+      return [[`${foot}.x`, x], [`${foot}.y`, y], [`${foot}.rotate`, angle], ...(heel ? [[`${heel.id}.rotate`, lean - angle] as [string, number]] : [])];
+    }),
+  ];
+  return { COUNT, distance, height, paths, pose, step, props, sunk: (p: number) => drop + wave(p) };
+}
+
+/**
+ * One round of steps on the spot, for a figure seen from the side. While a foot is down it moves
+ * back with the ground, and rolls from the heel over the toes without slipping.
+ */
+const steps = (name: keyof typeof GAITS): Verb["run"] => (stage, options, start, end, [body, ...feet]) => {
+  const { COUNT, step, props, sunk } = stepping(stage.foot, gaitFor(name, feet.length), options, feet);
   for (let k = 1; k <= COUNT; k++) {
     const [from, to] = [k - 1, k].map((n) => start + ((end - start) * n) / COUNT);
     const p = k / COUNT;
-    stage.to(`${body}.y`, from, to, drop + wave(p), "linear");
-    if (rock[0]) stage.to(`${body}.rotate`, from, to, rocks(p), "linear");
-    for (const [id, shape] of backs) stage.to(`${id}.rotate`, from, to, bends(shape, p), "linear");
-    feet.forEach((foot, n) => {
-      const { x, y, angle, lean } = pose(n, p);
-      for (const [prop, value] of Object.entries({ x, y, rotate: angle })) stage.to(`${foot}.${prop}`, from, to, value, "linear");
-      const { heel } = shapes[n];
-      if (heel) stage.to(`${heel.id}.rotate`, from, to, lean - angle, "linear");
-    });
+    for (const [prop, value] of props(body, p, sunk(p), feet.map((_, n) => step(n, p)))) stage.to(prop, from, to, value, "linear");
   }
 };
+
+/**
+ * The way from a round of steps to standing still, from the moment that one foot comes down. The ground slows
+ * down evenly under the feet that are on it. The others swing on, each to where the ground will bring it home.
+ */
+function stopping(foot: Stage["foot"], { gait: name, for: round, ...options }: Steps, feet: string[], first: number) {
+  const gait = gaitFor(name, feet.length);
+  const { stance, strike } = gait;
+  const { COUNT, distance, height, paths, pose, props, sunk } = stepping(foot, gait, options, feet);
+  const start = landing(gait, feet.length, first);
+  const speed = distance / round;
+  const ways = paths.map(({ at, ahead, under, flat }) => ({
+    flat, under: (angle: number) => under(angle),
+    at: (p: number): Step => { const { x, y, angle } = at(p); return { x: x * ahead, y, angle: angle * ahead }; },
+    out: ({ x, y, angle }: Step): Step => ({ x: x * ahead, y, angle: angle * ahead }),
+    /** How far the ankle goes on while the foot rolls from an angle until it is flat. */
+    roll: (angle: number) => Array.from({ length: 16 }, (_, k) => (under(angle * ((k + 0.5) / 16)) * -angle * Math.PI) / 180 / 16).reduce((a, b) => a + b, 0),
+  }));
+  const front = ways[first].at(0).x + ways[first].roll(-strike);
+  // Walking, the foot in front stays where it is, and the ground takes it home. That is too sudden for a run, which takes another step with it.
+  const time = stance >= 0.5 ? (2 * front) / speed : round;
+  const pace = (t: number) => Math.max(0, 1 - t / time);
+  const left = (t: number) => (speed * time * pace(t) ** 2) / 2;
+  /** Whether a foot that comes down now has taken its last step. */
+  const last = (t: number) => left(t) <= front * 1.25;
+
+  const spans = ways.map((way, n) => {
+    const spans: { from: number; at(t: number): Step }[] = [];
+    let [from, p] = [0, (start + phase(gait, feet.length, n)) % 1];
+    if (p > 1 - 1e-9) p = 0;
+    const settled = stance * 0.17 * round;
+    while (p || !last(from)) {
+      const [since, begun] = [from, p];
+      const along = (t: number) => begun + (t - since) / round;
+      if (p < stance) {
+        spans.push({ from, at: (t) => { const step = way.at(along(t)); return { ...step, x: step.x + speed * (t - since) - (left(since) - left(t)) }; } });
+        from += (stance - p) * round;
+        p = stance;
+        continue;
+      }
+      const until = from + (1 - p) * round;
+      const before = spans.at(-1)?.at ?? ((t: number) => way.at(along(t)));
+      const leaving = (before(from).x - before(from - 1e-4).x) / 1e-4;
+      const flatter = last(until) ? strike * (1 - pace(until)) : 0;
+      const [x0, x1] = [before(from).x, last(until) ? left(until) - way.roll(flatter - strike) : way.at(0).x];
+      const higher = height * (since ? 0.5 + pace(since) / 2 : 1);
+      const d = until - from;
+      spans.push({ from, at: (t) => {
+        const u = Math.min(1, (t - since) / d);
+        const q = Math.min(1, (along(t) - stance) / (1 - stance));
+        const angle = way.at(Math.min(along(t), 1 - 1e-9)).angle + flatter * smooth(u);
+        const x = (2 * u ** 3 - 3 * u ** 2 + 1) * x0 + (u ** 3 - 2 * u ** 2 + u) * d * leaving + (3 * u ** 2 - 2 * u ** 3) * x1 - (u ** 3 - u ** 2) * d * speed * pace(until);
+        return { x, y: way.flat - way.under(angle) - higher * Math.sin(Math.PI * q) ** 1.3, angle };
+      } });
+      [from, p] = [until, 0];
+    }
+    const landed = from;
+    const tilt = strike * pace(landed);
+    const stands = (t: number): Step => { const angle = -tilt * (1 - smooth((t - landed) / settled)); return { x: left(t) - way.roll(angle), y: way.flat - way.under(angle), angle }; };
+    return [...spans, { from, at: stands }, { from: from + settled, at: stands }];
+  });
+  const length = Math.max(time, ...spans.map((list) => list.at(-1)!.from));
+  const moments = [...Array.from({ length: Math.ceil((length / round) * COUNT) }, (_, k) => (k * round) / COUNT), ...spans.flat().map(({ from }) => from), time, length]
+    .sort((a, b) => a - b).filter((t, k, all) => !k || t - all[k - 1] > 1e-3);
+  return {
+    length, ground: { time, distance: -paths[first].ahead * left(0) },
+    frames: (body: string) => moments.map((t) => {
+      const p = start + t / round;
+      const share = 1 - smooth(t / length);
+      const steps = spans.map((list, n) => pose(n, ways[n].out(list.findLast(({ from }) => from <= t + 1e-9)!.at(t)), p, share));
+      return { t, props: props(body, p, Math.max(sunk(p) * share, ...steps.map(({ low }) => low)), steps, share) };
+    }),
+  };
+}
 
 export const VERBS: Record<string, Verb> = {
   anticipate: {
@@ -383,20 +523,33 @@ export const VERBS: Record<string, Verb> = {
     options: { distance: 0, height: 0 },
     needs: ["body", "feet"],
     help: "One round of two steps on the spot, or four with four feet, seen from the side: feet that roll from heel to toe and stay with the ground, knees that bend, a body that rises and falls. Loops cleanly. The ground goes back by \"distance\" in that time, 1.9 times the length of a leg if you don't say, and 1.5 times with four feet.",
-    run: steps(
-      { stance: 0.6, strike: 20, push: 42, stride: 1.9, lift: 0.1, bob: 0.05, low: 0.1 },
-      { stance: 0.64, strike: 8, push: 34, stride: 1.5, lift: 0.12, bob: 0.015, low: 0.1, rock: [1.2, 0.2] },
-    ),
+    run: steps("walk"),
   },
   run: {
     for: 0.6,
     options: { distance: 0, height: 0 },
     needs: ["body", "feet"],
     help: "The same at a run: both feet leave the ground between steps. With four feet it is a gallop, the hind feet together and then the front ones, with a back that bends. The ground goes back by \"distance\", 2.9 times the length of a leg if you don't say, and 3.2 times with four feet.",
-    run: steps(
-      { stance: 0.36, strike: 8, push: 50, stride: 2.9, lift: 0.34, bob: 0.08, low: 0.16 },
-      { stance: 0.26, strike: 4, push: 44, stride: 3.2, lift: 0.3, bob: 0.06, low: 0.14, falls: [0, 0.55, 0.1, 0.45], rock: [6, 0.17], arch: [8, 0.92] },
-    ),
+    run: steps("run"),
+  },
+  stop: {
+    for: 0.5,
+    options: {},
+    needs: ["body", "feet"],
+    help: "The last steps of a walk or a run, from the moment that a \"foot\" comes down until all of them stand. The ground slows down evenly in the meantime. \"after\" is the motion it follows, \"walk\" if you don't say. Takes as long as it takes.",
+    lasts: ({ foot, steps }, beat, feet) => {
+      const walk = steps(beat.after ?? "walk");
+      return walk && feet.includes(beat.foot!) ? stopping(foot, walk, feet, feet.indexOf(beat.foot!)).length : undefined;
+    },
+    run(stage, { after = "walk", foot }, start, end, [body, ...feet]) {
+      const walk = stage.steps(after);
+      if (!walk || !feet.includes(foot!)) return;
+      const { ground, frames: all } = stopping(stage.foot, walk, feet, feet.indexOf(foot!));
+      const frames = all(body);
+      stage.slows(start, ground);
+      for (const [prop, value] of frames[0].props) stage.from([prop], start, value);
+      frames.slice(1).forEach(({ t, props }, k) => props.forEach(([prop, value]) => stage.to(prop, start + frames[k].t, start + t, value, "linear")));
+    },
   },
   drift: {
     for: 12,

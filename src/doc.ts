@@ -156,6 +156,10 @@ export interface Condition {
   /** Only at the moment the value goes up, or down. */
   rises?: true;
   falls?: true;
+  /** Only when the motion of the state gets to one of these times. */
+  at?: number[];
+  /** Instead of the value of the input: whether this layer is in this state. */
+  state?: [layer: number, state: number];
   to: number;
 }
 

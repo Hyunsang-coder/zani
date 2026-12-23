@@ -3,7 +3,7 @@
   "name": "Moves for people seen from the side, facing right",
   "size": [900, 1000],
   "parts": [{ "id": "root", "pivot": [450, 940] }, { "id": "head", "pivot": [450, 526] }],
-  "inputs": { "walking": false, "running": false, "cheer": "trigger", "talking": false },
+  "inputs": { "walking": false, "running": false, "halt": "trigger", "cheer": "trigger", "talking": false },
   "motions": {
     "idle": {
       "loop": true,
@@ -38,6 +38,22 @@
         "head.rotate": [[0, -7], [0.15, -5, "sine"], [0.3, -7, "sine"], [0.45, -5, "sine"], [0.6, -7, "sine"]],
         "head.y": [[0, 1], [0.1, 5, "sine"], [0.25, -4, "sine"], [0.4, 5, "sine"], [0.55, -4, "sine"], [0.6, 1, "sine"]]
       }
+    },
+    "stopNear": { "beats": [{ "do": "stop", "after": "walk", "foot": "nearFoot", "send": "stop" }] },
+    "stopFar": { "beats": [{ "do": "stop", "after": "walk", "foot": "farFoot", "send": "stop" }] },
+    "brakeNear": {
+      "beats": [
+        { "do": "stop", "after": "run", "foot": "nearFoot", "send": "stop" },
+        { "at": 0, "for": 0.28, "ease": "sine", "pose": { "chest.rotate": -5, "head.rotate": 3 } },
+        { "for": 0.4, "ease": "sine", "pose": { "chest.rotate": 0, "head.rotate": 0 } }
+      ]
+    },
+    "brakeFar": {
+      "beats": [
+        { "do": "stop", "after": "run", "foot": "farFoot", "send": "stop" },
+        { "at": 0, "for": 0.28, "ease": "sine", "pose": { "chest.rotate": -5, "head.rotate": 3 } },
+        { "for": 0.4, "ease": "sine", "pose": { "chest.rotate": 0, "head.rotate": 0 } }
+      ]
     },
     "cheer": {
       "look": { "face": "happy" },
@@ -78,8 +94,22 @@
       "start": "idle",
       "states": {
         "idle": { "motion": "idle", "fade": 0.25, "when": [{ "input": "running", "is": true, "to": "run" }, { "input": "walking", "is": true, "to": "walk" }] },
-        "walk": { "motion": "walk", "fade": 0.2, "when": [{ "input": "running", "is": true, "to": "run" }, { "input": "walking", "is": false, "to": "idle" }] },
-        "run": { "motion": "run", "fade": 0.2, "when": [{ "input": "running", "is": false, "to": "idle" }] }
+        "walk": {
+          "motion": "walk", "fade": 0.2, "on": { "halt": "idle" },
+          "when": [
+            { "input": "running", "is": true, "to": "run" },
+            { "input": "walking", "is": false, "at": "nearFoot", "to": "stopNear" },
+            { "input": "walking", "is": false, "at": "farFoot", "to": "stopFar" }
+          ]
+        },
+        "run": {
+          "motion": "run", "fade": 0.2, "on": { "halt": "idle" },
+          "when": [{ "input": "running", "is": false, "at": "nearFoot", "to": "brakeNear" }, { "input": "running", "is": false, "at": "farFoot", "to": "brakeFar" }]
+        },
+        "stopNear": { "motion": "stopNear", "fade": 0.35, "then": "idle", "on": { "halt": "idle" }, "when": [{ "input": "running", "is": true, "to": "run" }, { "input": "walking", "is": true, "to": "walk" }] },
+        "stopFar": { "motion": "stopFar", "fade": 0.35, "then": "idle", "on": { "halt": "idle" }, "when": [{ "input": "running", "is": true, "to": "run" }, { "input": "walking", "is": true, "to": "walk" }] },
+        "brakeNear": { "motion": "brakeNear", "fade": 0.35, "then": "idle", "on": { "halt": "idle" }, "when": [{ "input": "running", "is": true, "to": "run" }, { "input": "walking", "is": true, "to": "walk" }] },
+        "brakeFar": { "motion": "brakeFar", "fade": 0.35, "then": "idle", "on": { "halt": "idle" }, "when": [{ "input": "running", "is": true, "to": "run" }, { "input": "walking", "is": true, "to": "walk" }] }
       }
     },
     "cheer": {

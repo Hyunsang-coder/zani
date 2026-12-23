@@ -3,11 +3,12 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createCanvas } from "@napi-rs/canvas";
 import { draw } from "../src/canvas.ts";
+import { compile } from "../src/compile.ts";
 import type { Doc } from "../src/doc.ts";
 import { load } from "../src/file.ts";
 import { bounds } from "../src/path.ts";
 import { Player, TICK, ease, solo } from "../src/player.ts";
-import type { Source } from "../src/source.ts";
+import type { Source, SourceCondition } from "../src/source.ts";
 import { EASES } from "../src/verbs.ts";
 import { box, built, gamiText } from "./helpers.ts";
 import { rewound, stages } from "./make-fixtures.ts";
@@ -108,6 +109,43 @@ test("conditions beside the states work from all of them, and numbered parts can
   assert.deepEqual(doc.drives.map((d) => [d.input, doc.parts[doc.slots[d.slot].part].id]), [["day1", "bar1"], ["day2", "bar2"]]);
   assert.throws(() => built(tabs({ inputs: { tab: 1, day1: 0 } })), /no input called "day2"/);
   assert.throws(() => built(tabs({ drives: [{ input: "day#", move: "bar1.scaleY", from: [0, 1], to: [0, 1] }] })), /"move" needs a "#" too/);
+});
+
+/** A box that turns on and on, and may only be left when it is upright, beside a lamp that goes by what the box does. */
+const turning = (extra: Partial<Source> = {}, when: object = { at: [0.25, 0.5] }, lamp: object = { input: "box.turn", is: true, to: "on" }) => box({
+  inputs: { going: false }, taps: {},
+  motions: { turn: { loop: true, beats: [{ do: "spin", part: "body", for: 0.5 }] }, on: { tracks: { "root.opacity": [[0, 0.5]] } } },
+  layers: {
+    lamp: { start: "off", when: [lamp as SourceCondition], states: { off: {}, on: { motion: "on", fade: 0, when: [{ input: "box.turn", is: false, to: "off" }] } } },
+    box: { start: "still", states: { still: { when: [{ input: "going", is: true, to: "turn" }] }, turn: { motion: "turn", when: [{ input: "going", is: false, ...when, to: "still" }] } } },
+  },
+  ...extra,
+});
+
+test("a state can wait for a moment of its motion, and another layer can go by it in the same step", () => {
+  const doc = built(turning());
+  assert.deepEqual(doc.layers.map((l) => l.id), ["box", "lamp"], "what it goes by comes first");
+  const player = new Player(doc);
+  const until = (state: string) => { let n = 0; for (; player.states[0] !== state && n < 200; n++) player.step(); return n; };
+  player.set("going", true);
+  until("turn");
+  assert.deepEqual(player.states, ["turn", "on"]);
+  for (let t = 0; t < 70; t++) player.step();
+  player.set("going", false);
+  assert.equal(until("still"), 20, "a round and a half after it began");
+  assert.deepEqual(player.states, ["still", "off"]);
+  assert.deepEqual(new Player(built(turning({ layers: { ...turning().layers, box: { ...turning().layers!.box, start: "turn" } } })), { going: 0 }).states, ["still", "off"], "what it opens with has settled");
+});
+
+test("a moment to wait for, and a state to go by, have to be there", () => {
+  const said = (...how: Parameters<typeof turning>) => compile(turning(...how)).problems.map((p) => p.message).join();
+  assert.match(said({}, { at: -1 }), /must be seconds into the motion/);
+  assert.match(said({}, { at: "footL" }), /"turn" neither walks nor runs/);
+  assert.match(said({}, {}, { input: "bax.turn", is: true, to: "on" }), /no layer called "bax". Did you mean "box"/);
+  assert.match(said({}, {}, { input: "box.turns", is: true, to: "on" }), /"box" has no state called "turns". Did you mean "turn"/);
+  assert.match(said({}, {}, { input: "box.turn", rises: true, to: "on" }), /needs "is": true or false/);
+  assert.match(said({}, {}, { input: "going", is: true, at: 0.2, to: "on" }), /needs a "motion"/);
+  assert.match(said({ motions: { ...turning().motions, halt: { beats: [{ do: "stop", foot: "body" }] } }, rig: { root: "root", body: "body", feet: ["body"] } }), /"walk" is no motion that walks or runs/);
 });
 
 /** A bell that rings when its number goes up, and a badge that widens for two digits. */

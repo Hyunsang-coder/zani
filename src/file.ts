@@ -56,8 +56,8 @@ export function load(text: string, motion = false, file = "."): Loaded {
   }
   const source = getNodeValue(tree) as Source;
   const libraries = borrowed(source, dirname(file));
-  const { doc, problems, rig, loans } = compile(source, libraries);
-  if (doc && motion) problems.push(...checkMotion(doc, rig));
+  const { doc, problems, rig, loans, slows } = compile(source, libraries);
+  if (doc && motion) problems.push(...checkMotion(doc, rig, slows));
   return { text, source, doc, libraries, loans, rig, problems: problems.map((p) => ({ ...p, line: lineAt(locate(tree, p.path).offset) })) };
 }
 

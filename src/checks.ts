@@ -1,6 +1,7 @@
 import { createCanvas } from "@napi-rs/canvas";
 import { textBox } from "./canvas.ts";
 import { PROPS } from "./compile.ts";
+import type { Slows } from "./compile.ts";
 import { TRAVEL, X, Y } from "./doc.ts";
 import type { Doc } from "./doc.ts";
 import { bounds, contains, flatten } from "./path.ts";
@@ -17,7 +18,7 @@ const outlineOf = (player: Player, i: number) => (player.doc.parts[i].text ? tex
  * Plays every motion, and every trigger through the live state machine, looking
  * for mistakes that are hard to see in still frames.
  */
-export function checkMotion(doc: Doc, rig: Rig = {}): Problem[] {
+export function checkMotion(doc: Doc, rig: Rig = {}, slows: Slows = new Map()): Problem[] {
   const problems: Problem[] = [];
   const find = (id: string) => doc.parts.findIndex((p) => p.id === id);
   const planted = (rig.feet ?? []).map(find);
@@ -30,8 +31,9 @@ export function checkMotion(doc: Doc, rig: Rig = {}): Problem[] {
     stretches(doc, run, report);
     gaps(doc, run, report);
     if (motion.loop) loops(doc, m, report);
-    const hint = (message: string) => problems.push({ level: "hint", path: ["motions", motion.id], message });
-    slides(doc, m, run, planted, report, hint);
+    // What holds for a step with one foot holds for the other, and once is enough.
+    const hint = (message: string) => problems.some((p) => p.message === message) || problems.push({ level: "hint", path: ["motions", motion.id], message });
+    slides(doc, m, run, planted, slows.get(motion.id), report, hint);
     if (!motion.loop && rig.root !== undefined) windUp(doc, run, find(rig.root), hint);
     twins(doc, run, hint);
     hides(doc, run, hint);
@@ -212,7 +214,7 @@ function soleOf(doc: Doc, rest: Player, foot: number): number[][] {
   return size && points.length ? points.map(([px, py]) => [(d * px - c * py) / size, (a * py - b * px) / size]) : [[0, 0]];
 }
 
-function slides(doc: Doc, m: number, run: Watched, planted: number[], report: Report, hint: Report) {
+function slides(doc: Doc, m: number, run: Watched, planted: number[], slowing: ReturnType<Slows["get"]>, report: Report, hint: Report) {
   const rest = atRest(doc);
   const feet = planted.map((i) => {
     const sole = soleOf(doc, rest, i);
@@ -239,16 +241,18 @@ function slides(doc: Doc, m: number, run: Watched, planted: number[], report: Re
   const pace = feet.flatMap(({ slips }) => slips.map(({ by }) => by)).toSorted((a, b) => a - b);
   const usual = pace[pace.length >> 1] ?? 0;
   const walks = doc.motions[m].loop && Math.abs(usual) > 0.2 && pace.filter((by) => Math.abs(by - usual) < Math.abs(usual) * 0.2).length > pace.length * 0.7;
-  const ground = walks ? usual : 0;
+  const speed = walks ? usual : 0;
+  const pacing = (t: number) => (slowing ? ((2 * slowing.distance) / slowing.time) * FRAME * Math.min(1, Math.max(0, 1 - (t + FRAME / 2 - slowing.at) / slowing.time)) : speed);
   const { duration } = doc.motions[m];
-  const distance = Math.round((Math.abs(ground) / FRAME) * duration);
+  const distance = Math.round((Math.abs(speed) / FRAME) * duration);
   for (const { id, sunk, slips } of feet) {
-    const off = slips.filter(({ by }) => Math.abs(by - ground) > Math.max(0.2, Math.abs(ground) * 0.2));
-    const slide = off.reduce((sum, { by }) => sum + Math.abs(by - ground), 0);
+    const off = slips.filter(({ time, by }) => Math.abs(by - pacing(time)) > Math.max(0.2, Math.abs(pacing(time)) * 0.2));
+    const slide = off.reduce((sum, { time, by }) => sum + Math.abs(by - pacing(time)), 0);
     if (slide > Math.max(3, Math.max(...doc.size) * 0.004, distance * 0.06)) report(`"${id}" slides ${Math.round(slide)} units along the ground from ${at(off[0].time)}. Lift it to move it, or keep it still`);
     if (sunk > 2) report(`"${id}" sinks ${Math.round(sunk)} units below the ground`);
   }
-  if (walks) hint(`walks in its place. The ground should go ${ground < 0 ? "left" : "right"} by ${distance} units every ${duration}s, or the whole picture the other way`);
+  if (walks) hint(`walks in its place. The ground should go ${speed < 0 ? "left" : "right"} by ${distance} units every ${duration}s, or the whole picture the other way`);
+  if (slowing) hint(`comes to a stand. The ground should go ${slowing.distance < 0 ? "left" : "right"} by another ${Math.round(Math.abs(slowing.distance))} units and slow down evenly for ${slowing.time.toFixed(2)}s, which is a state with "speed": 0 and "fade": ${slowing.time.toFixed(2)}`);
 }
 
 function stretches(doc: Doc, run: Watched, report: Report) {

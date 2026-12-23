@@ -1,4 +1,4 @@
-import { VERBS, numbered } from "./verbs.ts";
+import { GAITS, VERBS, numbered } from "./verbs.ts";
 import type { Beat, Rig, Source, SourceLayer, SourceMotion, SourceState, Vec } from "./source.ts";
 
 /** Where a borrowed motion came from, and how much larger this character is than the one it was made for. */
@@ -75,7 +75,7 @@ export function fit(motion: SourceMotion, loan: Loan, parts: string[], rig: Rig,
     beats: motion.beats?.map((b): Beat => {
       const [pose, look] = [only(b.pose, moves, scaled), dressed(b.look)];
       // A beat with nothing left to do still takes its time.
-      const idle = (b.part !== undefined && !has(b.part)) || (b.do && !b.part && VERBS[b.do].needs.some((role) => !rig[role]?.length)) || !(b.do || pose || look || b.send);
+      const idle = [b.part, b.foot].some((id) => id !== undefined && !has(id)) || (b.do && !b.part && VERBS[b.do].needs.some((role) => !rig[role]?.length)) || !(b.do || pose || look || b.send);
       return { ...b, ...(idle && { do: "hold", part: undefined, ease: undefined, for: b.for ?? (b.do ? VERBS[b.do].for : undefined) }), look, lag: only(b.lag, has), pose, height: b.height && round(b.height * loan.scale) };
     }),
     tracks: only(motion.tracks, moves, (name, keys) => keys.map(([t, v, ...ease]) => [t, scaled(name, v), ...ease] as (typeof keys)[number])),
@@ -139,7 +139,9 @@ export function borrow(
       for (const [name, state] of Object.entries(states)) {
         if (mine?.states?.[name]) continue;
         states[name] = {
-          ...state, on: kept(state.on), when: (state.when ?? []).filter((w) => states[w.to]),
+          ...state, on: kept(state.on),
+          // Someone without that foot, or who walks in a way of their own, needn't wait for it.
+          when: (state.when ?? []).filter((w) => states[w.to]).map((w) => (typeof w.at === "string" && !(has(w.at) && motions[state.motion!].beats?.some((b) => b.do! in GAITS)) ? { ...w, at: undefined } : w)),
           then: state.then === undefined || states[state.then] ? state.then : theirs.start,
         };
       }

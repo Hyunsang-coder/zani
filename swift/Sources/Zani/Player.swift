@@ -331,20 +331,26 @@ public final class ZaniPlayer {
         return drive.to[0] + (drive.to[1] - drive.to[0]) * min(1, max(0, u))
     }
 
-    private func nextState(_ i: Int) -> Int? {
+    private func nextState(_ i: Int, settled: Bool = false) -> Int? {
         let layer = doc.layers[i]
         let state = layer.states[layers[i].state]
         if let exit = (state.on + layer.on).first(where: { fired.contains($0.input) }) { return exit.to }
-        if let to = wanted(layers[i].state, state) { return to }
+        if let to = wanted(layers[i], state, settled) { return to }
         let duration = state.motion < 0 ? 0 : doc.motions[state.motion].duration
         let (time, speed) = (layers[i].time, state.speed ?? 1)
         return state.then >= 0 && (speed < 0 ? time <= 1e-9 : speed > 0 && time >= duration - 1e-9) ? state.then : nil
     }
 
-    /// Where the values of the inputs lead from a state, or nil if they leave it as it is.
-    private func wanted(_ current: Int, _ state: Doc.State) -> Int? {
+    /// Where the values of the inputs lead from a state, or nil if they leave it as it is. Once all has settled, every moment has come.
+    private func wanted(_ run: LayerRun, _ state: Doc.State, _ settled: Bool) -> Int? {
         let found = state.when.first { condition in
-            let (now, before) = (inputs[condition.input] ?? 0, last[condition.input] ?? 0)
+            let other = condition.state.map { layers[$0[0]].state == $0[1] ? 1.0 : 0 }
+            let (now, before) = (other ?? inputs[condition.input] ?? 0, last[condition.input] ?? 0)
+            if let at = condition.at, !settled {
+                let m = doc.motions[state.motion]
+                let since = run.time - Self.tick * run.pace
+                if !at.contains(where: { rounds(m, run.time, $0) != rounds(m, since, $0) }) { return false }
+            }
             if let value = condition.is, now != value { return false }
             if let low = condition.above, self.now(condition.input) <= low { return false }
             if let high = condition.below, self.now(condition.input) >= high { return false }
@@ -353,7 +359,7 @@ public final class ZaniPlayer {
             return true
         }
         // Something that happens can start a state over. Something that is merely so can't.
-        guard let found, found.to != current || found.rises == true || found.falls == true else { return nil }
+        guard let found, found.to != run.state || found.rises == true || found.falls == true else { return nil }
         return found.to
     }
 
@@ -361,7 +367,7 @@ public final class ZaniPlayer {
     private func arrive(_ i: Int) {
         let states = doc.layers[i].states
         for hop in states.indices {
-            guard let next = hop > 0 ? nextState(i) : wanted(layers[i].state, states[layers[i].state]) else { break }
+            guard let next = hop > 0 ? nextState(i, settled: true) : wanted(layers[i], states[layers[i].state], true) else { break }
             let motion = states[next].motion
             layers[i].state = next
             layers[i].time = motion < 0 || doc.motions[motion].loop || (states[next].speed ?? 1) < 0 ? 0 : doc.motions[motion].duration
@@ -429,10 +435,12 @@ public final class ZaniPlayer {
     private func passed(_ motion: Int, _ before: Double, _ now: Double) -> [String] {
         guard motion >= 0, now > before, let events = doc.motions[motion].events else { return [] }
         let m = doc.motions[motion]
-        let round = { (time: Double, t: Double) in
-            m.loop ? ((time - t + 1e-6) / m.duration).rounded(.down) : time >= t - 1e-6 ? 0 : -1
-        }
-        return events.filter { round(now, $0.t) > round(before, $0.t) }.map(\.name)
+        return events.filter { rounds(m, now, $0.t) > rounds(m, before, $0.t) }.map(\.name)
+    }
+
+    /// How often a motion has passed a moment of its own, less one.
+    private func rounds(_ m: Doc.Motion, _ time: Double, _ t: Double) -> Double {
+        m.loop ? ((time - t + 1e-6) / m.duration).rounded(.down) : time >= t - 1e-6 ? 0 : -1
     }
 
     private func pose(_ run: LayerRun, _ motion: Int, _ time: Double, _ speed: Double = 1) -> [Double] {

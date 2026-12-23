@@ -6,8 +6,8 @@ import { along, bounds, contains, ellipse, flatten, inset, join, limbCurve, meas
 import type { Contour } from "./path.ts";
 import { TICK, sample } from "./player.ts";
 import type { Along, Beat, Path, Pose, Problem, Rig, Shape, Source, SourceCondition, SourceDrive, SourceEase, SourcePaint, SourcePart, SourceTap, SourceText, Vec } from "./source.ts";
-import { EASES, VERBS, numbered, resolveEase } from "./verbs.ts";
-import type { Stage } from "./verbs.ts";
+import { EASES, GAITS, VERBS, lands, numbered, resolveEase } from "./verbs.ts";
+import type { Slowing, Stage, Steps } from "./verbs.ts";
 
 export const PROPS = ["x", "y", "rotate", "scaleX", "scaleY", "opacity", "start", "end", "travel", "number", "driven"];
 /** What turns a head, before its own morphs. */
@@ -34,21 +34,24 @@ const FIELDS = {
   jiggle: "stiffness damping amount limit",
   rig: "root body eyes feet shadow",
   motion: "loop alternate duration look lag stagger beats tracks essential needs",
-  beat: "do pose at for ease lag stagger part amount height angle distance times look send",
+  beat: "do pose at for ease lag stagger part amount height angle distance times after foot look send",
   layer: "start states on when",
   state: "motion then fade speed on when",
-  when: "input is above below rises falls to",
+  when: "input is above below rises falls at to",
   input: "value smooth",
   drive: "input move from is to smooth stagger",
 };
 
 class Stop extends Error {}
 
+/** The motions that come to a stand, and how the ground does from which moment on. */
+export type Slows = Map<string, Slowing & { at: number }>;
+
 /**
  * Turns a source file into the document players read. Every mistake is reported
  * with its place in the file, and `doc` is null if any of them is an error.
  */
-export function compile(source: unknown, libraries: Record<string, Source> = {}): { doc: Doc | null; problems: Problem[]; rig: Rig; loans: Map<string, Loan> } {
+export function compile(source: unknown, libraries: Record<string, Source> = {}): { doc: Doc | null; problems: Problem[]; rig: Rig; loans: Map<string, Loan>; slows: Slows } {
   const compiler = new Compiler(source as Source, libraries);
   let doc: Doc | null = null;
   try {
@@ -56,8 +59,8 @@ export function compile(source: unknown, libraries: Record<string, Source> = {})
   } catch (error) {
     if (!(error instanceof Stop)) throw error;
   }
-  const { problems, rig, loans } = compiler;
-  return { doc: problems.some((p) => p.level === "error") ? null : doc, problems, rig, loans };
+  const { problems, rig, loans, slows } = compiler;
+  return { doc: problems.some((p) => p.level === "error") ? null : doc, problems, rig, loans, slows };
 }
 
 interface HoseRig {
@@ -102,8 +105,10 @@ class Compiler {
   /** Opacity of the parts that looks take turns showing, for when they are shown. */
   private full = new Map<string, number>();
   loans = new Map<string, Loan>();
+  slows: Slows = new Map();
   /** While compiling a borrowed motion: what this character lacks is skipped instead of being a mistake. */
   private loan: Loan | undefined;
+  private layerIds: string[] = [];
   private index = new Map<string, number>();
   private parts: Part[] = [];
   private pivots: Vec[] = [];
@@ -169,7 +174,8 @@ class Compiler {
       const path = [...this.paths[i], "text", "value"];
       if (name !== "number") this.input(name, path, "shown");
     }));
-    const layers = Object.keys(src.layers ?? {}).map((id) => this.layer(id));
+    this.layerIds = this.inOrder(src.layers ?? {});
+    const layers = this.layerIds.map((id) => this.layer(id));
     const each = (d: SourceDrive, i: number): Doc["drives"] => {
       const path = ["drives", i];
       this.fields(d, path, "drive");
@@ -916,7 +922,10 @@ class Compiler {
       if (beat.do !== undefined && !verb) this.stop([...at, "do"], `no verb called "${beat.do}"${suggest(beat.do, Object.keys(VERBS))} Verbs: ${Object.keys(VERBS).join(", ")}`);
       if (!verb && !beat.pose && beat.send === undefined && !beat.look) this.stop(at, 'needs a "do" verb, a "pose", or both');
       // A beat that only changes a look or tells the app something takes no time.
-      const length = beat.for ?? verb?.for ?? (beat.pose ? 0.3 : 0);
+      if (beat.do === "stop") this.checkStop(beat, at);
+      const takes = verb?.lasts?.({ foot: (part) => this.foot(this.index.get(part)!, at), steps: (id) => this.steps(id) }, beat, this.rig.feet ?? []);
+      if (takes !== undefined && beat.for !== undefined) this.warn([...at, "for"], `"${beat.do}" takes as long as it takes, and ignores "for"`);
+      const length = takes ?? beat.for ?? verb?.for ?? (beat.pose ? 0.3 : 0);
       if (!(length > 0) && (verb || beat.pose)) this.stop([...at, "for"], "must be a number of seconds above 0");
       const start = beat.at ?? clock;
       if (!(start >= 0)) this.stop([...at, "at"], "must be 0 or later");
@@ -990,6 +999,8 @@ class Compiler {
           lap: (p) => this.lap(p),
           outOfSight: (part, angle) => this.outOfSight(this.index.get(part)!, angle),
           foot: (part) => this.foot(this.index.get(part)!, at),
+          steps: (id) => this.steps(id),
+          slows: (time, ground) => this.slows.set(id, { ...ground, at: time }),
         };
         const options = { amount: 0, height: 0, angle: 0, distance: 0, times: 1, ...verb.options, ...defined(beat) };
         options.height *= this.loan?.scale ?? 1;
@@ -1122,6 +1133,21 @@ class Compiler {
         return [other, typeof v === "number" ? v * sign : v];
       })) }),
     };
+  }
+
+  /** The beat of a motion that walks or runs, in the size of this character. */
+  private steps(id: string): Steps | undefined {
+    const beat = this.src.motions?.[id]?.beats?.find((b) => b.do !== undefined && b.do in GAITS);
+    if (!beat) return undefined;
+    const { scale = 1 } = this.loans.get(id) ?? {};
+    return { gait: beat.do as Steps["gait"], at: beat.at ?? 0, for: beat.for ?? VERBS[beat.do!].for, distance: (beat.distance ?? 0) * scale, height: (beat.height ?? 0) * scale };
+  }
+
+  private checkStop({ after = "walk", foot }: Beat, path: Path) {
+    if (this.loan) return;
+    if (!this.steps(after)) this.stop([...path, "after"], `"${after}" is no motion that walks or runs, so there is nothing to stop`);
+    const { feet = [] } = this.rig;
+    if (!feet.includes(foot!)) this.stop([...path, "foot"], `must be the foot that has just come down: ${feet.map((id) => `"${id}"`).join(", ")}`);
   }
 
   private targets(beat: Beat, needs: (keyof Rig)[], path: Path): { parts: string[]; sign: number }[] {
@@ -1345,10 +1371,19 @@ class Compiler {
         this.input(input, [...at, input], "trigger");
         return { input, to: state(to, [...at, input]) };
       });
-    const conditions = (list: SourceCondition[] | undefined, at: Path) =>
+    const conditions = (list: SourceCondition[] | undefined, at: Path, motion?: string) =>
       (list ?? []).map((w, i): Condition => {
         const here = [...at, "when", i];
         this.fields(w, here, "when");
+        const moments = w.at === undefined ? undefined : this.moments(w.at, motion, [...here, "at"]);
+        const [other, there] = String(w.input).split(".");
+        if (there !== undefined && !(w.input in (this.src.inputs ?? {}))) {
+          const states = Object.keys(this.src.layers?.[other]?.states ?? {});
+          if (!this.src.layers?.[other]) this.stop([...here, "input"], `no layer called "${other}"${suggest(other, this.layerIds)}`);
+          if (!states.includes(there)) this.stop([...here, "input"], `the layer "${other}" has no state called "${there}"${suggest(there, states)}`);
+          if (typeof w.is !== "boolean" || [w.above, w.below, w.rises, w.falls].some((v) => v !== undefined)) this.stop(here, `"${w.input}" is true while "${other}" is in that state, so it needs "is": true or false, and nothing else`);
+          return { input: w.input, is: Number(w.is), ...(moments && { at: moments }), state: [this.layerIds.indexOf(other), states.indexOf(there)], to: state(w.to, [...here, "to"]) };
+        }
         this.input(w.input, [...here, "input"]);
         const { is, above, below, rises, falls } = w;
         if ([is, above, below, rises, falls].every((v) => v === undefined)) this.stop(here, 'needs "is", "above", "below", "rises" or "falls"');
@@ -1357,7 +1392,7 @@ class Compiler {
         for (const [name, v] of Object.entries({ above, below })) if (v !== undefined && !Number.isFinite(v)) this.stop([...here, name], "must be a number");
         for (const [name, v] of Object.entries({ rises, falls })) if (v !== undefined && v !== true) this.stop([...here, name], "can only be true. Leave it out otherwise");
         if (rises && falls) this.stop(here, 'can\'t rise and fall at once. Write one condition for each');
-        return JSON.parse(JSON.stringify({ input: w.input, is: is === undefined ? is : Number(is), above, below, rises, falls, to: state(w.to, [...here, "to"]) }));
+        return JSON.parse(JSON.stringify({ input: w.input, is: is === undefined ? is : Number(is), above, below, rises, falls, at: moments, to: state(w.to, [...here, "to"]) }));
       });
     const always = conditions(layer.when, path);
     always.forEach(({ to, rises, falls }, i) => {
@@ -1386,10 +1421,38 @@ class Compiler {
           fade: s.fade ?? DEFAULT_FADE,
           ...(s.speed !== undefined && s.speed !== 1 && { speed: s.speed }),
           on: on(s.on, [...at, "on"]),
-          when: [...conditions(s.when, at), ...always],
+          when: [...conditions(s.when, at, s.motion), ...always],
         };
       }),
     };
+  }
+
+  /** The layers, each after those whose states it goes by, so that they change in the same step. */
+  private inOrder(layers: NonNullable<Source["layers"]>): string[] {
+    const out = new Set<string>();
+    const seen = new Set<string>();
+    const visit = (id: string) => {
+      if (seen.has(id) || !layers[id]) return;
+      seen.add(id);
+      for (const { when } of [layers[id], ...Object.values(layers[id].states ?? {})]) for (const w of when ?? []) visit(String(w.input).split(".")[0]);
+      out.add(id);
+    };
+    Object.keys(layers).forEach(visit);
+    return [...out];
+  }
+
+  /** When a condition may act: at these times of its motion, or where that puts down a foot. */
+  private moments(at: NonNullable<SourceCondition["at"]>, motion: string | undefined, path: Path): number[] {
+    if (motion === undefined) this.stop(path, 'is a time in the motion of the state, so that needs a "motion"');
+    if (typeof at !== "string") {
+      const times = [at].flat();
+      if (!times.length || !times.every((t) => Number.isFinite(t) && t >= 0)) this.stop(path, "must be seconds into the motion, one or a list, or the name of a foot");
+      return times;
+    }
+    const { feet = [] } = this.rig;
+    const steps = this.steps(motion);
+    if (!steps || !feet.includes(at)) this.stop(path, steps ? `no foot called "${at}"${suggest(at, feet)}` : `"${motion}" neither walks nor runs, so no foot comes down in it. Say when in seconds`);
+    return [round(lands(steps, feet, at), 5)];
   }
 
   private tap(part: number, does: SourceTap, path: Path, own?: number): Doc["taps"] {

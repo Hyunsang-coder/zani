@@ -147,6 +147,7 @@ Beside `beats`, a motion can have:
 | `spin` | `for` 0.9, `angle` 360 | Turns at a steady speed. Loops cleanly after full turns |
 | `drift` | `for` 12, `angle` 0, `distance` | Moves on and on at a steady speed, to the right or at an `angle`. It leaves the canvas on one side and comes back on the other, for clouds. With a `distance`, such as the length of one wave, it starts over after that, which can't be seen in a pattern that repeats. Loops cleanly |
 | `walk`, `run` | `for` 0.96 and 0.6, `distance`, `height` | Steps in place, seen from the side, with `rig.feet` on the ground and the body going up and down. The arms are yours to swing. See [characters.md](characters.md#from-the-side) |
+| `stop` | `after` "walk", `foot` | The last steps of a walk or a run, from the moment that this foot comes down until all of them stand, on a ground that slows down evenly. It takes as long as it takes. See [characters.md](characters.md#coming-to-a-stand) |
 | `pulse` | `for` 0.5, `amount` 0.08, `times` 1 | Grows a little and comes back |
 
 Every verb except `jump`, `settle` and `hold` takes `"part": "name"` to act on something other than `rig`'s part.
@@ -156,6 +157,8 @@ Every verb except `jump`, `settle` and `hold` takes `"part": "name"` to act on s
 - `inputs`: `"trigger"`, or a starting value (`false`, `0`, or words for a [text](#words-and-numbers)). `{"value": 0, "smooth": 1.2}` is a number that takes about that many seconds to get to what the app sets. See [Stages](#stages).
 - `layers` run at the same time and add up, so keep blinking in its own layer and it carries on through a jump. Each has a `start` state and `states`.
 - A state plays a `motion`, moves on to `then` when it ends, and leaves early by `on: {"trigger": "state"}` or `when: [{"input": "happy", "is": true, "to": "smile"}]` . For numbers there are `above` and `below`, which make a range together, and `rises` and `falls`, for the moment the app changes it: `{"input": "unread", "rises": true, "to": "ring"}`. Values given at the start don't count as a rise.
+- `at` lets a condition wait for a moment of the state's motion, in seconds, or a list of them: `{"input": "busy", "is": false, "at": 0, "to": "done"}` finishes the round of a spinner before it leaves. In a motion that walks or runs it can be the name of a foot, for when that comes down.
+- A condition can go by another layer instead of an input: `"body.walk"` is true while the layer `body` is in its state `walk`. `{"input": "body.walk", "is": false, "to": "still"}` changes in the same step as `body` does.
 - `on` and `when` beside `states` work from any state. Of the conditions in a list the first that holds decides, so put the strict ones first: above 99, then above 9, then above 0. A state's own come before those beside `states`.
 - `speed` on a state plays its motion faster (2), slower (0.5), backwards (-1) or not at all (0). Between states with the same motion it goes on from where it is, and `fade` is how long it takes to change its pace: see [There and back](#there-and-back). Backwards, `then` comes when it is back at the start, and nothing is sent to the app.
 - A state may name itself in `on`, to start over on every tap.
@@ -204,6 +207,8 @@ With `"speed": 0` a loop stops where it is and goes on from there. This is a str
   "going": { "motion": "street", "fade": 0.25, "when": [{ "input": "walking", "is": false, "to": "still" }] }
 } }
 ```
+
+Behind a borrowed `walk`, which takes one more step before it stands, the street has to go by the walker and not by the input: see [Coming to a stand](characters.md#coming-to-a-stand).
 
 ### Stages
 

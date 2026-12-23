@@ -178,6 +178,10 @@ public struct ZaniDoc: Decodable, Sendable {
         let `is`, above, below: Double?
         /// Only at the moment the value goes up, or down.
         let rises, falls: Bool?
+        /// Only when the motion of the state gets to one of these times.
+        let at: [Double]?
+        /// Instead of the value of the input: whether this layer is in this state.
+        let state: [Int]?
         let to: Int
     }
 
