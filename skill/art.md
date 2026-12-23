@@ -158,7 +158,17 @@ The head [looks round](characters.md#looking-round) by itself if its pieces can 
 
 ### The style
 
-- A big head and big, clear features, so that expressions read when it is small on a phone.
+If nobody has asked for a style, take the one that moves best here: a **super-deformed (SD, chibi) cartoon** in flat colors with one thick, even, dark outline. The big head shows its expression on a small screen, short limbs have little to bend wrongly, and an outline hides the seams at the joints.
+
+| Whole height | Good for |
+|---|---|
+| 2 to 2.5 heads | Mascots and small animals. The arms hardly reach past the head, so waves and cheers stay small |
+| **About 3 heads** | The usual choice for people: still a big face, and arms and legs long enough to wave, walk and sit |
+| 4 to 5 heads | Older or more serious characters. Faces need more room on the screen, and stiff knees and elbows show |
+
+Lifelike proportions, painterly shading, fur, sketchy or broken lines and loose, layered clothes don't suit it: they are lost when the picture is drawn again, or come apart when it moves.
+
+- Big, clear features, so that expressions read when it is small on a phone.
 - Leave out folds, patterns and textures.
 - Exaggerate one or two things that make it this character: a cap, ears, a tail.
 
@@ -225,12 +235,12 @@ An image model paints better than anyone writes SVG, and a language model cuts u
 
 ### Prompts for a picture
 
-They say what it looks like, in plain sentences. No ids, coordinates, layers or SVG: an image model paints such words into the picture or ignores them. Replace what is in brackets, and keep the last lines, which make the picture easy to draw again.
+The prompts for characters ask for an SD cartoon about 3 heads tall, which is [the style that moves best](#the-style). For another one, change those words and the line about the outline, in every prompt of the set alike. They say what it looks like, in plain sentences. No ids, coordinates, layers or SVG: an image model paints such words into the picture or ignores them. Replace what is in brackets, and keep the last lines, which make the picture easy to draw again.
 
 For a person or anything on two legs, from the front:
 
 ```
-[A cheerful young woman], full body, strict front view, standing straight and symmetrical, looking at the viewer. Big head, about one third of the whole height. [Long auburn hair that falls behind her shoulders, with a side-swept fringe]; the neck is clearly visible. [Simple dot-like eyes, small nose, gentle smile.] [Mustard yellow sweater, teal knee-length skirt, white sneakers.] Both arms hang down a little away from the body, with a gap between arm and body, empty hands. The legs stand apart.
+[A cheerful young woman], full body, strict front view, standing straight and symmetrical, looking at the viewer. Cute super-deformed (SD, chibi) cartoon, the big head about one third of the whole height. [Long auburn hair that falls behind her shoulders, with a side-swept fringe]; the neck is clearly visible. [Simple dot-like eyes, small nose, gentle smile.] [Mustard yellow sweater, teal knee-length skirt, white sneakers.] Both arms hang down a little away from the body, with a gap between arm and body, empty hands. The legs stand apart.
 Flat 2D vector illustration for a mobile app, solid flat colors with no gradients and no texture, [one even dark brown outline], large simple rounded shapes, few details.
 Plain white background, no ground, no shadow, no text, nothing else in the picture.
 ```
@@ -240,7 +250,7 @@ Say how old the character is and what it is like, or you get a small child witho
 From the side, the first lines become:
 
 ```
-[A girl with a backpack], full body, exact side view in profile facing right, head, body and feet all pointing right, one eye visible. Standing straight, both feet flat on the ground. Big head, about one third of the whole height. The near arm hangs straight down beside the body in a color that stands out from the clothes.
+[A girl with a backpack], full body, exact side view in profile facing right, head, body and feet all pointing right, one eye visible. Standing straight, both feet flat on the ground. Cute super-deformed (SD, chibi) cartoon, the big head about one third of the whole height. The near arm hangs straight down beside the body in a color that stands out from the clothes.
 ```
 
 For an animal on four legs:
