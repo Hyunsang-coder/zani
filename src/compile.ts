@@ -20,7 +20,7 @@ const HOSE_JIGGLE = { stiffness: 150, damping: 9, amount: 0.1, limit: 10 };
 
 const FIELDS = {
   file: "format name size colors use axis parts looks rig motions inputs layers drives taps",
-  part: "id parent pivot tip offset rotate shape evenOdd fill stroke opacity clip morphs bones limb hose route mirror jiggle text repeat turn depth edge",
+  part: "id parent pivot tip offset rotate shape evenOdd fill stroke opacity clip morphs bones limb hose route mirror jiggle text repeat turn depth stiff edge",
   text: "value at size weight font align width lines valign decimals max zero",
   stroke: "color width cap join dash",
   limb: "from to bend slack",
@@ -294,6 +294,13 @@ class Compiler {
     // The whole shape comes first, then its edge, and a smaller one over both. Without the first the background would shine through along the edge.
     for (const line of listed.filter(({ part }) => part.edge !== undefined)) {
       const { part, i } = line;
+      if (!part.stroke && part.edge === part.id && typeof part.fill === "string" && part.shape !== undefined && !isAlong(part.shape)) {
+        // Where a shape folds, its inside can make a loop that leaves a hole. A stroke of the same color just inside its outline closes that.
+        const { minX, minY, maxX, maxY } = bounds(this.shape(part.shape, ["parts", i, "shape"]).map((c) => c.pts));
+        line.part = { ...part, stroke: { color: part.fill, width: round(Math.min(maxX - minX, maxY - minY) * 0.12) } };
+        for (const id of part.mirror === "twin" ? [part.id, `${part.id.slice(0, -1)}R`] : [part.id]) this.edges.set(id, line.part.stroke!.width);
+        continue;
+      }
       if (!part.stroke || (part.edge === part.id && !part.fill)) this.stop(["parts", i, "edge"], `"${part.id}" has no ${part.stroke ? "fill" : "stroke"}, so it has no edge of its own to draw`);
       for (const id of part.mirror === "twin" ? [part.edge!, `${part.edge!.slice(0, -1)}R`] : [part.edge!]) this.edges.set(id, part.stroke.width);
       const { id, shape, hose, limb, bones = limb ? [`${id}:upper`, `${id}:lower`] : hose && [id], pivot, morphs, mirror, evenOdd, fill, stroke } = listed.find(({ part: p }) => p.id === part.edge)!.part;
@@ -688,27 +695,40 @@ class Compiler {
     };
     /** The outline barely changes: the chin goes along a little, and what is on top of the head goes the other way. */
     const rim = (y: number) => { const v = (y - cy) / ry; return v > 0 ? 0.14 * Math.min(1, v) : 0.18 * Math.max(-1, v); };
-    const share = (x: number, y: number, depth: number) => {
+    /** How far out a place is, from 0 in the middle of the face to 1 where it ends. */
+    const out = (x: number, y: number) => { const away = Math.hypot(x - cx, y - cy); return away < 1e-6 ? 0 : away / reach((x - cx) / away, (y - cy) / away); };
+    const share = (x: number, y: number, depth: number, flat: number) => {
       if (depth < 0) return depth;
-      const away = Math.hypot(x - cx, y - cy);
-      const middle = away < 1e-6 ? 1 : Math.max(0, 1 - (away / reach((x - cx) / away, (y - cy) / away)) ** 2);
+      // Something stiff goes as far as the face under it does on average.
+      const middle = Math.max(0, 1 - (Math.max(0, out(x, y) - flat) / (1 - flat)) ** 2) * (1 - flat ** 2 / 2);
       return depth * middle + rim(y) * (1 - middle);
     };
     const depths = new Map([[head, 1]]);
     const gone = new Map([[head, 0]]);
+    /** How far out from the middle of the face the parts of something stiff go along as one piece. */
+    const flats = new Map([[head, 0]]);
+    /** For glasses that is up to the rims. What is left are the two arms that go back to the ears. */
+    const rims = (i: number) => {
+      const under = (k: number): boolean => k === i || (k >= 0 && under(this.parts[k].parent));
+      const contours = this.parts.flatMap(({ paths }, k) => (paths && under(k) ? paths.map(({ pts }) => pts.map((v, n) => v + this.pivots[k][n % 2])) : []));
+      const tall = contours.map((pts) => bounds([pts])).map(({ minY, maxY }) => maxY - minY);
+      return Math.min(0.95, Math.max(0, ...contours.filter((_, n) => tall[n] > Math.max(...tall) / 2).flatMap((pts) => flatten(pts).flatMap((x, n, all) => (n % 2 ? [] : [out(x, all[n + 1])])))));
+    };
     this.parts[head].morphs = [[], [], ...(this.parts[head].morphs ?? [])];
     for (const i of this.order) {
       const { parent, paths, skin } = this.parts[i];
       if (i !== head && !depths.has(parent)) continue;
       const depth = this.sources[i].depth ?? depths.get(i === head ? i : parent)!;
+      const flat = this.sources[i].stiff ? rims(i) : flats.get(i === head ? i : parent)!;
       const [px, py] = this.pivots[i];
       // The joints of a hose stay in line, and what is bent by bones goes where they go.
       const still = i === head || !!skin || this.follows(this.sources[i]) || /:(?!1$)/.test(this.parts[i].id);
-      const at = still ? gone.get(i === head ? i : parent)! : share(px, py, depth);
+      const at = still ? gone.get(i === head ? i : parent)! : share(px, py, depth, flat);
       depths.set(i, depth);
+      flats.set(i, flat);
       gone.set(i, at);
       const points = skin ? undefined : paths?.map(({ pts }) => {
-        const d = (k: number, x = 0, y = 0) => share(pts[k] + px + x, pts[k + 1] + py + y, depth) - at;
+        const d = (k: number, x = 0, y = 0) => share(pts[k] + px + x, pts[k + 1] + py + y, depth, flat) - at;
         return Array.from({ length: pts.length / 2 }, (_, n) => {
           const anchor = (n + [0, -1, 1][n % 3]) * 2;
           const [hx, hy] = [pts[n * 2] - pts[anchor], pts[n * 2 + 1] - pts[anchor + 1]];

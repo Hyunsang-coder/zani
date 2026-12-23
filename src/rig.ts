@@ -17,7 +17,8 @@ const EAR = /^(ear(Near|Far)?|(near|far)Ear)$/;
 const FACES = ["calm", "happy", "laugh", "shocked", "scared", "sad", "content", "curious", "thinking", "sleepy", "yawn", "asleep"];
 /** What stands in for a face that wasn't drawn. */
 const LIKE = { laugh: "happy", scared: "shocked", content: "happy" };
-const FEATURE = /eye|iris|pupil|glint|lid|brow|nose|muzzle|snout|beak|mouth|smile|cheek|blush|whisker|freckle|face/i;
+const FEATURE = /eye|iris|pupil|glint|lid|brow|nose|muzzle|snout|beak|mouth|smile|cheek|blush|whisker|freckle|face|glasses|lens|goggles/i;
+const GLASSES = /glasses|lens|goggles/i;
 const NOSE = /nose|muzzle|snout|beak/i;
 const HAIR = /hair|fringe|bangs|cap|hat|hood/i;
 /** How far things stand out from the middle of the head, which the face does by 1. */
@@ -117,9 +118,10 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   const behind = parts.slice(0, parts.findIndex((p) => p.id === skull)).filter((p) => p.parent === "head" && !PIECE.test(p.id));
   // Long hair is behind the head and behind the body, so it can't be drawn along with the rest of the head.
   const body = () => parts.findIndex((p) => /^(torso|neck|arm|hand|leg|foot)/.test(pieceOf(p) ?? ""));
+  const chin = box(skull).maxY;
   for (const { id } of side ? [] : behind) {
     const own = maskOf(`only ${id}`, inside(id));
-    if (parts.findIndex((p) => p.id === id) < body() || !["torso", "neck"].some((piece) => has(piece) && mask(piece).some((v, k) => v & own[k]))) continue;
+    if (area(own).maxY <= chin || parts.findIndex((p) => p.id === id) < body() || !["torso", "neck"].some((piece) => has(piece) && mask(piece).some((v, k) => v & own[k]))) continue;
     const all = parts.filter((p) => within(p, id));
     for (const p of all) parts.splice(parts.indexOf(p), 1);
     parts.splice(body(), 0, ...all);
@@ -226,6 +228,8 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
       continue;
     }
     const step = { parent: "spin", pivot: ankle, tip: at(ankle[0], sole) };
+    // In a deep crouch nothing would be left of a shorter one, and the skirt over it would tip.
+    if (skirted && ankle[1] - hip[1] < (ground - neck) * 0.3) notes.push(`"${leg}" starts only ${Math.round(ankle[1] - hip[1])} above the ankle, so the hem tilts in a crouch. Draw it up to the hip under the skirt, ${Math.round((ground - neck) * 0.3)} or more`);
     if (has(foot)) {
       handles.push({ id: thigh, parent: "hips", limb: { from: at(...hip), to: foot, bend: 0 } });
       own.set(foot, step);
@@ -255,7 +259,13 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   own.set("head", { parent: "chest", pivot: animal ? at(...animal.neck) : at(middle, neck), ...(!side && { turn: ball() }) });
   for (const id of ["face", "front", "fringe"]) if (byId.has(id)) own.set(id, { parent: "head" });
   for (const [id, depth] of [["ears", EARS], ["hairBack", BEHIND]] as const) if (byId.has(id)) own.set(id, { parent: "head", ...(!side && { depth }) });
-  if (has("neck")) own.set("neck", { parent: "chest" });
+  if (has("neck")) {
+    own.set("neck", { parent: "chest" });
+    if (animal) {
+      own.set("head", { ...own.get("head"), tip: at((face.minX + face.maxX) / 2, (face.minY + face.maxY) / 2) });
+      flat.set("neck", { parent: "chest", bones: ["chest", "head"] });
+    }
+  }
   let past = false;
   for (const part of parts.filter((p) => p.parent === "head" && !own.has(p.id))) {
     if (part.id === skull) {
@@ -268,9 +278,12 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
       continue;
     }
     if (four && EAR.test(part.id)) {
-      // It hangs or stands from its end at the crown.
+      // One that hangs does so from its end at the crown. One that stands has its other end in the head.
       const { points } = spine(maskOf(`only ${part.id}`, inside(part.id)), columns, scale, [(face.minX + face.maxX) / 2, face.minY]);
-      own.set(part.id, { parent: "head", pivot: at(...points[1]), tip: at(...points.at(-1)!), jiggle: { stiffness: 160, damping: 9, amount: 0.4, limit: 22 } });
+      const on = ([x, y]: Vec) => maskOf("skull", inside(skull))[Math.floor(y * scale) * columns + Math.floor(x * scale)];
+      if (!on(points[1]) && on(points.at(-2)!)) points.reverse();
+      const stands = points.at(-1)![1] < points[1][1];
+      own.set(part.id, { parent: "head", pivot: at(...points[1]), tip: at(...points.at(-1)!), jiggle: stands ? { stiffness: 240, damping: 11, amount: 0.15, limit: 8 } : { stiffness: 160, damping: 9, amount: 0.4, limit: 22 } });
       continue;
     }
     const a = box(part.id);
@@ -283,6 +296,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     else if (past && !low && a.minY < face.minY + tall * 0.12) own.set(part.id, { parent: group("front", face.minY + tall * 0.2) });
     if (!side && !past) own.set(part.id, { ...own.get(part.id), depth: BEHIND });
     else if (!side && NOSE.test(part.id)) own.set(part.id, { ...own.get(part.id), depth: 1.3 });
+    else if (!side && GLASSES.test(part.id)) own.set(part.id, { ...own.get(part.id), stiff: true });
   }
 
   // A blink closes the eyes of the resting face, so the lids belong to it.
@@ -300,7 +314,8 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     looks.face = Object.fromEntries(faces.map((name) => [name, [name]]));
     for (const [name, like] of Object.entries(LIKE)) if (!faces.includes(name) && faces.includes(like) && (name !== "content" || kind === "pet")) looks.face[name] = [like];
   } else if (faces.length) notes.push(`There is no group called calm, so ${faces.join(", ")} would be drawn over the resting face. Put its eyes, brows and mouth in a group called calm`);
-  if (byId.has("lids")) looks.lids = { open: [], shut: ["lids"] };
+  if (byId.has("lids")) looks.lids = { open: eyes, shut: ["lids"] };
+  if (["L", "R"].some((s) => byId.has(`fist${s}`) && byId.has(`palm${s}`))) looks["hand*"] = { rest: ["fist*"], open: ["palm*"] };
   if (byId.has("talk")) {
     const spoken = box("talk");
     const mouths = parts.filter((p) => p.shape && within(p, awake) && !within(p, "talk") && !within(p, "lids") && !eyes.includes(p.id)).filter((p) => {
@@ -315,10 +330,10 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     const piece = pieceOf(part)!;
     const bent = flat.get(piece);
     if (bent && part.id !== piece && !part.shape) continue;
-    const shown = [...faces, "lids", "talk"].includes(part.id) ? { opacity: undefined } : {};
+    const shown = [...faces, "lids", "talk", ...("hand*" in looks ? ["palmL", "palmR"] : [])].includes(part.id) ? { opacity: undefined } : {};
     if (/^leg/.test(piece) && !bent?.bones) out.push(...lines.filter((l) => part.shape && l.id.startsWith(piece)));
     else if (bent && part.id === piece && !part.shape) own.has(piece) && out.push({ id: piece, ...own.get(piece) });
-    else out.push({ ...part, pivot: bent ? undefined : part.pivot, ...(bent && part.shape ? { ...bent, edge: edgeOf(part) } : {}), ...own.get(part.id), ...shown });
+    else out.push({ ...part, pivot: bent ? undefined : part.pivot, ...(bent && part.shape ? { ...bent, edge: edgeOf(part) ?? (folds(part, bent.bones) ? part.id : undefined) } : {}), ...own.get(part.id), ...shown });
     if (part.id === "head") out.push(...groups.values());
   }
 
@@ -346,6 +361,8 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   const far = reach(still);
   const spare = Math.max(width, height) * 0.02;
   const room = [-far.minX, -far.minY, far.maxX - width, far.maxY - height].map((over) => Math.max(0, Math.ceil((over + spare) / 10) * 10));
+  const [left, up, right, down] = room;
+  if (Math.max(...room)) notes.push(`The canvas is now ${width + left + right} by ${height + up + down}, so that its jumps fit${left || up ? `, and the character has moved ${[left && `${left} to the right`, up && `${up} down`].filter(Boolean).join(" and ")}` : ""}`);
   return { source: file(room), notes: notes.map(named) };
 
   /** The shape that a stroke runs round, so that it doesn't show where an arm or a leg folds over itself. */
@@ -355,6 +372,12 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     const outline = (d: string) => parsePath(d).flatMap((c) => Array.from({ length: 60 }, (_, k) => measure(shut(c))(k / 59)));
     const line = outline(shape);
     return parts.find((p) => p.parent === byId.get(id)!.parent && p.fill && !p.stroke && typeof p.shape === "string" && ((round) => line.filter(([x, y]) => round.some(([a, b]) => Math.hypot(a - x, b - y) < stroke.width)).length > line.length * 0.9)(outline(p.shape)))?.id;
+  }
+
+  /** Whether this is a leg without an outline and with a knee, which would show a hole where it folds. */
+  function folds({ id, fill, stroke }: SourcePart, bones: SourcePart["bones"]): boolean {
+    const leg = pieceOf(byId.get(id))!;
+    return side && /leg/i.test(leg) && !!bones && !Array.isArray(bones) && typeof fill === "string" && !stroke && !shapes(leg).some((other) => edgeOf(byId.get(other)!) === id);
   }
 
   /** Where an animal's legs, back and neck turn. */
@@ -377,6 +400,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
       // The heel is where the leg stands out furthest to the back. A leg without one has only a knee.
       const places = line.map(([x, y]) => ({ x, y, down: ((x - hip[0]) * dx + (y - hip[1]) * dy) / size ** 2, out: ((y - hip[1]) * dx - (x - hip[0]) * dy) / size })).filter(({ down }) => down > 0.4 && down < 0.75);
       const far = places.reduce((best, p) => (p.out > best.out ? p : best), { x: 0, y: 0, down: 0, out: size * 0.07 });
+      if (!far.down) notes.push(`"${name}Leg" has a knee but no heel, because it runs almost straight. If it should have one, draw it so that the middle of the leg stands out to the back by ${Math.ceil(size * 0.07) + 2} or more below the knee. Now that is ${Math.max(0, Math.round(Math.max(...places.map(({ out }) => out))))}`);
       return [name, { hip, ...(far.down && { hock: [far.x, far.y] as Vec }), ankle, stub, thick: long.thick }];
     })) as Record<string, { hip: Vec; hock?: Vec; ankle: Vec; stub: boolean; thick: number }>;
     const x = LEGS.reduce((sum, name) => sum + legs[name].hip[0] / 4, 0);

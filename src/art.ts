@@ -82,7 +82,7 @@ export function checkArt(given: Doc, source: Source, kind?: Kind | "scene", view
       const box = bounds(inside.flatMap((k) => player.outline(k)));
       return box.minX <= 1 && box.maxX >= width - 1 && (box.minX > -spare || box.maxX < width + spare) ? [parts[i].id] : [];
     });
-    if (short.length) out.push(`${list(short)} end${short.length > 1 ? "" : "s"} at the edge of the picture, so a gap opens there when it slides. Go on past both sides by about ${Math.round(width / 100) * 10}`);
+    if (short.length) out.push(`${list(short)} end${short.length > 1 ? "" : "s"} at the edge of the picture, so a gap opens there when it slides. Go on past both sides by about ${Math.round(width / 100) * 10}. Only a pattern that repeats, as wide as the picture or wider, stays as it is`);
     return out;
   }
   if (kind && free < 0.3) {

@@ -57,6 +57,17 @@ test("a line drawn over the outline stays on it however the head turns", () => {
   }
 });
 
+test("glasses keep their shape, and their arms go back to the ears", () => {
+  const rims = (stiff?: boolean) => face({ parts: [...face().parts, { id: "glasses", parent: "head", stiff }, { id: "rim", parent: "glasses", shape: { ellipse: [78, 96, 15, 15] }, stroke: { color: "#222222", width: 3 } }, { id: "arm", parent: "glasses", shape: "M63 96L42 94", stroke: { color: "#222222", width: 3 } }] });
+  const lean = (at: ReturnType<typeof looking>, id: string) => at(id).maxY - at(id).minY;
+  const [bent, whole, still] = [looking(rims(), { lookY: 1 }), looking(rims(true), { lookY: 1 }), looking(rims(true), {})];
+  assert.ok(Math.abs(lean(whole, "rim") - 30) < 0.5 && Math.abs(whole.wide("rim") - 30) < 0.01, "a rim stays round");
+  assert.ok(Math.abs(lean(bent, "rim") - 30) > 0.5, "which it wouldn't by itself");
+  const gone = (edge: "minX" | "maxX") => whole("arm")[edge] - still("arm")[edge];
+  assert.ok(Math.abs(gone("minX")) < 1 && whole.y("rim") > still.y("rim") + 5);
+  assert.ok(Math.abs(whole("arm").maxY - whole.y("rim")) < 0.1, "an arm stays on its rim");
+});
+
 test("a blink shuts the eyes where they are, not where they were drawn", () => {
   const open = looking(face(), { lookY: 1 });
   const shut = looking(face({ motions: { shut: { tracks: { "eyeL.scaleY": [[0, 0.1]] } } }, layers: { eyes: { start: "shut", states: { shut: { motion: "shut" } } } } }), { lookY: 1 });

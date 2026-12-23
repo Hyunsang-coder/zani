@@ -9,7 +9,7 @@ A character that uses the usual part names gets a full set of moves for free. Yo
 "use": ["quadruped"]    // animals on four legs seen from the side, who walk, run and sit down
 ```
 
-`zani moves biped` lists what a set brings: motions, inputs, the part names it moves, layers, taps, and what it sends to the app. Look at it before adding your own, or you may end up with two layers that blink. The motions, `inputs`, `layers`, `drives` and `taps` all come along. Anything your character doesn't have is skipped, so start with few parts and add more as you need them. Distances scale to your character's height.
+`zani moves biped` lists what a set brings: motions, inputs, the part names it moves, layers, taps, and what it sends to the app. Look at it before adding your own, or you may end up with two layers that blink. `zani moves biped body` shows a layer with its states and their fades, and `zani moves biped drives` what the inputs move, with the numbers. The motions, `inputs`, `layers`, `drives` and `taps` all come along. Anything your character doesn't have is skipped, so start with few parts and add more as you need them. Distances scale to your character's height.
 
 Write a motion, input, tap or state with the same name in your own file to replace the borrowed one, or a drive with the same `input` and `move`. `"taps": { "head": null }` takes a tap away. To adjust a motion, write it out in your character's own sizes with `zani moves biped cheer --fit fox.motion.json`, copy it in, and change what you need. To borrow less, or make the distances smaller than usual: `{ "from": "biped", "only": ["idle", "wave", "blink"], "scale": 0.8 }`. Your own characters can share moves in the same way through a file: `"use": ["./moves.json"]`.
 
@@ -54,13 +54,21 @@ A character seen from the front turns its head with `lookX` and `lookY`, from -1
 
 The face lies on a ball, [cx, cy, rx, ry]: from the chin to the crown, without ears that stand up. Its middle goes furthest and its edge stays, so the eye on the far side gets narrower, and the outline of the `skull` changes a little. How far each part goes is its `depth`:
 
-- 1, if you say nothing: it lies on the face. Eyes, mouth, cheeks, a fringe, glasses.
+- 1, if you say nothing: it lies on the face. Eyes, mouth, cheeks, a fringe.
 - 1.2 to 1.5: it stands out. A nose, a muzzle, the peak of a cap.
-- -0.1 to -0.3: it is behind and goes the other way. Hair at the back, ears.
+- -0.1 to -0.3: it is behind and goes the other way. Hair at the back, ears. A bun or a topknot takes -0.4, so that it sinks behind the crown as the head looks up.
 
-What is inside a part has the same depth, unless it says so itself. In motions, `head.turnX` and `head.turnY` turn the head like any other property: `"pose": { "head.turnX": -0.6, "head.rotate": -4 }`. Turn the eyes a moment before the head if they have `irises`. `by`, in `turn`, is how far the middle of the face goes: a quarter of the ball if you leave it out.
+`"stiff": true` keeps the shape of something that isn't soft, such as glasses: the rims stay round, and only what goes on to the ears bends.
 
-It is a glance, not a profile: past 1.5 the far eye gets too thin. Film it with `--inputs "lookX=1"`, `"lookX=-1,lookY=-1"` and so on. If something comes off the face, it is in the wrong group or needs a `depth`; if the ears go along with the face, theirs is not below 0. To give this to a character that was rigged before, add the `turn` and the depths. Its borrowed moves then turn the head instead of sliding the `face`.
+What is inside a part has the same depth, unless it says so itself. In motions, `head.turnX` and `head.turnY` turn the head like any other property: `"pose": { "head.turnX": -0.6, "head.rotate": -4 }`. If the pupils are a part called `irises`, they run ahead of the head, which makes a look convincing. `by`, in `turn`, is how far the middle of the face goes: a quarter of the ball if you leave it out.
+
+It is a glance, not a profile: past 1.5 the far eye gets too thin. See all nine directions in one picture, with `--crop` on the head:
+
+```sh
+zani film mia.motion.json --from 0.95 --to 8.95 --frames 9 --play "0:lookX=-1,0:lookY=-1,1:lookX=0,2:lookX=1,3:lookX=-1,3:lookY=0,4:lookX=0,5:lookX=1,6:lookX=-1,6:lookY=1,7:lookX=0,8:lookX=1"
+```
+
+If something comes off the face, it is in the wrong group or needs a `depth`; if the ears go along with the face, theirs is not below 0. To give this to a character that was rigged before, add the `turn` and the depths. Its borrowed moves then turn the head instead of sliding the `face`.
 
 ## Faces that change: looks
 
@@ -75,7 +83,7 @@ A face doesn't bend from a smile into a shout; it is swapped. `looks` lists draw
     "shocked": { "show": ["eyesWide", "gasp"], "pose": { "brow*.y": -14 } },
     "sad": ["wince", "wail", "tears"]
   },
-  "lids": { "open": [], "shut": ["lids"] },
+  "lids": { "open": ["eyeL", "eyeR"], "shut": ["lids"] },            // or the squashed eye shows above the lid
   "hand*": { "rest": ["fist*"], "open": ["palm*"] }
 }
 ```
@@ -106,7 +114,7 @@ A look you leave out falls back to the one at rest. `calm`, `happy`, `shocked` a
 
 - Move it with `armL.rotate` (the whole arm, from the shoulder), `armL.curl` (degrees it bends along its length) and `armL.stretch` (0.2 is 20% longer).
 - Whatever sits on it uses `{"along": "armL"}` as its shape, with `span` for the stretch it covers and `width` for a tube, or without `width` for a line. `ends` rounds each end (0 straight, 1 half circle), and `"open": true` leaves the outline open at the root so that no line cuts the shoulder.
-- A child of a hose, such as a hand, hangs on its end. To hang something further up, name the joint: `"parent": "armL:2"`. There are 4, counted from the root, or as many as `joints` says.
+- A child of a hose, such as a hand, hangs on its end. To hang something further up, name the joint: `"parent": "armL:2"`. There are 4, counted from the root, or as many as `joints` says. A cuff, a bracelet or a sleeve is best bound to the arm instead, with `"bones": ["armL"]` or as a tube with `"ends": [0, 0]`: its straight edges stay straight, and it goes along when the arm gets longer.
 - `soft` and `bend` in `hose` gather the curl into an elbow: `"soft": 0.4, "bend": 0.5`.
 - With `twin`, a positive value does the mirrored thing on the other side only if you write `arm*`. `armR.rotate` alone is plain degrees, clockwise.
 
@@ -161,9 +169,11 @@ A dog, a cat, a horse or a fox from the side, facing right. `zani rig art.svg --
 | `cheer` (trigger) | Jumps for joy, or throws up its head if it is sitting |
 | `talking`, `lookY` | Moves the mouth, if there is a `talk`. Looks up (-1) and down (1) |
 
-The joints depend on the drawing. A short, thick leg has none: it swings from the body and stretches down to the paw. A longer one has a knee. If a long hind leg stands out to the back below its middle, it has a heel there as well, high above the paw. The bones that `zani rig` writes are called `hindNearBones` (from the body down) and `hindNearHeel` (from the paw up to the heel). Move the paws and the rest follows: `"hindNearPaw.x"`, `"hindNearHeel.rotate"`.
+The joints depend on the drawing. A short, thick leg has none: it swings from the body and stretches down to the paw. A longer one has a knee. If a long hind leg stands out to the back below its middle, it has a heel there as well, high above the paw; `zani rig` says so when it finds none. The bones that `zani rig` writes are called `hindNearBones` (from the body down) and `hindNearHeel` (from the paw up to the heel). Move the paws and the rest follows: `"hindNearPaw.x"`, `"hindNearHeel.rotate"`.
 
-`sit` stands in the character's own file, because how far it leans depends on how it is built. Change it there: `hips.rotate` and `body.rotate` for how upright it is, `body.y` if the rump is above the ground or below it.
+`sit` stands in the character's own file, because how far it leans depends on how it is built. Change it there: `hips.rotate` and `body.rotate` for how upright it is, `body.y` if the rump is above the ground or below it. The four numbers for `body` and `hips` hold each other in place, with the shoulder over the front legs and the rump on the ground, so change them in small steps. The tail goes its own way.
+
+`wag` is a dog's. A cat sways the tip instead. Write a motion with the name `wag` in the character's file, and it takes the place of the borrowed one: `"tail.rotate"` slowly to and fro, and `"tail.curl"` a quarter of a round behind.
 
 [examples/biscuit](../examples/biscuit) is `biscuit.svg` as it was drawn, and `biscuit.motion.json` just as `zani rig` wrote it.
 

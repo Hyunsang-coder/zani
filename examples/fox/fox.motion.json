@@ -6,7 +6,7 @@
   "rig": { "eyes": ["calm-1", "calm-2"] },
   "looks": {
     "face": { "calm": ["calm"], "happy": ["happy"], "shocked": ["shocked"], "sad": ["sad"], "laugh": ["happy"], "scared": ["shocked"] },
-    "lids": { "open": [], "shut": ["lids"] }
+    "lids": { "open": ["calm-1", "calm-2"], "shut": ["lids"] }
   },
   "parts": [
     // What it turns and bends around. None of these is drawn.

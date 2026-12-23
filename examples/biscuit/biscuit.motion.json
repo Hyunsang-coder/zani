@@ -6,7 +6,7 @@
   "rig": { "eyes": ["eye-1", "eye-2"] },
   "looks": {
     "face": { "calm": ["calm"], "happy": ["happy"], "laugh": ["happy"] },
-    "lids": { "open": [], "shut": ["lids"] },
+    "lids": { "open": ["eye-1", "eye-2"], "shut": ["lids"] },
     "mouth": { "rest": ["mouth"], "talk": ["talk"] }
   },
   "motions": {

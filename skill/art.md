@@ -79,7 +79,7 @@ Draw it in layers that can slide past each other, from far to near, each a group
 - Draw the way it goes as one open line called `route`, from start to end, where the wheels or the keel touch.
 - **Clouds** and other things that drift past are separate pieces, `cloud1`, `cloud2`, each narrower than the canvas and drawn where it is at the start. Zani lets each leave on one side and come back on the other.
 - **Waves** are a band with a whole number of equal waves, one more than fits the canvas, sticking out on the side they come from. Everything on the band, such as foam, repeats at the same step. Then it can move on by one wave for ever. The same goes for a road with stripes, or a fence.
-- **Houses and trees that go past for ever**, behind somebody who walks, are a pattern as well. Draw one round of it, at least as wide as the canvas, that starts as it ends. Zani repeats it.
+- **Houses and trees that go past for ever**, behind somebody who walks, are a pattern as well. Draw one round of it, at least as wide as the canvas, that starts as it ends. Zani repeats it. This one doesn't go on past the canvas, whatever `zani art` says about the other layers.
 - **A character in a scene** is drawn like any other, [from the front](#characters-from-the-front) or [from the side](#characters-from-the-side), and all of it lies in one group, such as `child`, between what is behind it and what is in front. `zani art` and `zani rig` then take `--part child`.
 - **What stands in water** needs its reflection, and a strip in the color of the water over its foot, as pieces that travel along but don't rock with it.
 
@@ -109,9 +109,9 @@ With these names, `zani rig` finds the joints and lends the character its moves.
 | `torso` | The body without arms, legs or head | Complete, also where something covers it |
 | `neck` | From under the chin to under the collar | Before `torso` in the order, and shaded or outlined like the skin. Leave it out if the head sits right on the body |
 | `head` | Everything on the head | A group: the skull, hair, ears, nose and face |
-| `hairBack` | Hair that hangs below the chin | Complete, also behind the head and the back. **The very first piece after the shadow**, not in `head`: it hangs behind the body, and `zani rig` still ties it to the head |
+| `hairBack` | Hair that hangs below the chin | Complete, also behind the head and the back. **The very first piece after the shadow**, not in `head`: it hangs behind the body, and `zani rig` still ties it to the head. Hair that ends above the chin is the first piece in `head` instead, and a `bun` or a pony tail lies behind that, as a piece of its own |
 | `armL` `armR` | Shoulder to wrist | An even tube, slightly bent at most. Smooth arms bend best |
-| `handL` `handR` | | Inside the arm's group |
+| `handL` `handR` | | Inside the arm's group. For a wave with an open hand draw it twice, as groups in `handL`: `fistL`, and `palmL` hidden. The thumb of the open one is on the outside while the arm hangs, and points to the head once it is up |
 | `legL` `legR` | Hip to ankle | |
 | `footL` `footR` | | Flat on the ground |
 | `tail`, `earL` `earR` | For animals | |
@@ -128,7 +128,7 @@ right   body (  arm         the arm's round end lies on or under the body
 
 When the character has an outline, each piece has its own. For a shoulder without a line across it, draw the top of the sleeve twice: the arm whole, with its outline, and over it the torso as a fill without one that covers the arm's round end. Then add the torso's own lines as open strokes: along the shoulders, and down each side from the armpit.
 
-A skirt, a dress or a long coat belongs to `torso`. The legs go on under it up to the hip, straight.
+A skirt, a dress or a long coat belongs to `torso`. The legs go on under it up to the hip, straight: a third of the way from the ground to the neck at least, or the hem tilts in a crouch.
 
 ### The faces
 
@@ -151,7 +151,8 @@ The head [looks round](characters.md#looking-round) by itself if its pieces can 
 - Where the front and the back of the hair meet in one color, leave the outline of the front open, and let that of the back go on behind it.
 - Ears at the side of the head go in under the skull by about half, so that no gap opens when one comes out.
 - Eyes, nose, mouth and cheeks stay clear of the edge of the face, by a tenth of its width or more.
-- The name says how far something stands out: call it `nose`, `muzzle` or `beak`.
+- The name says how far something stands out: call it `nose`, `muzzle` or `beak`. `glasses` and `lenses` keep their shape.
+- In `calm`, put the pupils, or eyes that are only dots, in a group called `irises`. They look a moment before the head does.
 
 ### The style
 
@@ -182,11 +183,12 @@ From the side, for walking, running and sitting down.
 - The far legs are the near ones once more, whole, a tenth of the body's length further right and clearly darker, paws too.
 - **Decide how long its legs are**, because that decides how they move. For something small and cute, such as a puppy, a kitten or a lamb, draw a big round head and short, thick legs: what shows of a leg below the belly is a fifth of the whole height or less. Such a leg has no joint. It swings from the body and stretches a little. Long thin legs make any animal look like a horse.
 - A front leg is an even tube, straight down from the shoulder. A short hind leg is the same, only wider where it leaves the body: its back goes on from the rump in one line, and its front is one short, gentle curve. No circle for the thigh, which looks like a ball stuck to the body.
-- A long hind leg, of a hound, a deer or a horse, narrows from the thigh to a heel a little below its middle that stands out to the **back**, and goes straight down from there to the paw. Draw that heel, because a joint is put there. Without it the leg has only a knee.
+- A long hind leg, of a hound, a deer or a horse, narrows from the thigh to a heel a little below its middle that stands out to the **back**, and goes straight down from there to the paw. Draw that heel, because a joint is put there: the back of the leg stands out there by three quarters of the leg's width or more. Without it the leg has only a knee.
 - Every leg goes on up into the torso with a round end, by about its own width, and down into the paw.
 - No line across the shoulder or the thigh: draw each near leg as a fill without a line, and after it, in the same group, only its front and its back as open strokes that begin where the leg leaves the body. If the torso is outlined, do the same with its colored patches: fills first, one line round all of it last.
 - `head` holds the skull, `muzzle`, `nose`, `ear`, and the faces `calm` (with `lids`, and `talk` if it speaks) and `happy`. One eye is enough. An ear that hangs or stands freely is a piece called `ear`, and swings.
-- `tail` starts inside the torso and is one long, even or tapering shape, or there is nothing to wag.
+- `tail` starts inside the torso, by a little more than it is wide, and is one long, even or tapering shape, or there is nothing to wag.
+- No stripes or spots on the legs, where they get crushed as the leg folds. Put them on the torso, over the thigh.
 - Leave half its height free above it, and a third of its length on each side.
 
 ## A set that belongs together

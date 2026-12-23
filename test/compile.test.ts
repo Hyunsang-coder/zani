@@ -325,7 +325,10 @@ test("a shape covers its own edge, or the line that is said to be its edge", () 
   const drawn = built(apart);
   assert.deepEqual(drawn.parts.map((p) => p.id), ["armL:edge", "line", "armL"], "the line is drawn between the two");
 
-  assert.match(message(part({ edge: "armL" })), /"armL" has no stroke, so it has no edge of its own to draw/);
+  const seamed = built(part({ mirror: "twin", edge: "armL" }));
+  assert.deepEqual(seamed.parts.map(({ id, stroke }) => [id, stroke!.color]), [["armL", "#336699"], ["armR", "#336699"]], "without a stroke it closes its folds with its own color");
+  const [{ minX, maxX }, { width }] = [bounds(seamed.parts[0].paths!.map((c) => c.pts)), seamed.parts[0].stroke!];
+  assert.ok(Math.abs(maxX - minX + width - 40) < 0.5, "and is as large as it was drawn");
   assert.match(message({ ...apart, parts: [apart.parts[0], { ...apart.parts[1], edge: "armK" }] }), /no part called "armK"/);
   assert.match(message({ ...apart, parts: [{ ...apart.parts[0], stroke: line }, apart.parts[1]] }), /is for a stroke without a fill, around a shape with a fill and no stroke/);
 });

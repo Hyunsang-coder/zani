@@ -114,7 +114,9 @@ export interface SourcePart {
   turn?: { ball: [number, number, number, number]; skull?: string; by?: Vec };
   /** In a head that turns: 1 lies on the face, more stands out from it, and below 0 is behind the head and goes the other way. Default: that of its parent. */
   depth?: number;
-  /** The shape that this stroke is the edge of: this part itself, or another one with only a fill. Where the shape folds over itself it then covers its edge. */
+  /** In a head that turns: keeps its shape instead of going round with the face, as the rims of glasses do. */
+  stiff?: boolean;
+  /** The shape that this stroke is the edge of: this part itself, or another one with only a fill. Where the shape folds over itself it then covers its edge. A shape without a stroke that names itself only closes the holes that folds would leave. */
   edge?: string;
   /** Bends the shape along these parts instead of moving it rigidly. {"chest": 1, "armL": 0.3} also says how far it goes along with each at most, from 0 to 1. */
   bones?: string[] | Record<string, number>;

@@ -112,6 +112,41 @@ test("what the names say decides how each piece moves", () => {
   assert.deepEqual(source!.looks!.face.scared, ["shocked"]);
 });
 
+test("eyes are out of sight while the lids are shut, and an open hand takes the place of a closed one", () => {
+  const hands = mia.replace(/<g id="hand([LR])">\n([^]*?)<\/g>/g, (_, s, drawn) => `<g id="hand${s}"><g id="fist${s}">${drawn}</g><g id="palm${s}" display="none"><circle cx="${s === "L" ? 370 : 630}" cy="1000" r="30"/></g></g>`);
+  const { doc, source } = rig(hands);
+  assert.deepEqual({ ...source!.looks!.lids }, { open: source!.rig!.eyes, shut: ["lids"] });
+  assert.deepEqual({ ...source!.looks!["hand*"] }, { rest: ["fist*"], open: ["palm*"] });
+  const [wave, palm] = [doc!.motions.findIndex((m) => m.id === "wave"), doc!.parts.findIndex((p) => p.id === "palmL")];
+  const shown = (player: Player) => (player.step(), player.alpha[palm]);
+  assert.deepEqual([shown(new Player(doc!)), shown(new Player(solo(doc!, wave)))], [0, 1]);
+});
+
+test("glasses belong to the face and keep their shape", () => {
+  const { source } = rig(mia.replace(`<g id="fringe">`, `<g id="glasses"><circle cx="455" cy="680" r="30" fill="none"/><circle cx="545" cy="680" r="30" fill="none"/></g>\n<g id="fringe">`));
+  const { parent, stiff } = source!.parts.find((p) => p.id === "glasses")!;
+  assert.deepEqual([parent, stiff], ["face", true]);
+});
+
+test("the ear of an animal turns where it joins the head, hanging or standing, and its neck bends", () => {
+  const [ear] = /<g id="ear">[^]*?<\/g>/.exec(hound)!;
+  const standing = `<path id="ear" d="M590 330L640 150L690 310Z" fill="#cb741d"/>`;
+  for (const [svg, up] of [[hound, false], [hound.replace(ear, standing), true]] as const) {
+    const { pivot, tip, jiggle } = rig(svg, "quadruped").source!.parts.find((p) => p.id === "ear")!;
+    assert.equal(tip![1] < pivot![1], up);
+    assert.ok(up ? pivot![1] > 280 && (jiggle as { limit: number }).limit < 10 : pivot![1] < 340);
+  }
+  const { source } = rig(hound.replace(`<g id="head">`, `<path id="neck" d="M560 420L700 440L680 540L540 520Z" fill="#cb741d"/>\n<g id="head">`), "quadruped");
+  assert.deepEqual(source!.parts.find((p) => p.id === "neck")!.bones, ["chest", "head"]);
+});
+
+test("rigging says what it didn't find", () => {
+  assert.deepEqual(rig(hound, "quadruped").notes.filter((n) => n.includes("heel")), []);
+  const straight = hound.replace(/M197\.5 583\.5C201[^"]*/, "M190 560C190 520 250 520 250 560L235 819H180Z").replace(/M197\.5 583\.5C200[^"]*/, "M190 560L180 819M250 560L235 819");
+  assert.match(rig(straight, "quadruped").notes.join("\n"), /"hindNearLeg" has a knee but no heel/);
+  assert.match(rig(mia).notes.join("\n"), /^The canvas is now \d+ by \d+/m);
+});
+
 test("long hair hangs behind the body, wherever it was drawn, and goes with the head", () => {
   const [, hair] = /(<g id="hairBack">[^]*?<\/g>\n)/.exec(mia)!;
   const inHead = mia.replace(hair, "").replace(`<g id="head">\n`, (open) => open + hair);
