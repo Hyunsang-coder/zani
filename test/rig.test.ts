@@ -13,13 +13,15 @@ const fox = readFileSync(new URL("../examples/fox/fox.svg", import.meta.url), "u
 
 const courier = readFileSync(new URL("../examples/courier/courier.svg", import.meta.url), "utf8");
 
+const mia = readFileSync(new URL("../examples/mia/mia.svg", import.meta.url), "utf8");
+
 const rig = (svg: string, kind: Kind = "biped") => {
   const art = load(importSvg(svg, "art").source);
   const made = rigArt(art.source!, art.doc!, kind);
   return { ...made, art: art.doc!, ...load(made.source, true) };
 };
 
-for (const [name, svg] of [["bear", bear], ["fox", fox]]) {
+for (const [name, svg] of [["bear", bear], ["fox", fox], ["person", mia]]) {
   test(`a named drawing of a ${name} can make every borrowed move at once`, () => {
     const { doc, problems } = rig(svg);
     assert.deepEqual(problems, []);
@@ -53,6 +55,33 @@ test("what the names say decides how each piece moves", () => {
   assert.equal(part("lids").parent, "calm");
   assert.deepEqual(source!.rig!.eyes, ["calm-1", "calm-2"]);
   assert.deepEqual(source!.looks!.face.scared, ["shocked"]);
+});
+
+test("long hair hangs behind the body, wherever it was drawn, and goes with the head", () => {
+  const [, hair] = /(<g id="hairBack">[^]*?<\/g>\n)/.exec(mia)!;
+  const inHead = mia.replace(hair, "").replace(`<g id="head">\n`, (open) => open + hair);
+  for (const [svg, said] of [[mia, 0], [inHead, 1]] as const) {
+    const { source, notes } = rig(svg);
+    const at = (id: string) => source!.parts.findIndex((p) => p.id === id);
+    assert.ok(at("shadow") < at("hairBack-3") && at("hairBack-3") < at("legL-1"));
+    assert.deepEqual([source!.parts[at("hairBack")].parent, source!.parts[at("hairBack")].depth], ["head", -0.2]);
+    assert.equal(notes.filter((n) => n.includes(`"hairBack" hangs down behind the body`)).length, said);
+  }
+});
+
+test("a neck stays with the chest, and the head turns in the middle of it", () => {
+  for (const svg of [mia, mia.replace(/(<path id="neck"[^>]*>\n)([^]*<g id="head">\n)/, "$2$1")]) {
+    const { source, notes } = rig(svg);
+    const [neck, head] = ["neck", "head"].map((id) => source!.parts.find((p) => p.id === id)!);
+    assert.equal(neck.parent, "chest");
+    assert.ok(head.pivot![1] > 767 && head.pivot![1] < 798, "between the chin and the collar");
+    assert.deepEqual(notes.filter((n) => n.includes("neck")), []);
+  }
+});
+
+test("a leg in a skirt has no knee to stick out beside it", () => {
+  const { source } = rig(mia.replaceAll(/(<g id="leg[LR]">\n<path d=")[^"]*/g, (_, start) => `${start}${start.includes("legL") ? "M446 1075C446 1050 486 1050 486 1075V1320C486 1342 446 1342 446 1320Z" : "M514 1075C514 1050 554 1050 554 1075V1320C554 1342 514 1342 514 1320Z"}`));
+  assert.deepEqual(source!.parts.find((p) => p.id === "legL-1")!.bones, ["thighL", "footL"]);
 });
 
 test("from the side, both legs bend forwards and the feet keep up with the ground", () => {

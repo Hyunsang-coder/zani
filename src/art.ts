@@ -33,7 +33,8 @@ const JOINTS: { piece: RegExp; to: (id: string) => string[]; depth: number }[] =
   { piece: /^hand[LR]$/, to: (id) => [`arm${id.at(-1)}`], depth: 0.3 },
   { piece: /^foot[LR]$/, to: (id) => [`leg${id.at(-1)}`], depth: 0.3 },
   { piece: /^ear[LR]$/, to: () => ["head", "skull"], depth: 0.3 },
-  { piece: /^head$/, to: () => ["torso", "body", "chest", "neck"], depth: 0.03 },
+  { piece: /^head$/, to: () => ["neck", "torso", "body", "chest"], depth: 0.03 },
+  { piece: /^neck$/, to: () => ["torso", "body", "chest"], depth: 0.1 },
 ];
 
 const FACES = ["happy", "shocked", "sad"];

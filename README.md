@@ -72,7 +72,7 @@ ZaniView(gami)          // handles taps by itself
 gami.fire("poke")
 ```
 
-[examples/web](examples/web/index.html) and [examples/ios](examples/ios/Sources/GamiExample.swift) play the same `gami.compiled.json`. [examples/fox](examples/fox) is a character that borrows its moves: `fox.svg` as it was drawn, and `fox.motion.json` just as `zani rig` made it. [examples/courier](examples/courier) does the same from the side, and walks. [examples/gift](examples/gift) is a box that bursts open, and [examples/harbor](examples/harbor) a scene with clouds, waves and a boat. [examples/ui](examples/ui) has a toggle, a star rating, typing dots, a loader that ends in success or failure, a progress ring, a paper plane that flies a loop, a reward whose points roll up, a week of bars that grow to what the app sets, and a bell with an unread badge.
+[examples/web](examples/web/index.html) and [examples/ios](examples/ios/Sources/GamiExample.swift) play the same `gami.compiled.json`. [examples/fox](examples/fox) is a character that borrows its moves: `fox.svg` as it was drawn, and `fox.motion.json` just as `zani rig` made it. [examples/mia](examples/mia) is a person with long hair, drawn after a picture that an image model painted. [examples/courier](examples/courier) does the same from the side, and walks. [examples/gift](examples/gift) is a box that bursts open, and [examples/harbor](examples/harbor) a scene with clouds, waves and a boat. [examples/ui](examples/ui) has a toggle, a star rating, typing dots, a loader that ends in success or failure, a progress ring, a paper plane that flies a loop, a reward whose points roll up, a week of bars that grow to what the app sets, and a bell with an unread badge.
 
 ## How it works
 

@@ -8,7 +8,7 @@ import { Player } from "./player.ts";
 import type { Source, SourcePart, Vec } from "./source.ts";
 
 /** What moves on its own, by the names a drawing gives it. */
-const PIECE = /^(shadow|torso|head|tail|(arm|hand|leg|foot|ear)[LR])$/;
+const PIECE = /^(shadow|torso|neck|head|tail|(arm|hand|leg|foot|ear)[LR])$/;
 /** Names that belong to the parts added here. */
 const TAKEN = ["root", "spin", "hips", "chest", "thighL", "thighR"];
 const FACES = ["calm", "happy", "laugh", "shocked", "scared", "sad", "content", "curious", "thinking", "sleepy", "yawn", "asleep"];
@@ -17,6 +17,8 @@ const LIKE = { laugh: "happy", scared: "shocked", content: "happy" };
 const FEATURE = /eye|iris|pupil|glint|lid|brow|nose|muzzle|snout|beak|mouth|smile|cheek|blush|whisker|freckle|face/i;
 const NOSE = /nose|muzzle|snout|beak/i;
 const HAIR = /hair|fringe|bangs|cap|hat|hood/i;
+/** How far things stand out from the middle of the head, which the face does by 1. */
+const [EARS, BEHIND] = [-0.18, -0.2];
 
 interface Area {
   minX: number;
@@ -90,6 +92,10 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   // What has no usual name goes with the piece it covers most.
   const pieces = [...new Set(parts.map(pieceOf))].filter((p): p is string => !!p && p !== "shadow" && shapes(p).length > 0);
   for (const part of parts.filter((p) => !p.parent && !pieceOf(p))) {
+    if (/hair/i.test(part.id)) {
+      part.parent = "head";
+      continue;
+    }
     const own = maskOf(`only ${part.id}`, inside(part.id));
     const shared = (piece: string) => maskOf(piece, shapes(piece)).reduce((sum, v, k) => sum + (v & own[k]), 0);
     const home = pieces.reduce((best, piece) => (shared(piece) > shared(best) ? piece : best), "torso");
@@ -102,6 +108,17 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   const skull = skullOf();
   const mask = (piece: string) => maskOf(piece, shapes(piece));
   const has = (piece: string) => pieces.includes(piece);
+  const behind = parts.slice(0, parts.findIndex((p) => p.id === skull)).filter((p) => p.parent === "head" && !PIECE.test(p.id));
+  // Long hair is behind the head and behind the body, so it can't be drawn along with the rest of the head.
+  const body = () => parts.findIndex((p) => /^(torso|neck|arm|hand|leg|foot)/.test(pieceOf(p) ?? ""));
+  for (const { id } of side ? [] : behind) {
+    const own = maskOf(`only ${id}`, inside(id));
+    if (parts.findIndex((p) => p.id === id) < body() || !["torso", "neck"].some((piece) => has(piece) && mask(piece).some((v, k) => v & own[k]))) continue;
+    const all = parts.filter((p) => within(p, id));
+    for (const p of all) parts.splice(parts.indexOf(p), 1);
+    parts.splice(body(), 0, ...all);
+    notes.push(`"${id}" hangs down behind the body, so it is drawn before it. It still moves with the head`);
+  }
   const torso = area(mask("torso"));
   // A tail or a bag can pull one of these to the side, but not most of them.
   const pair = (name: string) => (has(`${name}L`) && has(`${name}R`) ? [area(mask(`${name}L`)).minX + area(mask(`${name}R`)).maxX] : []);
@@ -109,7 +126,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   const middle = centers.sort((a, b) => a - b)[Math.floor(centers.length / 2)] / 2;
   const everything = pieces.map((p) => area(mask(p)));
   const [top, ground] = [Math.min(...everything.map((a) => a.minY)), Math.max(...everything.map((a) => a.maxY))];
-  const head = box("head");
+  const head = area(maskOf("chin", inside("head").filter((id) => ![...behind.map((p) => p.id), "neck"].some((other) => within(byId.get(id), other)))));
   const neck = head.maxY > torso.minY ? torso.minY + (head.maxY - torso.minY) * 0.25 : (head.maxY + torso.minY) / 2;
   const waist = torso.minY + (torso.maxY - torso.minY) * (kind === "pet" ? 0.67 : 0.6);
   const center: Vec = [middle, (torso.minY + torso.maxY) / 2];
@@ -176,7 +193,10 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
       continue;
     }
     // An even tube can be drawn as a limb, which has a knee. Anything else keeps its shape and is squeezed.
-    if (has(foot) && only && (typeof only.fill === "string" || !only.fill) && long.even && long.length > long.thick * 1.3) {
+    // So is a leg in a skirt, because a knee would stick out beside it.
+    const [x, y] = long.points[Math.floor(long.points.length / 2)];
+    const skirted = mask("torso")[Math.floor(y * scale) * columns + Math.floor(x * scale)];
+    if (has(foot) && only && !skirted && (typeof only.fill === "string" || !only.fill) && long.even && long.length > long.thick * 1.3) {
       const limb = { from: at(...hip), to: foot, bend, slack } as const;
       const wide = round(long.thick);
       if (line) lines.push({ id: `${leg}Line`, parent: "hips", limb, stroke: { color: line.color, width: wide } });
@@ -203,7 +223,9 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   const rest = faces.includes("calm") ? box("calm") : undefined;
   group("face", rest ? (rest.minY + rest.maxY) / 2 : face.minY + tall * 0.58);
   own.set("head", { parent: "chest", pivot: at(middle, neck), ...(!side && { turn: ball() }) });
-  for (const id of ["face", "front", "fringe", "ears", "hairBack"]) if (byId.has(id)) own.set(id, { parent: "head" });
+  for (const id of ["face", "front", "fringe"]) if (byId.has(id)) own.set(id, { parent: "head" });
+  for (const [id, depth] of [["ears", EARS], ["hairBack", BEHIND]] as const) if (byId.has(id)) own.set(id, { parent: "head", ...(!side && { depth }) });
+  if (has("neck")) own.set("neck", { parent: "chest" });
   let past = false;
   for (const part of parts.filter((p) => p.parent === "head" && !own.has(p.id))) {
     if (part.id === skull) {
@@ -212,7 +234,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     }
     if (/^ear[LR]$/.test(part.id)) {
       const [root, tip] = ends(mask(part.id), maskOf("skull", inside(skull)), columns, scale, [middle, (face.minY + face.maxY) / 2]);
-      own.set(part.id, { parent: kind === "pet" ? "head" : group("ears", face.minY + tall * 0.4), ...(!side && { depth: -0.18 }), pivot: at(...root), tip: at(...tip), jiggle: { stiffness: 240, damping: 11, amount: 0.35, limit: 16 } });
+      own.set(part.id, { parent: kind === "pet" ? "head" : group("ears", face.minY + tall * 0.4), ...(!side && { depth: EARS }), pivot: at(...root), tip: at(...tip), jiggle: { stiffness: 240, damping: 11, amount: 0.35, limit: 16 } });
       continue;
     }
     const a = box(part.id);
@@ -223,7 +245,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     else if (HAIR.test(part.id)) own.set(part.id, { parent: past ? group("front", face.minY + tall * 0.2) : group("hairBack", face.minY + tall * 0.4) });
     else if (past && small && low && contained) own.set(part.id, { parent: "face" });
     else if (past && !low && a.minY < face.minY + tall * 0.12) own.set(part.id, { parent: group("front", face.minY + tall * 0.2) });
-    if (!side && !past) own.set(part.id, { ...own.get(part.id), depth: -0.2 });
+    if (!side && !past) own.set(part.id, { ...own.get(part.id), depth: BEHIND });
     else if (!side && NOSE.test(part.id)) own.set(part.id, { ...own.get(part.id), depth: 1.3 });
   }
 
@@ -304,7 +326,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
 
   /** The largest thing in the head that isn't hair or a whole expression. */
   function skullOf(): string {
-    const inHead = parts.filter((p) => p.parent === "head" && !FACES.includes(p.id) && !/^ear[LR]$/.test(p.id) && !HAIR.test(p.id) && inside(p.id).length);
+    const inHead = parts.filter((p) => p.parent === "head" && !FACES.includes(p.id) && !PIECE.test(p.id) && !HAIR.test(p.id) && inside(p.id).length);
     return inHead.find((p) => p.id === "skull")?.id ?? inHead.reduce<string>((best, p) => (best === "head" || size(p.id) > size(best) ? p.id : best), "head");
   }
 

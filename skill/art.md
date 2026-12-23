@@ -10,7 +10,7 @@ For whoever draws the art: a designer, an agent that writes SVG, or an image too
 
 You can go on drawing after it moves: `zani import gift.svg --into gift.motion.json` puts the new version into the file and leaves the rig and the motions alone, as long as the pieces keep their names.
 
-Drawings made with this page: [gift.svg](../examples/gift/gift.svg), [harbor.svg](../examples/harbor/harbor.svg), [courier.svg](../examples/courier/courier.svg) and [fox.svg](../examples/fox/fox.svg), each beside the file that moves it.
+Drawings made with this page: [gift.svg](../examples/gift/gift.svg), [harbor.svg](../examples/harbor/harbor.svg), [courier.svg](../examples/courier/courier.svg), [fox.svg](../examples/fox/fox.svg) and [mia.svg](../examples/mia/mia.svg), each beside the file that moves it.
 
 ## Every drawing
 
@@ -107,7 +107,9 @@ With these names, `zani rig` finds the joints and lends the character its moves.
 | Name | What | Notes |
 |---|---|---|
 | `torso` | The body without arms, legs or head | Complete, also where something covers it |
+| `neck` | From under the chin to under the collar | Before `torso` in the order, and shaded or outlined like the skin. Leave it out if the head sits right on the body |
 | `head` | Everything on the head | A group: the skull, hair, ears, nose and face |
+| `hairBack` | Hair that hangs below the chin | Complete, also behind the head and the back. **The very first piece after the shadow**, not in `head`: it hangs behind the body, and `zani rig` still ties it to the head |
 | `armL` `armR` | Shoulder to wrist | An even tube, slightly bent at most. Smooth arms bend best |
 | `handL` `handR` | | Inside the arm's group |
 | `legL` `legR` | Hip to ankle | |
@@ -124,7 +126,9 @@ wrong   body | arm          the arm stops at the edge of the body
 right   body (  arm         the arm's round end lies on or under the body
 ```
 
-When the character has an outline, each piece has its own.
+When the character has an outline, each piece has its own. For a shoulder without a line across it, draw the top of the sleeve twice: the arm whole, with its outline, and over it the torso as a fill without one that covers the arm's round end. Then add the torso's own lines as open strokes: along the shoulders, and down each side from the armpit.
+
+A skirt, a dress or a long coat belongs to `torso`. The legs go on under it up to the hip, straight.
 
 ### The faces
 
@@ -144,6 +148,7 @@ Leave them all visible when you export from Figma, which drops hidden layers. Fi
 The head [looks round](characters.md#looking-round) by itself if its pieces can move past each other:
 
 - The skull is complete under the hair, and the back of the hair complete behind the skull, as two pieces: `hairBack` first, then `earL` `earR`, `skull`, the face, and `fringe`.
+- Where the front and the back of the hair meet in one color, leave the outline of the front open, and let that of the back go on behind it.
 - Ears at the side of the head go in under the skull by about half, so that no gap opens when one comes out.
 - Eyes, nose, mouth and cheeks stay clear of the edge of the face, by a tenth of its width or more.
 - The name says how far something stands out: call it `nose`, `muzzle` or `beak`.
@@ -229,8 +234,8 @@ For a character from the front, use this one instead:
 Draw [a cheerful bear barista in a green apron] as one SVG, viewBox 0 0 1300 1500.
 Front view, head and body facing the viewer, standing straight, centered on x = 650, feet at y = 1440, the highest point (ears, hair or hat) at about y = 540, nothing in the hands.
 Flat colors, one outline color and width, rounded shapes, big head, at most 50 shapes. No filters, masks, text, CSS or clip paths.
-Use groups or shapes with exactly these ids: shadow, tail (if it has one), legL (containing footL), legR (containing footR), torso, armL (containing handL), armR (containing handR), head.
-L is the left side of the picture. Order them from back to front: shadow, tail, legs, arms, torso, head. The arms are behind the torso.
+Use groups or shapes with exactly these ids: shadow, hairBack (if the hair is longer than the chin), tail (if it has one), legL (containing footL), legR (containing footR), armL (containing handL), armR (containing handR), neck (if one shows), torso, head.
+L is the left side of the picture. That is also their order, from back to front: long hair hangs behind the whole body, and the arms and the neck are behind the torso.
 Each arm and leg is an even tube with round ends that continues under the torso by about its own width. The arms are long enough for a raised hand to show beside the head. Draw the torso complete, also where it is covered.
 Never put two separate things, such as both eyes, into one path.
 Inside head, draw the skull, hair, ears and nose, then four groups in the same place: calm, happy, shocked and sad, each with only the eyes, brows and mouth of that expression. Inside calm, add a group called lids with only the closed eyes. Give lids and all but calm display="none".
