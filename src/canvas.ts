@@ -42,7 +42,8 @@ export function draw(ctx: Context, player: Player) {
       ctx.fill(part.evenOdd ? "evenodd" : "nonzero");
       ctx.restore();
     }
-    if (part.stroke) {
+    // A canvas takes no width of 0, and would draw with the one before.
+    if (part.stroke && player.strokeWidth(i) > 0) {
       ctx.strokeStyle = mix(part.stroke.color, player.tints(i, "stroke"));
       ctx.lineWidth = player.strokeWidth(i);
       ctx.lineCap = part.stroke.cap;

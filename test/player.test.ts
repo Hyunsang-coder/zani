@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { createCanvas } from "@napi-rs/canvas";
+import { draw } from "../src/canvas.ts";
 import type { Doc } from "../src/doc.ts";
 import { load } from "../src/file.ts";
-import { Player, TICK, ease } from "../src/player.ts";
+import { Player, TICK, ease, solo } from "../src/player.ts";
 import type { Source } from "../src/source.ts";
 import { EASES } from "../src/verbs.ts";
 import { box, built, gamiText } from "./helpers.ts";
+import { rewound, stages } from "./make-fixtures.ts";
 
 const gami = () => load(gamiText).doc!;
 const index = (id: string) => gami().parts.findIndex((p) => p.id === id);
@@ -311,6 +314,23 @@ test("interrupting at any moment never jumps", () => {
   assert.ok(Math.max(...times.map((t) => kick(cut, t))) > 40, "without a fade the same interruption does jump");
 });
 
+test("a loop that starts over isn't mistaken for speed", () => {
+  const spinning = built(box({
+    inputs: { on: true },
+    motions: { go: { loop: true, beats: [{ do: "spin", for: 0.5 }, { do: "drift", part: "body", distance: 50, for: 0.5, at: 0 }] } },
+    layers: { main: { start: "go", states: { go: { motion: "go", when: [{ input: "on", is: false, to: "halt" }] }, halt: { motion: "go", speed: 0 } } } },
+  }));
+  for (let ticks = 50; ticks < 72; ticks++) {
+    const player = new Player(spinning);
+    for (let k = 0; k < ticks; k++) player.step();
+    player.set("on", false);
+    const x = () => player.world[1 * 6 + 4];
+    const from = x();
+    const seen = Array.from({ length: 60 }, () => (player.step(), x()));
+    assert.ok(Math.max(...seen.map((v) => Math.abs(v - from))) < 10, `after ${ticks} ticks it goes from ${from} to ${Math.min(...seen)} and ${Math.max(...seen)}`);
+  }
+});
+
 test("events arrive once each, in every round of a loop, and can fire the next trigger", () => {
   const doc = built(box({
     inputs: { go: "trigger" },
@@ -401,6 +421,63 @@ test("a line about to be drawn shows nothing, not even a dot", () => {
   }
   for (let k = 0; k < 40; k++) player.step();
   assert.equal(player.trimmed(slash), null, "all of it is there in the end");
+});
+
+test("a motion turns round where it is, and one that stood still goes on from there", () => {
+  const player = new Player(rewound);
+  const at = (id: string, k: number) => player.world[rewound.parts.findIndex((p) => p.id === id) * 6 + k];
+  const [shut, rest] = [at("card", 5), at("belt", 4)];
+  const events: string[] = [];
+  player.onEvent = (name) => events.push(name);
+  player.set("open", true);
+  run(player, 0.6);
+  const out = at("card", 5);
+  assert.ok(out < shut - 5 && out > shut - 34, "halfway out");
+  player.set("open", false);
+  let top = out;
+  for (let k = 0; k < 90; k++) {
+    player.step();
+    top = Math.min(top, at("card", 5));
+  }
+  assert.ok(top > out - 3, `the card goes on to ${top} from ${out} before it turns round`);
+  assert.deepEqual([player.states[0], Math.round(at("card", 5) - shut), events], ["shut", 0, ["creak", "up"]], "nothing is sent on the way back");
+
+  player.set("going", false);
+  run(player, 0.5);
+  const stopped = at("belt", 4);
+  run(player, 0.5);
+  assert.ok(Math.abs(at("belt", 4) - stopped) < 0.01);
+  assert.notEqual(Math.round(stopped), Math.round(rest));
+  player.set("going", true);
+  player.step();
+  assert.ok(Math.abs(at("belt", 4) - stopped) < 1, "goes on from where it stopped");
+});
+
+test("a number that takes its time keeps stages in order when the app sets the last one at once", () => {
+  const player = new Player(stages);
+  const stem = () => player.world[3];
+  player.set("progress", 100);
+  assert.equal(player.get("progress"), 100, "the app reads back what it set");
+  while (player.states[0] === "shut") player.step();
+  assert.ok(stem() > 0.97 && player.ticks > 30, `blooms after ${player.ticks} ticks with the stem at ${stem()}`);
+  run(player, 4);
+  assert.equal(player.words(3), "100%");
+  player.set("progress", 0);
+  run(player, 4);
+  assert.deepEqual([player.states[0], stem()], ["shut", 0], "arrives at the very number");
+
+  const opened = new Player(stages, { progress: 100 });
+  assert.deepEqual([opened.states[0], opened.words(3)], ["open", "100%"], "there is nothing to wait for when it opens like that");
+  const problems = load(JSON.stringify(box({ inputs: { a: { value: true, smooth: 1 } as never } }))).problems;
+  assert.ok(problems.some((p) => p.level === "error" && p.message.includes('{"value": 0, "smooth": 1.2}')));
+});
+
+test("a line squashed flat is gone, like a shape", () => {
+  const doc = built(box({ parts: [{ id: "lid", pivot: [100, 100] }, { id: "shine", parent: "lid", shape: "M40 80H160", stroke: { color: "#ff0000", width: 10 } }], rig: {}, motions: { flat: { tracks: { "lid.scaleY": [[0, 0]] } } } }));
+  const canvas = createCanvas(200, 200);
+  const ctx = canvas.getContext("2d");
+  draw(ctx as unknown as CanvasRenderingContext2D, new Player(solo(doc, 0)));
+  assert.ok(ctx.getImageData(0, 0, 200, 200).data.every((v: number) => v === 0));
 });
 
 test("the last side of a closed outline is drawn like the others", () => {

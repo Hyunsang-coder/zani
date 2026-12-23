@@ -154,6 +154,7 @@ public struct ZaniDoc: Decodable, Sendable {
         let id, type: String
         let value: Double
         let text: String?
+        let smooth: Double?
     }
 
     struct Exit: Decodable, Sendable {
@@ -174,6 +175,7 @@ public struct ZaniDoc: Decodable, Sendable {
         let id: String
         let motion, then: Int
         let fade: Double
+        let speed: Double?
         let on: [Exit]
         let when: [Condition]
     }

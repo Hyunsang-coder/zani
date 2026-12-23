@@ -23,7 +23,8 @@ extension ZaniPlayer {
             }
             let outline = path(i)
             if let fill = part.fill { paint(fill, tints(i, of: "fill"), outline, part.evenOdd == true ? .evenOdd : .winding, m, in: context) }
-            if let stroke = part.stroke {
+            // A width of 0 would still draw a hairline.
+            if let stroke = part.stroke, strokeWidth(i) > 0 {
                 context.setStrokeColor(stroke.color.mixed(with: tints(i, of: "stroke")).cgColor)
                 context.setLineWidth(strokeWidth(i))
                 context.setLineCap(stroke.cap == "round" ? .round : .butt)

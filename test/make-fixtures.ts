@@ -133,7 +133,7 @@ const routes = built({
   drives: [{ input: "level", move: "head.travel", from: [0, 1], to: [0, 1] }],
 });
 
-/** Dashes on curves, on pieces of lines and on a line that grows, and a window that everything in a group is seen through. */
+/** Dashes on curves, on pieces of lines and on a line that grows, a window that everything in a group is seen through, and a line squashed flat. */
 const lines = built({
   format: 1, name: "Lines", size: [200, 160],
   parts: [
@@ -151,7 +151,7 @@ const lines = built({
   motions: {
     rest: { tracks: { "trail.end": [[0, 0.4]] } },
     go: { beats: [{ pose: { "trail.end": 1, "trail.start": 0.3, "lane.start": 0.2, "scene.x": -30, "dots.scale": 1.6 }, for: 0.5, ease: "linear" }] },
-    far: { beats: [{ pose: { "trail.start": 0.8, "sun.x": -90, "sun.y": 50 }, for: 0.3 }] },
+    far: { beats: [{ pose: { "trail.start": 0.8, "sun.x": -90, "sun.y": 50, "dots.scaleY": 0 }, for: 0.3 }] },
   },
   layers: { main: { start: "rest", states: { rest: { motion: "rest", on: { go: "go" } }, go: { motion: "go", on: { far: "far" } }, far: { motion: "far" } } } },
   taps: { scene: "far" },
@@ -226,6 +226,44 @@ const chart = built({
   ],
 });
 
+/** A box that shuts the way it opened, faster and from wherever it is, beside a belt that stops and goes on. */
+export const rewound = built({
+  format: 1, name: "Rewound", size: [160, 120],
+  parts: [
+    { id: "card", pivot: [50, 80], shape: { rect: [30, 40, 40, 50, 4] }, fill: "#ffe9b8" },
+    { id: "box", shape: { rect: [20, 60, 60, 50, 6] }, fill: "#5a4be0" },
+    { id: "lid", pivot: [20, 60], shape: { rect: [16, 48, 68, 14, 4] }, fill: "#7465f5" },
+    { id: "belt", shape: "M100 100H160M100 80H160", stroke: { color: "#4a5270", width: 6, dash: [10, 10] } },
+  ],
+  inputs: { open: false, going: true },
+  motions: {
+    open: { beats: [{ do: "hold", for: 0.1, send: "creak" }, { pose: { "lid.rotate": -110 }, for: 0.3, ease: "overshoot", send: "up" }, { pose: { "card.y": -34 }, for: 0.4 }] },
+    belt: { loop: true, beats: [{ do: "drift", part: "belt", angle: 180, distance: 20, for: 0.5 }] },
+  },
+  layers: {
+    box: { start: "shut", when: [{ input: "open", is: true, to: "open" }], states: { shut: {}, open: { motion: "open", when: [{ input: "open", is: false, to: "closing" }] }, closing: { motion: "open", speed: -1.5, then: "shut" } } },
+    belt: { start: "going", states: { going: { motion: "belt", when: [{ input: "going", is: false, to: "halt" }] }, halt: { motion: "belt", speed: 0, fade: 0.3, when: [{ input: "going", is: true, to: "going" }] } } },
+  },
+});
+
+/** A plant that goes through its stages one after another, also when the app sets the last one at once. */
+export const stages = built({
+  format: 1, name: "Stages", size: [160, 120],
+  parts: [
+    { id: "stem", pivot: [40, 110], shape: { rect: [36, 40, 8, 70] }, fill: "#1f8f55" },
+    { id: "bloom", pivot: [40, 36], shape: { ellipse: [40, 36, 18, 18] }, fill: "#c62536" },
+    { id: "chosen", shape: { rect: [90, 90, 30, 20, 4] }, fill: "#aab4d4" },
+    { id: "grown", text: { value: "{progress}%", at: [120, 40], size: 18 }, fill: "#1d2433" },
+  ],
+  inputs: { progress: { value: 0, smooth: 0.8 } },
+  motions: { shut: { tracks: { "bloom.scale": [[0, 0]] } }, open: { beats: [{ do: "pop", part: "bloom", for: 0.3, send: "bloom" }] } },
+  layers: { bloom: { start: "shut", when: [{ input: "progress", above: 70, to: "open" }, { input: "progress", below: 1, to: "shut" }], states: { shut: { motion: "shut", fade: 0.2 }, open: { motion: "open" } } } },
+  drives: [
+    { input: "progress", move: "stem.scaleY", from: [0, 70], to: [0, 1] },
+    { input: "progress", is: 100, move: "chosen.fill", to: ["#aab4d4", "#2747c9"] },
+  ],
+});
+
 const cases: { name: string; doc: Doc; inputs?: Record<string, number>; texts?: Record<string, string>; steps: Step[] }[] = [
   {
     name: "gami", doc: load(gamiText).doc!,
@@ -288,6 +326,14 @@ const cases: { name: string; doc: Doc; inputs?: Record<string, number>; texts?: 
   {
     name: "chart", doc: chart, inputs: { today: 2 },
     steps: [[1, "look"], [5, "set", "day2", 90], [5, "set", "day3", 40], [6, "fire", "show"], [30, "look"], [60, "look"], [110, "look"], [111, "set", "today", 3], [111, "set", "day1", 70], [120, "look"], [160, "reduce"], [161, "set", "day2", 10], [161, "set", "today", 1], [166, "look"]],
+  },
+  {
+    name: "rewound", doc: rewound,
+    steps: [[5, "set", "open", 1], [40, "look"], [44, "set", "open", 0], [50, "look"], [60, "set", "open", 1], [70, "look"], [75, "set", "going", 0], [80, "look"], [120, "look"], [130, "set", "open", 0], [150, "set", "going", 1], [170, "look"], [230, "look"], [231, "set", "open", 1], [330, "look"], [331, "reduce"], [332, "set", "open", 0], [360, "look"]],
+  },
+  {
+    name: "stages", doc: stages, inputs: { progress: 20 },
+    steps: [[1, "look"], [5, "set", "progress", 100], [20, "look"], [60, "look"], [110, "look"], [200, "set", "progress", 0], [240, "look"], [600, "look"], [601, "reduce"], [602, "set", "progress", 100], [604, "look"]],
   },
 ];
 

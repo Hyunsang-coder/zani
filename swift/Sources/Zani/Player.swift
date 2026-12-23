@@ -54,6 +54,8 @@ public final class ZaniPlayer {
     }
 
     private var inputs: [String: Double] = [:]
+    /// Where the numbers that take their time are by now.
+    private var eased: [String: (value: Double, speed: Double)] = [:]
     /// The inputs as they were at the last step, to tell which way they went.
     private var last: [String: Double] = [:]
     /// What each input was when it was last not 0.
@@ -87,6 +89,7 @@ public final class ZaniPlayer {
         inputs.merge(given) { $1 }
         kept = inputs.filter { $1 != 0 }
         last = inputs
+        for input in doc.inputs where input.smooth != nil { eased[input.id] = (inputs[input.id] ?? 0, 0) }
         texts.merge(words) { $1 }
         for i in doc.order {
             let part = doc.parts[i]
@@ -145,11 +148,12 @@ public final class ZaniPlayer {
             if let next = nextState(i) { enter(i, next) }
             let before = layers[i].fresh ? -2e-6 : layers[i].time
             layers[i].fresh = false
-            layers[i].time += Self.tick
-            sent += passed(layer.states[layers[i].state].motion, before, layers[i].time)
+            let (motion, speed) = (layer.states[layers[i].state].motion, layer.states[layers[i].state].speed ?? 1)
+            layers[i].time += Self.tick * speed
+            sent += passed(motion, before, layers[i].time)
             layers[i].fadeTime += Self.tick
             let run = layers[i]
-            let target = pose(run, layer.states[run.state].motion, run.time)
+            let target = pose(run, motion, run.time, speed)
             let decay = run.fadeRate > 0 ? exp(-run.fadeRate * run.fadeTime) : 0
             layers[i].before = run.out
             layers[i].out = target.indices.map { k in
@@ -158,19 +162,35 @@ public final class ZaniPlayer {
         }
         fired.removeAll()
         last = inputs
+        for input in doc.inputs {
+            guard let smooth = input.smooth else { continue }
+            let target = inputs[input.id] ?? 0
+            var run = eased[input.id]!
+            approach(&run, target, reduced ? 0 : smooth)
+            // Arrives in the end, so that a condition on the very number it goes to can hold.
+            if abs(target - run.value) < 1e-4 && abs(run.speed) < 1e-3 { run = (target, 0) }
+            eased[input.id] = run
+        }
         for (i, drive) in doc.drives.enumerated() {
-            if drive.smooth <= 0 || (reduced && travels(drive.slot)) {
-                drives[i] = (driveTarget(drive), 0)
-                continue
-            }
-            let w = 4 / drive.smooth
-            drives[i].speed += (w * w * (driveTarget(drive) - drives[i].value) - 2 * w * drives[i].speed) * Self.tick
-            drives[i].value += drives[i].speed * Self.tick
+            approach(&drives[i], driveTarget(drive), reduced && travels(drive.slot) ? 0 : drive.smooth)
         }
         combine()
         solve()
         // Told last, so that a listener can fire a trigger for the next step.
         for name in sent { onEvent?(name) }
+    }
+
+    /// What there is to see of an input: a number that takes its time may not have reached what the app set.
+    private func now(_ input: String) -> Double {
+        eased[input]?.value ?? inputs[input] ?? 0
+    }
+
+    /// One tick on the way to a value, which takes roughly `smooth` seconds.
+    private func approach(_ run: inout (value: Double, speed: Double), _ target: Double, _ smooth: Double) {
+        guard smooth > 0 else { return run = (target, 0) }
+        let w = 4 / smooth
+        run.speed += (w * w * (target - run.value) - 2 * w * run.speed) * Self.tick
+        run.value += run.speed * Self.tick
     }
 
     /// What a text part says now.
@@ -184,7 +204,7 @@ public final class ZaniPlayer {
             if k % 2 == 0 { return word }
             if word == "number" { return count(props[i][Prop.number]) }
             if let words = texts[word] { return words }
-            let now = inputs[word] ?? 0
+            let now = self.now(word)
             return count(now == 0 && text.zero == false ? kept[word] ?? 0 : now)
         }.joined()
     }
@@ -291,7 +311,7 @@ public final class ZaniPlayer {
     }
 
     private func driveTarget(_ drive: Doc.Drive) -> Double {
-        let now = inputs[drive.input] ?? 0
+        let now = drive.from == nil ? inputs[drive.input] ?? 0 : self.now(drive.input)
         let u = drive.from.map { (now - $0[0]) / ($0[1] - $0[0]) } ?? (now == drive.is ? 1 : 0)
         return drive.to[0] + (drive.to[1] - drive.to[0]) * min(1, max(0, u))
     }
@@ -302,7 +322,8 @@ public final class ZaniPlayer {
         if let exit = (state.on + layer.on).first(where: { fired.contains($0.input) }) { return exit.to }
         if let to = wanted(layers[i].state, state) { return to }
         let duration = state.motion < 0 ? 0 : doc.motions[state.motion].duration
-        return state.then >= 0 && layers[i].time >= duration - 1e-9 ? state.then : nil
+        let (time, speed) = (layers[i].time, state.speed ?? 1)
+        return state.then >= 0 && (speed < 0 ? time <= 1e-9 : speed > 0 && time >= duration - 1e-9) ? state.then : nil
     }
 
     /// Where the values of the inputs lead from a state, or nil if they leave it as it is.
@@ -310,8 +331,8 @@ public final class ZaniPlayer {
         let found = state.when.first { condition in
             let (now, before) = (inputs[condition.input] ?? 0, last[condition.input] ?? 0)
             if let value = condition.is, now != value { return false }
-            if let low = condition.above, now <= low { return false }
-            if let high = condition.below, now >= high { return false }
+            if let low = condition.above, self.now(condition.input) <= low { return false }
+            if let high = condition.below, self.now(condition.input) >= high { return false }
             if condition.rises == true, now <= before { return false }
             if condition.falls == true, now >= before { return false }
             return true
@@ -328,9 +349,9 @@ public final class ZaniPlayer {
             guard let next = hop > 0 ? nextState(i) : wanted(layers[i].state, states[layers[i].state]) else { break }
             let motion = states[next].motion
             layers[i].state = next
-            layers[i].time = motion < 0 || doc.motions[motion].loop ? 0 : doc.motions[motion].duration
+            layers[i].time = motion < 0 || doc.motions[motion].loop || (states[next].speed ?? 1) < 0 ? 0 : doc.motions[motion].duration
         }
-        layers[i].out = pose(layers[i], states[layers[i].state].motion, layers[i].time)
+        layers[i].out = pose(layers[i], states[layers[i].state].motion, layers[i].time, states[layers[i].state].speed ?? 1)
         layers[i].before = layers[i].out
     }
 
@@ -338,9 +359,14 @@ public final class ZaniPlayer {
     /// gap that decays, so an interruption at any moment stays smooth.
     private func enter(_ i: Int, _ state: Int) {
         let run = layers[i]
-        let next = doc.layers[i].states[state]
-        let first = pose(run, next.motion, 0)
-        let second = pose(run, next.motion, Self.tick)
+        let (left, next) = (doc.layers[i].states[run.state], doc.layers[i].states[state])
+        let speed = next.speed ?? 1
+        let m = next.motion < 0 ? nil : doc.motions[next.motion]
+        let end = m?.duration ?? 0
+        let goesOn = left.motion == next.motion && (left.speed ?? 1) != speed
+        let time = goesOn ? (m?.loop == true ? run.time : min(end, max(0, run.time))) : speed < 0 ? end : 0
+        let first = pose(run, next.motion, time, speed)
+        let second = pose(run, next.motion, time + Self.tick * speed, speed)
         // What nobody could see has nothing to carry over: a line would leave a dot where it is about to be drawn, and a count would start from the last one.
         let blends = run.slots.map { slot in
             let (part, prop) = (doc.slots[slot].part, doc.slots[slot].prop)
@@ -353,19 +379,34 @@ public final class ZaniPlayer {
             // After a full turn a part looks the way it did before, so there is nothing to turn back.
             return doc.slots[run.slots[k]].prop == 2 && abs(gap) > 270 ? gap - 360 * (gap / 360).rounded() : gap
         }
-        layers[i].gapSpeed = first.indices.map {
-            blends[$0] ? (run.out[$0] - run.before[$0] - (second[$0] - first[$0])) / Self.tick : 0
+        layers[i].gapSpeed = first.indices.map { k in
+            guard blends[k] else { return 0 }
+            let was = run.out[k] - run.before[k] - leap(left.motion, run.slots[k], run.time - Self.tick * (left.speed ?? 1), run.time)
+            let now = second[k] - first[k] - leap(next.motion, run.slots[k], time, time + Self.tick * speed)
+            return (was - now) / Self.tick
         }
         layers[i].fadeRate = next.fade > 0 ? Self.fadeRate / next.fade : 0
         layers[i].fadeTime = 0
         layers[i].state = state
-        layers[i].time = 0
-        layers[i].fresh = true
+        layers[i].time = time
+        layers[i].fresh = time == 0
+    }
+
+    /// How far a property was put somewhere else at once between two moments, by a key that holds or a loop that starts over. That isn't speed to carry on with.
+    private func leap(_ motion: Int, _ slot: Int, _ before: Double, _ now: Double) -> Double {
+        guard motion >= 0, let keys = doc.motions[motion].tracks.first(where: { $0.slot == slot })?.keys else { return 0 }
+        let m = doc.motions[motion]
+        let passed = { (t: Double) -> Double in
+            m.loop ? ((now - t) / m.duration).rounded(.down) - ((before - t) / m.duration).rounded(.down) : (now >= t ? 1 : 0) - (before >= t ? 1 : 0)
+        }
+        var sum = m.loop ? passed(0) * (keys[0].v - keys[keys.count - 1].v) : 0
+        for i in keys.indices.dropFirst() where keys[i].e?.isEmpty == true { sum += passed(keys[i].t) * (keys[i].v - keys[i - 1].v) }
+        return sum
     }
 
     /// The events between two moments of a motion, counting each round of a loop.
     private func passed(_ motion: Int, _ before: Double, _ now: Double) -> [String] {
-        guard motion >= 0, let events = doc.motions[motion].events else { return [] }
+        guard motion >= 0, now > before, let events = doc.motions[motion].events else { return [] }
         let m = doc.motions[motion]
         let round = { (time: Double, t: Double) in
             m.loop ? ((time - t + 1e-6) / m.duration).rounded(.down) : time >= t - 1e-6 ? 0 : -1
@@ -373,12 +414,12 @@ public final class ZaniPlayer {
         return events.filter { round(now, $0.t) > round(before, $0.t) }.map(\.name)
     }
 
-    private func pose(_ run: LayerRun, _ motion: Int, _ time: Double) -> [Double] {
+    private func pose(_ run: LayerRun, _ motion: Int, _ time: Double, _ speed: Double = 1) -> [Double] {
         let m = motion < 0 ? nil : doc.motions[motion]
-        let t = m?.loop == true ? time.truncatingRemainder(dividingBy: m!.duration) : time
+        let t = m?.loop == true ? time - m!.duration * (time / m!.duration).rounded(.down) : time
         return run.slots.map { slot in
             guard let track = m?.tracks.first(where: { $0.slot == slot }) else { return doc.slots[slot].isFactor ? 1 : 0 }
-            return sample(track.keys, stills(motion, slot) ? (m!.loop ? 0 : m!.duration) : t)
+            return sample(track.keys, stills(motion, slot) ? (m!.loop || speed < 0 ? 0 : m!.duration) : t)
         }
     }
 

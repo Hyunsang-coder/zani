@@ -47,6 +47,17 @@ export function sample(keys: Key[], t: number): number {
   return keys[keys.length - 1].v;
 }
 
+/** One tick on the way to a value, which takes roughly `smooth` seconds. */
+function approach(run: { value: number; speed: number }, target: number, smooth: number) {
+  if (smooth <= 0) {
+    [run.value, run.speed] = [target, 0];
+    return;
+  }
+  const w = 4 / smooth;
+  run.speed += (w * w * (target - run.value) - 2 * w * run.speed) * TICK;
+  run.value += run.speed * TICK;
+}
+
 interface LayerRun {
   state: number;
   time: number;
@@ -103,6 +114,8 @@ export class Player {
   private inputs = new Map<string, number>();
   /** The inputs as they were at the last step, to tell which way they went. */
   private last: Map<string, number>;
+  /** Where the numbers that take their time are by now. */
+  private eased = new Map<string, { value: number; speed: number }>();
   /** What each input was when it was last not 0. */
   private kept = new Map<string, number>();
   private texts = new Map<string, string>();
@@ -131,6 +144,7 @@ export class Player {
     for (const { id, value, text } of doc.inputs) this.set(id, text ?? value);
     for (const [input, value] of Object.entries(inputs)) this.set(input, value);
     this.last = new Map(this.inputs);
+    for (const { id, smooth } of doc.inputs) if (smooth) this.eased.set(id, { value: this.get(id), speed: 0 });
     for (const i of doc.order) {
       const part = doc.parts[i];
       this.restX[i] = part.x + (part.parent < 0 ? 0 : this.restX[part.parent]);
@@ -171,6 +185,11 @@ export class Player {
     return this.inputs.get(input) ?? 0;
   }
 
+  /** What there is to see of an input: a number that takes its time may not have reached what the app set. */
+  private now(input: string): number {
+    return this.eased.get(input)?.value ?? this.get(input);
+  }
+
   /** The current state's id in each layer. */
   get states(): string[] {
     return this.layers.map((run, i) => this.doc.layers[i].states[run.state].id);
@@ -190,13 +209,14 @@ export class Player {
     this.doc.layers.forEach((layer, i) => {
       const run = this.layers[i];
       const next = this.nextState(i);
-      if (next >= 0) this.enter(run, layer.states[next].motion, next, layer.states[next].fade);
+      if (next >= 0) this.enter(run, layer.states, next);
+      const { motion, speed = 1 } = layer.states[run.state];
       const before = run.fresh ? -2e-6 : run.time;
       run.fresh = false;
-      run.time += TICK;
-      sent.push(...this.passed(layer.states[run.state].motion, before, run.time));
+      run.time += TICK * speed;
+      sent.push(...this.passed(motion, before, run.time));
       run.fadeTime += TICK;
-      const target = this.pose(run, layer.states[run.state].motion, run.time);
+      const target = this.pose(run, motion, run.time, speed);
       const decay = run.fadeRate ? Math.exp(-run.fadeRate * run.fadeTime) : 0;
       run.before = run.out;
       run.out = target.map(
@@ -205,15 +225,15 @@ export class Player {
     });
     this.fired.clear();
     this.last = new Map(this.inputs);
+    for (const { id, smooth } of this.doc.inputs) {
+      const run = this.eased.get(id);
+      if (!run) continue;
+      approach(run, this.get(id), this.reduced ? 0 : smooth!);
+      // Arrives in the end, so that a condition on the very number it goes to can hold.
+      if (Math.abs(this.get(id) - run.value) < 1e-4 && Math.abs(run.speed) < 1e-3) [run.value, run.speed] = [this.get(id), 0];
+    }
     this.doc.drives.forEach((drive, i) => {
-      const run = this.drives[i];
-      if (drive.smooth <= 0 || (this.reduced && this.travels(drive.slot))) {
-        [run.value, run.speed] = [this.driveTarget(drive), 0];
-        return;
-      }
-      const w = 4 / drive.smooth;
-      run.speed += (w * w * (this.driveTarget(drive) - run.value) - 2 * w * run.speed) * TICK;
-      run.value += run.speed * TICK;
+      approach(this.drives[i], this.driveTarget(drive), this.reduced && this.travels(drive.slot) ? 0 : drive.smooth);
     });
     this.combine();
     this.solve();
@@ -263,7 +283,7 @@ export class Player {
   words(i: number): string {
     const { words, decimals, max, zero } = this.doc.parts[i].text!;
     const count = (value: number) => (max !== undefined && value > max ? `${digits(max, decimals)}+` : digits(value, decimals));
-    const input = (name: string) => (zero === false ? this.get(name) || (this.kept.get(name) ?? 0) : this.get(name));
+    const input = (name: string) => (zero === false ? this.now(name) || (this.kept.get(name) ?? 0) : this.now(name));
     const said = (name: string) => (name === "number" ? count(this.props[i][NUMBER]) : this.texts.get(name) ?? count(input(name)));
     return words.map((word, k) => (k % 2 ? said(word) : word)).join("");
   }
@@ -323,7 +343,7 @@ export class Player {
   }
 
   private driveTarget({ input, from, is, to }: Doc["drives"][number]): number {
-    const u = from ? (this.get(input) - from[0]) / (from[1] - from[0]) : Number(this.get(input) === is);
+    const u = from ? (this.now(input) - from[0]) / (from[1] - from[0]) : Number(this.get(input) === is);
     return to[0] + (to[1] - to[0]) * Math.min(1, Math.max(0, u));
   }
 
@@ -336,14 +356,15 @@ export class Player {
     const to = this.wanted(run.state, state);
     if (to >= 0) return to;
     const duration = state.motion < 0 ? 0 : this.doc.motions[state.motion].duration;
-    return state.then >= 0 && run.time >= duration - 1e-9 ? state.then : -1;
+    const { speed = 1 } = state;
+    return state.then >= 0 && (speed < 0 ? run.time <= 1e-9 : speed > 0 && run.time >= duration - 1e-9) ? state.then : -1;
   }
 
   /** Where the values of the inputs lead from a state, or -1 if they leave it as it is. */
   private wanted(current: number, state: State): number {
     const found = state.when.find(({ input, is, above, below, rises, falls }) => {
       const [now, last] = [this.get(input), this.last.get(input) ?? 0];
-      return (is === undefined || now === is) && (above === undefined || now > above) && (below === undefined || now < below) && (!rises || now > last) && (!falls || now < last);
+      return (is === undefined || now === is) && (above === undefined || this.now(input) > above) && (below === undefined || this.now(input) < below) && (!rises || now > last) && (!falls || now < last);
     });
     // Something that happens can start a state over. Something that is merely so can't.
     return !found || (found.to === current && !found.rises && !found.falls) ? -1 : found.to;
@@ -358,9 +379,9 @@ export class Player {
       if (next < 0) break;
       const motion: Motion | undefined = this.doc.motions[states[next].motion];
       run.state = next;
-      run.time = !motion || motion.loop ? 0 : motion.duration;
+      run.time = !motion || motion.loop || states[next].speed! < 0 ? 0 : motion.duration;
     }
-    run.out = this.pose(run, states[run.state].motion, run.time);
+    run.out = this.pose(run, states[run.state].motion, run.time, states[run.state].speed);
     run.before = run.out;
   }
 
@@ -368,37 +389,54 @@ export class Player {
    * Switches state at once and keeps the difference in position and speed as a
    * gap that decays, so an interruption at any moment stays smooth.
    */
-  private enter(run: LayerRun, motion: number, state: number, fade: number) {
-    const first = this.pose(run, motion, 0);
-    const second = this.pose(run, motion, TICK);
+  private enter(run: LayerRun, states: State[], state: number) {
+    const { motion, fade, speed = 1 } = states[state];
+    const m: Motion | undefined = this.doc.motions[motion];
+    const [left, end] = [states[run.state], m?.duration ?? 0];
+    const goesOn = left.motion === motion && (left.speed ?? 1) !== speed;
+    const time = goesOn ? (m?.loop ? run.time : Math.min(end, Math.max(0, run.time))) : speed < 0 ? end : 0;
+    const first = this.pose(run, motion, time, speed);
+    const second = this.pose(run, motion, time + TICK * speed, speed);
     // What nobody could see has nothing to carry over: a line would leave a dot where it is about to be drawn, and a count would start from the last one.
     const unseen = (slot: number) => { const { part, prop } = this.doc.slots[slot]; return (prop === START || prop === END || prop === NUMBER || prop === DRIVEN) && this.alpha[part] <= 0; };
     const blends = run.slots.map((slot) => fade > 0 && !this.doc.slots[slot].snap && !unseen(slot) && !this.stills(motion, slot));
     run.gap = run.out.map((v, k) => (blends[k] ? unwound(v - first[k], this.doc.slots[run.slots[k]].prop) : 0));
-    run.gapSpeed = run.out.map((v, k) => (blends[k] ? (v - run.before[k] - (second[k] - first[k])) / TICK : 0));
+    const was = run.slots.map((slot, k) => run.out[k] - run.before[k] - this.leap(left.motion, slot, run.time - TICK * (left.speed ?? 1), run.time));
+    const is = run.slots.map((slot, k) => second[k] - first[k] - this.leap(motion, slot, time, time + TICK * speed));
+    run.gapSpeed = was.map((v, k) => (blends[k] ? (v - is[k]) / TICK : 0));
     run.fadeRate = fade > 0 ? FADE_RATE / fade : 0;
     run.fadeTime = 0;
     run.state = state;
-    run.time = 0;
-    run.fresh = true;
+    run.time = time;
+    run.fresh = time === 0;
+  }
+
+  /** How far a property was put somewhere else at once between two moments, by a key that holds or a loop that starts over. That isn't speed to carry on with. */
+  private leap(motion: number, slot: number, before: number, now: number): number {
+    const m: Motion | undefined = this.doc.motions[motion];
+    const keys = m?.tracks.find((k) => k.slot === slot)?.keys;
+    if (!keys) return 0;
+    const passed = (t: number) => (m.loop ? Math.floor((now - t) / m.duration) - Math.floor((before - t) / m.duration) : Number(now >= t) - Number(before >= t));
+    const over = m.loop ? passed(0) * (keys[0].v - keys[keys.length - 1].v) : 0;
+    return keys.reduce((sum, { t, v, e }, i) => (i && e?.length === 0 ? sum + passed(t) * (v - keys[i - 1].v) : sum), over);
   }
 
   /** The events between two moments of a motion, counting each round of a loop. */
   private passed(motion: number, before: number, now: number): string[] {
     const m: Motion | undefined = this.doc.motions[motion];
-    if (!m?.events) return [];
+    if (!m?.events || now <= before) return [];
     const round = (time: number, t: number) => (m.loop ? Math.floor((time - t + 1e-6) / m.duration) : time >= t - 1e-6 ? 0 : -1);
     return m.events.filter(({ t }) => round(now, t) > round(before, t)).map((e) => e.name);
   }
 
-  private pose(run: LayerRun, motion: number, time: number): number[] {
+  private pose(run: LayerRun, motion: number, time: number, speed = 1): number[] {
     const m: Motion | undefined = this.doc.motions[motion];
-    const t = m?.loop ? time % m.duration : time;
+    const t = m?.loop ? time - m.duration * Math.floor(time / m.duration) : time;
     return run.slots.map((slot) => {
       const { prop } = this.doc.slots[slot];
       const track = m?.tracks.find((k) => k.slot === slot);
       if (!track) return isFactor(prop) ? 1 : 0;
-      return sample(track.keys, this.stills(motion, slot) ? (m.loop ? 0 : m.duration) : t);
+      return sample(track.keys, this.stills(motion, slot) ? (m.loop || speed < 0 ? 0 : m.duration) : t);
     });
   }
 

@@ -16,7 +16,7 @@ export interface Source {
   rig?: Rig;
   motions?: Record<string, SourceMotion>;
   /** "trigger", or the value it starts with. Any other string is words for a text to show. */
-  inputs?: Record<string, "trigger" | boolean | number | string>;
+  inputs?: Record<string, "trigger" | boolean | number | string | { value: number; smooth: number }>;
   layers?: Record<string, SourceLayer>;
   drives?: SourceDrive[];
   /** null takes a borrowed tap away. */
@@ -179,6 +179,8 @@ export interface SourceState {
   then?: string;
   /** Seconds to blend in. */
   fade?: number;
+  /** 2 plays it twice as fast, -1 backwards, 0 not at all. States with the same motion and another speed carry on from where it is. */
+  speed?: number;
   on?: Record<string, string>;
   when?: SourceCondition[];
 }

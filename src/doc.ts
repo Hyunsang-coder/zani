@@ -141,6 +141,8 @@ export interface Input {
   type: "trigger" | "boolean" | "number" | "text";
   value: number;
   text?: string;
+  /** Roughly the seconds it takes to get to a value the app sets, for a number that isn't there at once. */
+  smooth?: number;
 }
 
 /** Holds when everything it asks for does. */
@@ -160,6 +162,8 @@ export interface State {
   motion: number;
   then: number;
   fade: number;
+  /** How fast it plays, if not at 1. Below 0 it runs backwards, and at 0 it stands still. */
+  speed?: number;
   on: { input: string; to: number }[];
   when: Condition[];
 }

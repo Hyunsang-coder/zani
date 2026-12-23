@@ -33,8 +33,9 @@ const FIELDS = {
   motion: "loop alternate duration look lag stagger beats tracks essential needs",
   beat: "do pose at for ease lag stagger part amount height angle distance times look send",
   layer: "start states on when",
-  state: "motion then fade on when",
+  state: "motion then fade speed on when",
   when: "input is above below rises falls to",
+  input: "value smooth",
   drive: "input move from is to smooth stagger",
 };
 
@@ -137,6 +138,17 @@ class Compiler {
     }
     if (this.problems.some((p) => p.level === "error")) throw new Stop();
 
+    const eased = new Map<string, number>();
+    const plain = Object.entries(src.inputs ?? {}).map(([id, given]) => {
+      if (!isObject(given)) return [id, given];
+      const { value, smooth } = given as { value: number; smooth: number };
+      this.fields(given, ["inputs", id], "input");
+      if (typeof value !== "number" || !(smooth > 0)) this.error(["inputs", id], 'takes a number and the seconds to get there, like {"value": 0, "smooth": 1.2}');
+      eased.set(id, smooth);
+      return [id, value];
+    });
+    if (eased.size) this.src = src = { ...src, inputs: Object.fromEntries(plain) };
+
     const motions = Object.entries(src.motions ?? {}).map(([id, m]) => this.motion(id, m));
     const inputs = Object.entries(src.inputs ?? {}).map(([id, value]) => {
       if (!["string", "boolean", "number"].includes(typeof value)) this.error(["inputs", id], 'must be "trigger", true/false, a starting number, or words for a text to show');
@@ -145,7 +157,7 @@ class Compiler {
         if (!this.parts.some((p) => p.text && names(p.text).includes(id))) this.warn(["inputs", id], `is words that no text shows. Put {${id}} in the "value" of one, or write "trigger" if something should happen when it is sent`);
         return { id, type: "text", value: 0, text: value } as const;
       }
-      return { id, type: typeof value === "boolean" ? "boolean" : "number", value: Number(value) } as const;
+      return { id, type: typeof value === "boolean" ? "boolean" : "number", value: Number(value), ...(eased.has(id) && { smooth: eased.get(id) }) } as const;
     });
     this.parts.forEach(({ text }, i) => text && names(text).forEach((name) => {
       const path = [...this.paths[i], "text", "value"];
@@ -178,7 +190,7 @@ class Compiler {
         const input = own ? d.input.slice(0, -1) + number : d.input;
         if (own) this.input(input, [...path, "input"], "number");
         const when = is === undefined ? { from: d.from!.map((v) => round(v + later, 5)) as Vec } : { is: Number(is === "#" ? number : is) };
-        return { input, slot: this.slot(prop, [...path, "move"]), ...when, to: [to[0] - base, to[1] - base] as Vec, smooth: d.smooth ?? 0.2 };
+        return { input, slot: this.slot(prop, [...path, "move"]), ...when, to: [to[0] - base, to[1] - base] as Vec, smooth: d.smooth ?? (eased.has(input) ? 0 : 0.2) };
       };
       if (isColorProp(move)) {
         if (!Array.isArray(d.to) || d.to.length !== 2) this.stop([...path, "to"], "must be two colors");
@@ -1234,11 +1246,15 @@ class Compiler {
         const motion = s.motion === undefined ? -1 : motions.indexOf(s.motion);
         if (s.motion !== undefined && motion < 0) this.stop([...at, "motion"], `no motion called "${s.motion}"${suggest(s.motion, motions)}`);
         if (s.then !== undefined && this.src.motions?.[s.motion ?? ""]?.loop) this.warn([...at, "then"], `leaves after one cycle although "${s.motion}" loops`);
+        if (s.speed !== undefined && !Number.isFinite(s.speed)) this.stop([...at, "speed"], "must be a number: 1 is as it was made, 2 twice as fast, -1 backwards, 0 stands still");
+        if (s.speed !== undefined && motion < 0) this.stop([...at, "speed"], 'needs a "motion"');
+        if (s.speed === 0 && s.then !== undefined) this.warn([...at, "then"], "never comes, because the motion stands still");
         return {
           id: name,
           motion,
           then: s.then === undefined ? -1 : state(s.then, [...at, "then"]),
           fade: s.fade ?? DEFAULT_FADE,
+          ...(s.speed !== undefined && s.speed !== 1 && { speed: s.speed }),
           on: on(s.on, [...at, "on"]),
           when: [...conditions(s.when, at), ...always],
         };
