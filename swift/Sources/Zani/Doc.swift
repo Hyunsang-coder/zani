@@ -38,7 +38,8 @@ public struct ZaniDoc: Decodable, Sendable {
         let fill: Paint?
         let stroke: Stroke?
         let tints: [Tint]?
-        let clip: Int?
+        /// Parts whose shapes it only shows inside of.
+        let clip: [Int]?
         let route: Route?
         let jiggle: Jiggle?
     }
@@ -73,6 +74,7 @@ public struct ZaniDoc: Decodable, Sendable {
         let color: RGBA
         let width: Double
         let cap, join: String
+        let dash: [Double]?
     }
 
     struct Tint: Decodable, Sendable {

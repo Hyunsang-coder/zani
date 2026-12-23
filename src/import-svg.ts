@@ -8,7 +8,7 @@ import type { SourcePaint, SourcePart } from "./source.ts";
 type Matrix = [number, number, number, number, number, number];
 type Style = Record<string, string>;
 
-const INHERITED = ["fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "fill-opacity", "stroke-opacity"];
+const INHERITED = ["fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "fill-rule", "fill-opacity", "stroke-opacity"];
 const SKIPPED = new Set(["defs", "title", "desc", "metadata", "style", "clipPath", "mask", "linearGradient", "radialGradient", "filter", "symbol"]);
 
 /**
@@ -83,6 +83,9 @@ export function importSvg(svg: string, name: string): { source: string; warnings
         color: typeof color === "string" ? color : color.stops[0][1], width: round(parseFloat(style["stroke-width"] ?? "1") * scale),
         cap: style["stroke-linecap"] === "round" ? "round" : "butt", join: style["stroke-linejoin"] === "round" ? "round" : "miter",
       };
+      const dash = (style["stroke-dasharray"]?.match(/[\d.]+/g) ?? []).map((v) => round(Number(v) * scale));
+      // An odd list goes round twice, so that every length is a dash once and a gap once.
+      if (dash.some((v) => v > 0)) part.stroke.dash = dash.length % 2 ? [...dash, ...dash] : dash;
     }
     if (style["fill-rule"] === "evenodd" && placed.length > 1) part.evenOdd = true;
     if (opacity < 1) part.opacity = opacity;

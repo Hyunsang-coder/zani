@@ -64,13 +64,13 @@ Comments are allowed. All coordinates are canvas coordinates in the rest pose, y
 |---|---|
 | `shape` | SVG path data, `{"ellipse": [cx, cy, rx, ry]}` or `{"rect": [x, y, w, h, radius]}` |
 | `fill` | `#rrggbb`, `#rrggbbaa`, `$name`, or a gradient: `{"linear": {"from": [x, y], "to": [x, y]}, "stops": [[0, "$a"], [1, "$b"]]}`, `{"radial": {"center": [x, y], "radius": r}, "stops": [...]}` |
-| `stroke` | `{"color", "width", "cap": "round"\|"butt", "join": "round"\|"miter"}` |
+| `stroke` | `{"color", "width", "cap": "round"\|"butt", "join": "round"\|"miter", "dash": [12, 8]}`. `dash` is the length of a dash and of the gap after it, along curves too. For dots, `"cap": "round", "dash": [0, 10]`. Dashes stay in place while `start` and `end` move |
 | `parent` | Moves with that part. Drawing order still follows the list |
 | `pivot` | The point it turns and scales around. Default: the centre of its shape |
 | `offset` | Nudges the part and its children without redrawing |
 | `opacity` | 0 to 1. A parent's passes on to its children. To hide a part, use the same property at rest and at the end of its motions: one that starts at opacity 0 and ends at scale 0 flashes up when both fade back |
 | `evenOdd` | `true` cuts holes where a path overlaps itself |
-| `clip` | Shows only what falls inside another part's shape, such as a tongue in a mouth. The other part needs no `fill` if it is only there for this. Children don't inherit it, so give it to each |
+| `clip` | Shows only what falls inside another part's shape, such as a tongue in a mouth. The other part needs no `fill` if it is only there for this. It holds for children too: to keep a whole scene inside a rounded panel, give the group its parts hang on a `clip` |
 | `mirror` | For symmetrical drawings, draw only the left half. `"twin"` adds a second part on the other side: `armL` gets an `armR`. `"join"` adds the other half to the same part, for things that always move together. The mirror stands at `axis`, a field beside `size`; default: the middle |
 | `morphs` | Named alternative shapes. They need the same path commands in the same order as `shape`. For a smooth change, keep the handles on both sides of each smooth point equally long in both |
 | `limb` | An arm or leg: `{"from": [x, y], "to": "footL", "bend": 1, "slack": 0.05}`. Give the part a `stroke` and no shape. It joins a point on its parent to the pivot of another part and bends by itself, with a knee or elbow |
@@ -87,7 +87,7 @@ Set up a standing character like this: `root` with its pivot on the floor, `body
 
 A motion is a list of beats that play one after another. A beat has a verb (`do`), a `pose`, or both.
 
-- `pose`: values to reach, as `"part.property": value`. Properties are `x`, `y` (distance from rest), `rotate` (degrees, clockwise), `scaleX`, `scaleY`, `scale` (1 is rest), `opacity`, any morph name (0 to 1), `fill` and `stroke` (a color: `"disc.fill": "$done"`), and `start` and `end`, which cut a stroke short (0 is its first point, 1 its last; an ellipse starts at the top and runs clockwise). There is no dash setting: on a straight line, write the dashes as separate `M…L` pieces of one path, and `start` and `end` run along all of them. On a curve, `clip` the line to a part made of stripes. A part with a `route` also has `travel`: how far along it is, from 0 to 1. Values are measured from rest, not from the previous beat.
+- `pose`: values to reach, as `"part.property": value`. Properties are `x`, `y` (distance from rest), `rotate` (degrees, clockwise), `scaleX`, `scaleY`, `scale` (1 is rest), `opacity`, any morph name (0 to 1), `fill` and `stroke` (a color: `"disc.fill": "$done"`), and `start` and `end`, which cut a stroke short (0 is its first point, 1 its last; an ellipse starts at the top and runs clockwise). A part with a `route` also has `travel`: how far along it is, from 0 to 1. Values are measured from rest, not from the previous beat.
 - `*` in a name means both sides: `"arm*.rotate": 20` lifts both arms outwards, because the right side is mirrored.
 - `#` in a name means every number: `"dot#.y": -8` moves `dot1`, `dot2`, `dot3` and so on. With `"stagger": 0.1` on the beat they take turns, 0.1 seconds apart in the order of their numbers, and the next beat waits for the last one. Below 0, the last goes first.
 - `for`: seconds. `at`: start time, to overlap an earlier beat.

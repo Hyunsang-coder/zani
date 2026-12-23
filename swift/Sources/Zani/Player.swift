@@ -194,8 +194,14 @@ public final class ZaniPlayer {
         return (doc.parts[i].stroke?.width ?? 0) * abs(m.a * m.d - m.b * m.c).squareRoot()
     }
 
+    /// The lengths of a part's dashes and gaps now. Empty for a solid line.
+    func dash(_ i: Int) -> [Double] {
+        guard let stroke = doc.parts[i].stroke, let dash = stroke.dash else { return [] }
+        return dash.map { $0 * strokeWidth(i) / stroke.width }
+    }
+
     /// What to stroke when only some of the line is drawn, or nil for all of it.
-    func trimmed(_ i: Int) -> [[Double]]? {
+    func trimmed(_ i: Int) -> [Cut]? {
         let (start, end) = (min(1, max(0, props[i][Prop.start])), min(1, max(0, 1 + props[i][Prop.end])))
         if start <= 0 && end >= 1 { return nil }
         if end - start < Self.stub { return [] }
@@ -215,7 +221,7 @@ public final class ZaniPlayer {
     private func isDrawn(_ i: Int, at point: CGPoint) -> Bool {
         let part = doc.parts[i]
         guard part.fill != nil || part.stroke != nil, alpha[i] > 0.01 else { return false }
-        if let clip = part.clip, !path(clip).contains(point) { return false }
+        if (part.clip ?? []).contains(where: { !path($0).contains(point) }) { return false }
         let outline = path(i)
         if part.fill != nil, outline.contains(point) { return true }
         return part.stroke != nil && outline
@@ -458,8 +464,11 @@ private func shut(_ pts: [Double]) -> [Double] {
     return pts + [ex + (x - ex) / 3, ey + (y - ey) / 3, ex + ((x - ex) * 2) / 3, ey + ((y - ey) * 2) / 3, x, y]
 }
 
+/// What is left of a contour, and how much of it was cut off before that.
+typealias Cut = (pts: [Double], before: Double)
+
 /// The stretch of some contours between two fractions of their whole length.
-private func trim(_ contours: [[Double]], _ start: Double, _ end: Double) -> [[Double]] {
+private func trim(_ contours: [[Double]], _ start: Double, _ end: Double) -> [Cut] {
     let chords = 16
     let pieces = contours.map { pts in
         stride(from: 0, to: pts.count - 2, by: 6).map { i -> (segment: [Double], marks: [Double]) in
@@ -478,9 +487,10 @@ private func trim(_ contours: [[Double]], _ start: Double, _ end: Double) -> [[D
     }
     let total = pieces.joined().reduce(0) { $0 + $1.marks[chords] }
     let (from, to) = (start * total, end * total)
-    var out: [[Double]] = []
+    var out: [Cut] = []
     var walked = 0.0
     for contour in pieces {
+        let first = walked
         var open = false
         for (segment, marks) in contour {
             let place = { (length: Double) -> Double in
@@ -489,11 +499,12 @@ private func trim(_ contours: [[Double]], _ start: Double, _ end: Double) -> [[D
                 return (Double(k - 1) + (length - marks[k - 1]) / (step == 0 ? 1 : step)) / Double(chords)
             }
             let (a, b) = (max(0, from - walked), min(marks[chords], to - walked))
+            let before = walked - first + a
             walked += marks[chords]
             if b - a < 1e-6 { continue }
             let (t0, t1) = (place(a), place(b))
             let cut = split(split(segment, t1).0, t0 / t1).1
-            if open { out[out.count - 1] += cut.dropFirst(2) } else { out.append(cut) }
+            if open { out[out.count - 1].pts += cut.dropFirst(2) } else { out.append((cut, before)) }
             open = true
         }
     }

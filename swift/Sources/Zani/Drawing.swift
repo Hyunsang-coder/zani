@@ -10,7 +10,7 @@ extension ZaniPlayer {
             context.saveGState()
             defer { context.restoreGState() }
             context.setAlpha(alpha[i])
-            if let clip = part.clip {
+            for clip in part.clip ?? [] {
                 context.addPath(path(clip))
                 context.clip(using: doc.parts[clip].evenOdd == true ? .evenOdd : .winding)
             }
@@ -18,12 +18,23 @@ extension ZaniPlayer {
             let m = world[i]
             if let fill = part.fill { paint(fill, tints(i, of: "fill"), outline, part.evenOdd == true ? .evenOdd : .winding, m, in: context) }
             if let stroke = part.stroke {
-                context.addPath(trimmed(i).map { path($0.map { ($0, false) }) } ?? outline)
                 context.setStrokeColor(stroke.color.mixed(with: tints(i, of: "stroke")).cgColor)
                 context.setLineWidth(strokeWidth(i))
                 context.setLineCap(stroke.cap == "round" ? .round : .butt)
                 context.setLineJoin(stroke.join == "round" ? .round : .miter)
-                context.strokePath()
+                let (dash, cut) = (dash(i).map { CGFloat($0) }, trimmed(i))
+                if dash.isEmpty || cut == nil {
+                    context.addPath(cut.map { path($0.map { ($0.pts, false) }) } ?? outline)
+                    context.setLineDash(phase: 0, lengths: dash)
+                    context.strokePath()
+                } else {
+                    // Dashes stay where they are on the whole line, however much of its start is missing.
+                    for piece in cut! {
+                        context.addPath(path([(piece.pts, false)]))
+                        context.setLineDash(phase: piece.before, lengths: dash)
+                        context.strokePath()
+                    }
+                }
             }
         }
     }

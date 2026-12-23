@@ -207,8 +207,13 @@ export function shut({ closed, pts }: Contour): Contour {
   return { closed, pts: [...pts, ex + (x - ex) / 3, ey + (y - ey) / 3, ex + ((x - ex) * 2) / 3, ey + ((y - ey) * 2) / 3, x, y] };
 }
 
+/** What is left of a contour, and how much of it was cut off before that. */
+export interface Cut extends Contour {
+  before: number;
+}
+
 /** The stretch of some contours between two fractions of their whole length. */
-export function trim(contours: Contour[], start: number, end: number): Contour[] {
+export function trim(contours: Contour[], start: number, end: number): Cut[] {
   const CHORDS = 16;
   const pieces = contours.map(({ pts }) =>
     Array.from({ length: (pts.length - 2) / 6 }, (_, i) => {
@@ -221,22 +226,24 @@ export function trim(contours: Contour[], start: number, end: number): Contour[]
   );
   const total = pieces.flat().reduce((sum, { marks }) => sum + marks[CHORDS], 0);
   const [from, to] = [start * total, end * total];
-  const out: Contour[] = [];
+  const out: Cut[] = [];
   let walked = 0;
   for (const contour of pieces) {
-    let open: Contour | null = null;
+    const first = walked;
+    let open: Cut | null = null;
     for (const { segment, marks } of contour) {
       const place = (length: number) => {
         const k = marks.findIndex((m, i) => i > 0 && m >= length);
         return k < 0 ? 1 : (k - 1 + (length - marks[k - 1]) / (marks[k] - marks[k - 1] || 1)) / CHORDS;
       };
       const [a, b] = [Math.max(0, from - walked), Math.min(marks[CHORDS], to - walked)];
+      const before = walked - first + a;
       walked += marks[CHORDS];
       if (b - a < 1e-6) continue;
       const [t0, t1] = [place(a), place(b)];
       const cut = split(split(segment, t1)[0], t0 / t1)[1];
       if (open) open.pts.push(...cut.slice(2));
-      else out.push((open = { closed: false, pts: cut }));
+      else out.push((open = { closed: false, pts: cut, before }));
     }
   }
   return out;

@@ -11,9 +11,9 @@ export function draw(ctx: Context, player: Player) {
     if (!part.paths || alpha[i] <= 0) return;
     ctx.save();
     ctx.globalAlpha *= alpha[i];
-    if (part.clip !== undefined) {
-      trace(ctx, outline(doc, player, part.clip));
-      ctx.clip(doc.parts[part.clip].evenOdd ? "evenodd" : "nonzero");
+    for (const clip of part.clip ?? []) {
+      trace(ctx, outline(doc, player, clip));
+      ctx.clip(doc.parts[clip].evenOdd ? "evenodd" : "nonzero");
     }
     trace(ctx, outline(doc, player, i));
     const o = i * 6;
@@ -25,14 +25,17 @@ export function draw(ctx: Context, player: Player) {
       ctx.fill(part.evenOdd ? "evenodd" : "nonzero");
       ctx.restore();
     }
-    const cut = part.stroke && player.trimmed(i);
-    if (cut) trace(ctx, cut);
     if (part.stroke) {
       ctx.strokeStyle = mix(part.stroke.color, player.tints(i, "stroke"));
       ctx.lineWidth = player.strokeWidth(i);
       ctx.lineCap = part.stroke.cap;
       ctx.lineJoin = part.stroke.join;
-      ctx.stroke();
+      const [dash, cut] = [player.dash(i), player.trimmed(i)];
+      ctx.setLineDash(dash);
+      if (!cut) ctx.stroke();
+      else if (!dash.length) stroke(ctx, cut);
+      // Dashes stay where they are on the whole line, however much of its start is missing.
+      else for (const piece of cut) stroke(ctx, [piece], piece.before);
     }
     ctx.restore();
   });
@@ -40,6 +43,12 @@ export function draw(ctx: Context, player: Player) {
 
 const outline = (doc: Doc, player: Player, i: number): Contour[] =>
   player.outline(i).map((pts, c) => ({ closed: doc.parts[i].paths![c].closed, pts }));
+
+function stroke(ctx: Context, contours: Contour[], before = 0) {
+  trace(ctx, contours);
+  ctx.lineDashOffset = before;
+  ctx.stroke();
+}
 
 function trace(ctx: Context, contours: Contour[]) {
   ctx.beginPath();

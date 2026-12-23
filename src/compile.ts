@@ -19,7 +19,7 @@ const HOSE_JIGGLE = { stiffness: 150, damping: 9, amount: 0.1, limit: 10 };
 const FIELDS = {
   file: "format name size colors use axis parts looks rig motions inputs layers drives taps",
   part: "id parent pivot tip offset shape evenOdd fill stroke opacity clip morphs bones limb hose route mirror jiggle",
-  stroke: "color width cap join",
+  stroke: "color width cap join dash",
   limb: "from to bend slack",
   hose: "path width joints bend soft",
   route: "path turn",
@@ -122,6 +122,7 @@ class Compiler {
     this.collectLooks();
     this.placeParts();
     this.sources.forEach((_, i) => this.buildPart(i));
+    this.clipParts();
     this.checkRig();
     if (src.use) {
       src.use.forEach((u, i) => typeof u === "string" || this.fields(u, ["use", i], "use"));
@@ -473,12 +474,10 @@ class Compiler {
       if (!(part.stroke.width > 0)) this.error([...path, "stroke", "width"], "must be a number above 0");
       out.stroke = {
         color: this.color(part.stroke.color, [...path, "stroke", "color"]), width: part.stroke.width,
-        cap: part.stroke.cap ?? "round", join: part.stroke.join ?? "round",
+        // Round ends would reach into the gaps between dashes.
+        cap: part.stroke.cap ?? (part.stroke.dash ? "butt" : "round"), join: part.stroke.join ?? "round",
+        ...(part.stroke.dash && { dash: this.dash(part.stroke.dash, part.stroke.cap, [...path, "stroke", "dash"]) }),
       };
-    }
-    if (part.clip !== undefined) {
-      out.clip = this.part(part.clip, [...path, "clip"]);
-      if (this.sources[out.clip].shape === undefined) this.error([...path, "clip"], `"${part.clip}" has no shape to clip to`);
     }
     if (part.jiggle) {
       const settings = part.jiggle === true ? {} : part.jiggle;
@@ -495,6 +494,26 @@ class Compiler {
         stiffness: settings.stiffness ?? 180, damping: settings.damping ?? 9, amount: settings.amount ?? 0.5,
         limit: settings.limit ?? 30, length: round(Math.hypot(dx, dy)), angle: round(Math.atan2(dy, dx), 6),
       };
+    }
+  }
+
+  private dash(dash: number[], cap: string | undefined, path: Path): number[] {
+    const lengths = (from: number) => dash.filter((_, k) => k % 2 === from);
+    if (!Array.isArray(dash) || !dash.length || dash.length % 2 || !dash.every((v) => v >= 0)) this.stop(path, "must be [length of a dash, length of a gap], and can go on with more pairs");
+    if (!lengths(1).some((v) => v > 0)) this.stop(path, "has no gaps. Leave it out for a solid line");
+    if (cap !== "round" && lengths(0).includes(0)) this.stop(path, 'a dash of 0 only shows with "cap": "round", which makes it a dot');
+    return dash;
+  }
+
+  /** A clip holds for everything below its part, along with any clip further down. */
+  private clipParts() {
+    const clips: number[][] = [];
+    for (const i of this.order) {
+      const [part, { parent, paths }] = [this.sources[i], this.parts[i]];
+      const own = part.clip === undefined ? [] : [this.part(part.clip, [...this.paths[i], "clip"])];
+      if (own.length && this.sources[own[0]].shape === undefined) this.error([...this.paths[i], "clip"], `"${part.clip}" has no shape to clip to`);
+      clips[i] = [...new Set([...(clips[parent] ?? []), ...own])];
+      if (paths && clips[i].length) this.parts[i].clip = clips[i];
     }
   }
 

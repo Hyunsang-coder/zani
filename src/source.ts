@@ -75,8 +75,9 @@ export interface SourcePart {
   shape?: Shape;
   evenOdd?: boolean;
   fill?: SourcePaint;
-  stroke?: { color: string; width: number; cap?: "round" | "butt"; join?: "round" | "miter" };
+  stroke?: { color: string; width: number; cap?: "round" | "butt"; join?: "round" | "miter"; dash?: number[] };
   opacity?: number;
+  /** Holds for its children too. */
   clip?: string;
   morphs?: Record<string, Shape>;
   /** Bends the shape along these parts instead of moving it rigidly. */

@@ -108,11 +108,14 @@ function isShown(player: Player, i: number): boolean {
   if (!paths || !(fill || stroke) || player.alpha[i] <= 0.01) return false;
   const [a, b, c, d] = player.world.subarray(i * 6, i * 6 + 4);
   if (Math.abs(a * d - b * c) < 1e-6 || (!fill && player.trimmed(i)?.length === 0)) return false;
-  if (clip === undefined) return true;
-  const [own, window] = [bounds(player.outline(i)), bounds(player.outline(clip))];
+  if (!clip) return true;
+  const own = bounds(player.outline(i));
   const pen = player.strokeWidth(i) / 2;
   const [w, h] = player.doc.size;
-  return own.minX - pen < Math.min(window.maxX, w) && own.maxX + pen > Math.max(window.minX, 0) && own.minY - pen < Math.min(window.maxY, h) && own.maxY + pen > Math.max(window.minY, 0);
+  return clip.every((c) => {
+    const window = bounds(player.outline(c));
+    return own.minX - pen < Math.min(window.maxX, w) && own.maxX + pen > Math.max(window.minX, 0) && own.minY - pen < Math.min(window.maxY, h) && own.maxY + pen > Math.max(window.minY, 0);
+  });
 }
 
 function fastest(run: Watched, part: number): { speed: number; time: number } {
@@ -133,7 +136,7 @@ function offCanvas(doc: Doc, run: Watched, report: Report) {
   const worst = new Map<string, { by: number; part: string; time: number }>();
   run.outlines.forEach((parts, f) =>
     parts.forEach((outline, i) => {
-      if (!outline.length || doc.parts[i].clip !== undefined) return;
+      if (!outline.length || doc.parts[i].clip) return;
       const box = bounds(outline);
       const over = { left: -box.minX, top: -box.minY, right: box.maxX - w, bottom: box.maxY - h };
       for (const [side, by] of Object.entries(over))
@@ -149,7 +152,7 @@ function offCanvas(doc: Doc, run: Watched, report: Report) {
 
 /** The box that everything stays inside, whatever it plays. */
 export function reach(doc: Doc): Box {
-  return bounds(doc.motions.flatMap((motion, m) => watch(new Player(solo(doc, m)), motion.duration).outlines.flatMap((parts) => parts.filter((_, i) => doc.parts[i].clip === undefined).flat())));
+  return bounds(doc.motions.flatMap((motion, m) => watch(new Player(solo(doc, m)), motion.duration).outlines.flatMap((parts) => parts.filter((_, i) => !doc.parts[i].clip).flat())));
 }
 
 /** A jump is one frame of large movement with little on either side. */

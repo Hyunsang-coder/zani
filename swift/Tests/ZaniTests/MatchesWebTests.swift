@@ -14,6 +14,7 @@ final class MatchesWebTests: XCTestCase {
     func testTaps() throws { try replay("taps") }
     func testControls() throws { try replay("controls") }
     func testRoutes() throws { try replay("routes") }
+    func testLines() throws { try replay("lines") }
     func testOpened() throws { try replay("opened") }
 
     func testNewerFormatIsRefused() {

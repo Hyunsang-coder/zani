@@ -132,6 +132,30 @@ const routes = built({
   drives: [{ input: "level", move: "head.travel", from: [0, 1], to: [0, 1] }],
 });
 
+/** Dashes on curves, on pieces of lines and on a line that grows, and a window that everything in a group is seen through. */
+const lines = built({
+  format: 1, name: "Lines", size: [200, 160],
+  parts: [
+    { id: "sky", shape: { rect: [10, 10, 180, 90, 24] }, fill: "#dfe9ff" },
+    { id: "scene", clip: "sky", pivot: [100, 55] },
+    { id: "hill", parent: "scene", shape: { ellipse: [40, 100, 60, 40] }, fill: "#74c48b" },
+    { id: "sun", parent: "scene", shape: { ellipse: [170, 20, 26, 26] }, fill: "#ffc93c" },
+    { id: "ray", parent: "sun", clip: "hill", shape: { rect: [60, 60, 60, 60] }, fill: "#e08a00" },
+    { id: "road", parent: "scene", shape: "M0 80C40 80 60 40 100 40S150 90 210 60", stroke: { color: "#4a5270", width: 14 } },
+    { id: "lane", parent: "scene", shape: "M0 80C40 80 60 40 100 40S150 90 210 60", stroke: { color: "#ffffff", width: 3, dash: [10, 7] } },
+    { id: "trail", shape: "M20 130C50 110 70 150 100 130M110 120H180V150", stroke: { color: "#2747c9", width: 5, dash: [12, 6, 2, 6] } },
+    { id: "dots", pivot: [150, 134], shape: { ellipse: [140, 136, 9, 9] }, stroke: { color: "#c62536", width: 4, cap: "round", dash: [0, 8] } },
+  ],
+  inputs: { go: "trigger", far: "trigger" },
+  motions: {
+    rest: { tracks: { "trail.end": [[0, 0.4]] } },
+    go: { beats: [{ pose: { "trail.end": 1, "trail.start": 0.3, "lane.start": 0.2, "scene.x": -30, "dots.scale": 1.6 }, for: 0.5, ease: "linear" }] },
+    far: { beats: [{ pose: { "trail.start": 0.8, "sun.x": -90, "sun.y": 50 }, for: 0.3 }] },
+  },
+  layers: { main: { start: "rest", states: { rest: { motion: "rest", on: { go: "go" } }, go: { motion: "go", on: { far: "far" } }, far: { motion: "far" } } } },
+  taps: { scene: "far" },
+});
+
 /** Opened on the third tab, and later sent across at once with something hanging on. */
 const opened = built({
   format: 1, name: "Opened", size: [160, 60],
@@ -188,6 +212,10 @@ const cases: { name: string; doc: Doc; inputs?: Record<string, number>; steps: S
   {
     name: "routes", doc: routes,
     steps: [[7, "look"], [20, "fire", "go"], [21, "set", "level", 0.6], [48, "look"], [80, "look"], [104, "look"], [112, "fire", "back"], [120, "look"], [200, "look"], [210, "fire", "go"], [230, "reduce"], [240, "look"]],
+  },
+  {
+    name: "lines", doc: lines,
+    steps: [[1, "look"], [10, "fire", "go"], [35, "look"], [80, "look"], [81, "tap", [30, 90]], [125, "look"]],
   },
   {
     name: "opened", doc: opened, inputs: { tab: 3, level: 0.7 },

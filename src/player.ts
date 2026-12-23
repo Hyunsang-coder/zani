@@ -1,7 +1,7 @@
 import { END, isScale, MORPH, OPACITY, ROTATE, SCALE_X, SCALE_Y, START, TRAVEL, X, Y } from "./doc.ts";
 import type { Doc, Key, Motion, State } from "./doc.ts";
 import { contains, follow, limbCurve, near, shut, trim } from "./path.ts";
-import type { Contour } from "./path.ts";
+import type { Cut } from "./path.ts";
 
 /**
  * Everything advances in fixed steps, so the same inputs at the same ticks give
@@ -244,8 +244,14 @@ export class Player {
     return (this.doc.parts[i].stroke?.width ?? 0) * Math.sqrt(Math.abs(a * d - b * c));
   }
 
+  /** The lengths of a part's dashes and gaps now. Empty for a solid line. */
+  dash(i: number): number[] {
+    const { stroke } = this.doc.parts[i];
+    return stroke?.dash?.map((v) => (v * this.strokeWidth(i)) / stroke.width) ?? [];
+  }
+
   /** What to stroke when only some of the line is drawn, or null for all of it. */
-  trimmed(i: number): Contour[] | null {
+  trimmed(i: number): Cut[] | null {
     const clamp = (v: number) => Math.min(1, Math.max(0, v));
     const [start, end] = [clamp(this.props[i][START]), clamp(1 + this.props[i][END])];
     if (start <= 0 && end >= 1) return null;
@@ -263,7 +269,7 @@ export class Player {
   partAt(x: number, y: number): number {
     return this.doc.parts.findLastIndex(({ fill, stroke, clip }, i) => {
       if (!(fill || stroke) || this.alpha[i] <= 0.01) return false;
-      if (clip !== undefined && !contains(this.outline(clip), x, y)) return false;
+      if (clip?.some((c) => !contains(this.outline(c), x, y))) return false;
       const outline = this.outline(i);
       return (fill && contains(outline, x, y)) || (stroke && near(outline, x, y, this.strokeWidth(i) / 2));
     });

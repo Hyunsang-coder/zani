@@ -37,10 +37,12 @@ export interface Part {
   limb?: number;
   evenOdd?: boolean;
   fill?: Paint;
-  stroke?: { color: string; width: number; cap: "round" | "butt"; join: "round" | "miter" };
+  /** `dash` takes turns: drawn, left out, drawn, ... along each contour. */
+  stroke?: { color: string; width: number; cap: "round" | "butt"; join: "round" | "miter"; dash?: number[] };
   /** Colors the fill or stroke can move towards. Their weights follow the morph weights in the part's properties. */
   tints?: { of: "fill" | "stroke"; color: string }[];
-  clip?: number;
+  /** Parts whose shapes it only shows inside of: its own clip and those of the parts above it. */
+  clip?: number[];
   /** Evenly spaced points on the way, and degrees turned by each, all from where the way starts. */
   route?: { closed: boolean; points: number[]; turns?: number[] };
   jiggle?: { stiffness: number; damping: number; amount: number; limit: number; length: number; angle: number };

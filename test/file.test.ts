@@ -52,7 +52,7 @@ test("SVG import keeps names, nesting, transforms and gradients", () => {
       <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="100%" stop-color="red"/></linearGradient></defs>
       <g id="arm left" transform="translate(10 20)" fill="#abc" opacity="0.5">
         <rect x="0" y="0" width="20" height="10"/>
-        <circle cx="30" cy="5" r="5" fill="url(#g)" stroke="black" stroke-width="2" transform="scale(2)"/>
+        <circle cx="30" cy="5" r="5" fill="url(#g)" stroke="black" stroke-width="2" stroke-dasharray="3" transform="scale(2)"/>
       </g>
       <text>hi</text>
     </svg>`, "art");
@@ -63,6 +63,7 @@ test("SVG import keeps names, nesting, transforms and gradients", () => {
   assert.equal(group.opacity, 0.5);
   assert.deepEqual([rect.parent, rect.fill, rect.shape], ["arm-left", "#aabbcc", "M0 20L20 20L20 30L0 30Z"]);
   assert.equal(circle.stroke!.width, 4);
+  assert.deepEqual(circle.stroke!.dash, [6, 6]);
   assert.deepEqual({ ...(circle.fill as { linear: object }).linear }, { from: [50, 20], to: [50, 40] });
   assert.match(warnings.join(), /<text> is not supported/);
 });

@@ -199,3 +199,30 @@ test("a color hands over to the next one, and settle brings back the first", () 
   assert.deepEqual(doc.parts[1].tints, [{ of: "fill", color: "#ff0000ff" }, { of: "fill", color: "#00ff00ff" }]);
   assert.deepEqual(doc.motions[0].tracks.map((t) => t.keys.map((k) => [k.t, k.v])), [[[0, 0], [1, 1], [2, 0]], [[1, 0], [2, 1], [3, 0]]]);
 });
+
+test("a clip holds for everything below its part, along with their own", () => {
+  const square = { rect: [0, 0, 20, 20] as [number, number, number, number] };
+  const doc = built({
+    format: 1, name: "C", size: [40, 40],
+    parts: [
+      // Listed before the group it hangs on, as something behind it would be.
+      { id: "far", parent: "scene", shape: square, fill: "#336699" },
+      { id: "panel", shape: square, fill: "#ffffff" }, { id: "hole", shape: square },
+      { id: "scene", clip: "panel", pivot: [10, 10] },
+      { id: "near", parent: "scene", clip: "hole", shape: square, fill: "#336699" },
+      { id: "nearer", parent: "near", clip: "panel", shape: square, fill: "#336699" },
+      { id: "free", shape: square, fill: "#336699" },
+    ],
+  });
+  const clips = Object.fromEntries(doc.parts.map((p) => [p.id, p.clip?.map((c) => doc.parts[c].id)]));
+  assert.deepEqual(clips, { far: ["panel"], panel: undefined, hole: undefined, scene: undefined, near: ["panel", "hole"], nearer: ["panel", "hole"], free: undefined });
+});
+
+test("dashes are cut straight unless told otherwise, and have to show", () => {
+  const line = (stroke: object) => compile({ format: 1, name: "D", size: [40, 40], parts: [{ id: "line", shape: "M0 20H40", stroke: { color: "#336699", width: 4, ...stroke } }] });
+  assert.equal(line({ dash: [6, 4] }).doc!.parts[0].stroke!.cap, "butt");
+  assert.equal(line({}).doc!.parts[0].stroke!.cap, "round");
+  assert.deepEqual(line({ dash: [0, 8], cap: "round" }).doc!.parts[0].stroke!.dash, [0, 8]);
+  for (const [stroke, says] of [[{ dash: [6] }, /length of a gap/], [{ dash: [-1, 4] }, /length of a gap/], [{ dash: [6, 0] }, /no gaps/], [{ dash: [0, 8] }, /"cap": "round"/]] as const)
+    assert.match(line(stroke).problems[0].message, says);
+});
