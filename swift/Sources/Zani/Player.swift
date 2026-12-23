@@ -65,6 +65,8 @@ public final class ZaniPlayer {
     private var props: [[Double]]
     private var restX: [Double]
     private var restY: [Double]
+    /// Per part: how much of what drives set gets through.
+    private var share: [Double]
     private var debt = 0.0
 
     /// `inputs` are values that hold from the start: everything is where they lead to, with nothing left to play. A switch is 1 or 0.
@@ -75,7 +77,8 @@ public final class ZaniPlayer {
         world = Array(repeating: Matrix(), count: count)
         alpha = Array(repeating: 0, count: count)
         values = Array(repeating: 0, count: doc.slots.count)
-        props = doc.parts.map { [0, 0, 0, 1, 1, 0, 0, 0, 0, 0] + Array(repeating: 0, count: ($0.morphs?.count ?? 0) + ($0.tints?.count ?? 0)) }
+        props = doc.parts.map { [0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1] + Array(repeating: 0, count: ($0.morphs?.count ?? 0) + ($0.tints?.count ?? 0)) }
+        share = Array(repeating: 1, count: count)
         restX = Array(repeating: 0, count: count)
         restY = Array(repeating: 0, count: count)
         for input in doc.inputs { (inputs[input.id], texts[input.id]) = (input.value, input.text) }
@@ -152,8 +155,8 @@ public final class ZaniPlayer {
         fired.removeAll()
         last = inputs
         for (i, drive) in doc.drives.enumerated() {
-            if drive.smooth <= 0 {
-                drives[i].value = driveTarget(drive)
+            if drive.smooth <= 0 || (reduced && travels(drive.slot)) {
+                drives[i] = (driveTarget(drive), 0)
                 continue
             }
             let w = 4 / drive.smooth
@@ -278,7 +281,8 @@ public final class ZaniPlayer {
     }
 
     private func driveTarget(_ drive: Doc.Drive) -> Double {
-        let u = ((inputs[drive.input] ?? 0) - drive.from[0]) / (drive.from[1] - drive.from[0])
+        let now = inputs[drive.input] ?? 0
+        let u = drive.from.map { (now - $0[0]) / ($0[1] - $0[0]) } ?? (now == drive.is ? 1 : 0)
         return drive.to[0] + (drive.to[1] - drive.to[0]) * min(1, max(0, u))
     }
 
@@ -330,7 +334,7 @@ public final class ZaniPlayer {
         // What nobody could see has nothing to carry over: a line would leave a dot where it is about to be drawn, and a count would start from the last one.
         let blends = run.slots.map { slot in
             let (part, prop) = (doc.slots[slot].part, doc.slots[slot].prop)
-            let unseen = (prop == Prop.start || prop == Prop.end || prop == Prop.number) && alpha[part] <= 0
+            let unseen = (prop == Prop.start || prop == Prop.end || prop == Prop.number || prop == Prop.driven) && alpha[part] <= 0
             return next.fade > 0 && doc.slots[slot].snap != true && !unseen && !stills(next.motion, slot)
         }
         layers[i].gap = first.indices.map { k in
@@ -363,7 +367,7 @@ public final class ZaniPlayer {
         let m = motion < 0 ? nil : doc.motions[motion]
         let t = m?.loop == true ? time.truncatingRemainder(dividingBy: m!.duration) : time
         return run.slots.map { slot in
-            guard let track = m?.tracks.first(where: { $0.slot == slot }) else { return doc.slots[slot].isScale ? 1 : 0 }
+            guard let track = m?.tracks.first(where: { $0.slot == slot }) else { return doc.slots[slot].isFactor ? 1 : 0 }
             return sample(track.keys, stills(motion, slot) ? (m!.loop ? 0 : m!.duration) : t)
         }
     }
@@ -372,18 +376,34 @@ public final class ZaniPlayer {
     private func stills(_ motion: Int, _ slot: Int) -> Bool {
         let m = motion < 0 ? nil : doc.motions[motion]
         if !reduced || m?.essential == true { return false }
-        let (part, prop) = (doc.slots[slot].part, doc.slots[slot].prop)
         // One part of a loop can't stop while another goes on: a trail would run ahead without its plane.
-        return m?.loop == true || prop <= Prop.scaleY || (prop >= Prop.travel && prop < Prop.morph + (doc.parts[part].morphs?.count ?? 0))
+        return m?.loop == true || travels(slot)
+    }
+
+    /// Whether a property is about where something is or what shape it has, rather than how it looks.
+    private func travels(_ slot: Int) -> Bool {
+        let prop = doc.slots[slot].prop
+        return prop <= Prop.scaleY || (prop >= Prop.travel && !isTint(slot))
+    }
+
+    private func isTint(_ slot: Int) -> Bool {
+        doc.slots[slot].prop >= Prop.morph + (doc.parts[doc.slots[slot].part].morphs?.count ?? 0)
     }
 
     private func combine() {
-        for (i, slot) in doc.slots.enumerated() { values[i] = slot.isScale ? 1 : 0 }
+        for (i, slot) in doc.slots.enumerated() { values[i] = slot.isFactor ? 1 : 0 }
         let mix = { (slot: Int, value: Double) in
-            if self.doc.slots[slot].isScale { self.values[slot] *= value } else { self.values[slot] += value }
+            if self.doc.slots[slot].isFactor { self.values[slot] *= value } else { self.values[slot] += value }
         }
         for run in layers { for (k, slot) in run.slots.enumerated() { mix(slot, run.out[k]) } }
-        for (i, drive) in doc.drives.enumerated() { mix(drive.slot, drives[i].value) }
+        for i in share.indices { share[i] = 1 }
+        for (i, slot) in doc.slots.enumerated() where slot.prop == Prop.driven { share[slot.part] = values[i] }
+        for i in doc.order where doc.parts[i].parent >= 0 { share[i] *= share[doc.parts[i].parent] }
+        for (i, drive) in doc.drives.enumerated() {
+            // An amount is held back towards the low end of its range. A choice or a color isn't an amount.
+            let through = drive.from != nil && !isTint(drive.slot) ? share[doc.slots[drive.slot].part] : 1
+            mix(drive.slot, drive.to[0] + (drives[i].value - drive.to[0]) * through)
+        }
         for (i, slot) in doc.slots.enumerated() { props[slot.part][slot.prop] = values[i] }
     }
 

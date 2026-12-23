@@ -146,6 +146,81 @@ test("conditions that could never hold are mistakes", () => {
   assert.throws(when({ rises: true, falls: true }), /can't rise and fall at once/);
 });
 
+/** Three bars with a number on each, which the app sets, and a total. */
+const chart = (extra: Partial<Source> = {}): Source => ({
+  format: 1, name: "Chart", size: [200, 200], colors: { quiet: "#aab4d4", today: "#2747c9" },
+  parts: [
+    ...[1, 2, 3].flatMap((n) => [
+      { id: `col${n}`, pivot: [40 * n, 180] as [number, number] },
+      { id: `bar${n}`, parent: `col${n}`, pivot: [40 * n, 180] as [number, number], shape: { rect: [40 * n - 10, 80, 20, 100] }, fill: "$quiet" },
+      { id: `num${n}`, parent: `col${n}`, text: { value: "{number}", at: [40 * n, 170] as [number, number], size: 12 }, fill: "$today" },
+    ]),
+    { id: "total", text: { value: "{number}", at: [100, 20], size: 16 }, fill: "$today" },
+  ],
+  inputs: { day1: 0, day2: 0, day3: 0, today: 0, show: "trigger" },
+  motions: { away: { tracks: { "col#.driven": [[0, 0]], "total.driven": [[0, 0]] } }, intro: { beats: [{ do: "count", part: "col#", for: 0.5, stagger: 0.25 }, { do: "count", part: "total", at: 0, for: 1 }] } },
+  layers: { main: { start: "away", on: { show: "intro" }, states: { away: { motion: "away" }, intro: { motion: "intro", fade: 0 } } } },
+  drives: [
+    { input: "day#", move: "bar#.scaleY", from: [0, 100], to: [0, 1], smooth: 0 },
+    { input: "day#", move: "num#.number", from: [0, 100], to: [0, 100], smooth: 0 },
+    { input: "day#", move: "total.number", from: [0, 100], to: [0, 100], smooth: 0 },
+    { input: "today", is: "#", move: "bar#.fill", to: ["$quiet", "$today"], smooth: 0 },
+  ],
+  ...extra,
+});
+const reads = (player: Player) => player.doc.parts.flatMap((p, i) => (p.text ? [Number(player.words(i))] : []));
+
+test("a motion counts to whatever the app has set, one after another, and lands on time", () => {
+  const player = new Player(built(chart()));
+  for (const [day, value] of [40, 100, 7].entries()) player.set(`day${day + 1}`, value);
+  run(player, 0.2);
+  assert.deepEqual(reads(player), [0, 0, 0, 0], "nothing gets through before it starts");
+  player.fire("show");
+  run(player, 0.24);
+  const [first, second, third] = reads(player);
+  assert.ok(first > 0 && first < 40 && second === 0 && third === 0, `${[first, second, third]}`);
+  run(player, 0.76);
+  assert.deepEqual(reads(player), [40, 100, 7, 147]);
+  player.set("day3", 60);
+  run(player, TICK);
+  assert.deepEqual(reads(player), [40, 100, 60, 200], "later changes come through as they are");
+  player.set("day1", 10);
+  player.fire("show");
+  run(player, TICK);
+  assert.ok(reads(player).every((v) => v < 10), "shown again, it counts from 0 again");
+  run(player, 1);
+  assert.deepEqual(reads(player), [10, 100, 60, 170]);
+});
+
+test("a drive can wait for one value, and give each numbered part its own", () => {
+  const doc = built(chart());
+  const player = new Player(doc, { today: 2 });
+  const lit = () => [1, 2, 3].filter((n) => player.tints(doc.parts.findIndex((p) => p.id === `bar${n}`), "fill").length);
+  assert.deepEqual(lit(), [2], "a choice doesn't wait for the count");
+  player.set("today", 3);
+  run(player, TICK);
+  assert.deepEqual(lit(), [3]);
+  const wrong = (drive: object) => () => built(chart({ drives: [{ input: "today", move: "bar1.x", to: [0, 1], ...drive }] }));
+  assert.throws(wrong({}), /must be two different numbers.*write "is"/);
+  assert.throws(wrong({ is: "#" }), /"move" needs one too/);
+  assert.throws(wrong({ is: true }), /must be a number or "#", like "today" itself/);
+  assert.throws(wrong({ is: 1, from: [0, 1] }), /leave out "from"/);
+  assert.throws(wrong({ input: "week#", from: [0, 1] }), /no inputs called "week1"/);
+  assert.throws(wrong({ from: [0, 1], move: "bar1.driven" }), /for motions to say/);
+});
+
+test("with reduced motion, what an input moves is there at once, and colors still fade", () => {
+  const drives: Source["drives"] = [{ input: "day1", move: "bar1.scaleY", from: [0, 100], to: [0, 1], smooth: 0.5 }, { input: "today", is: 1, move: "bar1.fill", to: ["$quiet", "$today"], smooth: 0.5 }];
+  const player = new Player(built(chart({ drives, layers: {} })));
+  player.reduced = true;
+  player.set("day1", 50);
+  player.set("today", 1);
+  run(player, TICK);
+  assert.equal(player.world[1 * 6 + 3], 0.5);
+  const [{ weight }] = player.tints(1, "fill");
+  assert.ok(weight > 0 && weight < 0.1, `${weight}`);
+});
+
 test("opening with values goes straight to where they lead", () => {
   const doc = built(tabs());
   const player = new Player(doc, { tab: 2, day1: 1 });

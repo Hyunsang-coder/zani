@@ -1,4 +1,4 @@
-import { END, isScale, MORPH, NUMBER, OPACITY, ROTATE, SCALE_X, SCALE_Y, START, TRAVEL, X, Y } from "./doc.ts";
+import { DRIVEN, END, isFactor, MORPH, NUMBER, OPACITY, ROTATE, SCALE_X, SCALE_Y, START, TRAVEL, X, Y } from "./doc.ts";
 import type { Doc, Key, Motion, State } from "./doc.ts";
 import { contains, follow, limbCurve, near, shut, trim } from "./path.ts";
 import type { Cut } from "./path.ts";
@@ -113,6 +113,8 @@ export class Player {
   private props: number[][];
   private restX: number[] = [];
   private restY: number[] = [];
+  /** Per part: how much of what drives set gets through. */
+  private share: number[];
   private debt = 0;
 
   /** `inputs` are values that hold from the start: everything is where they lead to, with nothing left to play. */
@@ -122,7 +124,8 @@ export class Player {
     this.alpha = new Float64Array(doc.parts.length);
     this.stretch = doc.limbs.map(() => 1);
     this.values = doc.slots.map(() => 0);
-    this.props = doc.parts.map((p) => [0, 0, 0, 1, 1, 0, 0, 0, 0, 0, ...(p.morphs ?? []).map(() => 0), ...(p.tints ?? []).map(() => 0)]);
+    this.share = doc.parts.map(() => 1);
+    this.props = doc.parts.map((p) => [0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, ...(p.morphs ?? []).map(() => 0), ...(p.tints ?? []).map(() => 0)]);
     for (const { id, value, text } of doc.inputs) this.set(id, text ?? value);
     for (const [input, value] of Object.entries(inputs)) this.set(input, value);
     this.last = new Map(this.inputs);
@@ -201,8 +204,8 @@ export class Player {
     this.last = new Map(this.inputs);
     this.doc.drives.forEach((drive, i) => {
       const run = this.drives[i];
-      if (drive.smooth <= 0) {
-        run.value = this.driveTarget(drive);
+      if (drive.smooth <= 0 || (this.reduced && this.travels(drive.slot))) {
+        [run.value, run.speed] = [this.driveTarget(drive), 0];
         return;
       }
       const w = 4 / drive.smooth;
@@ -314,9 +317,9 @@ export class Player {
     this.onChange?.(input, now);
   }
 
-  private driveTarget(drive: Doc["drives"][number]): number {
-    const u = (this.get(drive.input) - drive.from[0]) / (drive.from[1] - drive.from[0]);
-    return drive.to[0] + (drive.to[1] - drive.to[0]) * Math.min(1, Math.max(0, u));
+  private driveTarget({ input, from, is, to }: Doc["drives"][number]): number {
+    const u = from ? (this.get(input) - from[0]) / (from[1] - from[0]) : Number(this.get(input) === is);
+    return to[0] + (to[1] - to[0]) * Math.min(1, Math.max(0, u));
   }
 
   private nextState(i: number): number {
@@ -364,7 +367,7 @@ export class Player {
     const first = this.pose(run, motion, 0);
     const second = this.pose(run, motion, TICK);
     // What nobody could see has nothing to carry over: a line would leave a dot where it is about to be drawn, and a count would start from the last one.
-    const unseen = (slot: number) => { const { part, prop } = this.doc.slots[slot]; return (prop === START || prop === END || prop === NUMBER) && this.alpha[part] <= 0; };
+    const unseen = (slot: number) => { const { part, prop } = this.doc.slots[slot]; return (prop === START || prop === END || prop === NUMBER || prop === DRIVEN) && this.alpha[part] <= 0; };
     const blends = run.slots.map((slot) => fade > 0 && !this.doc.slots[slot].snap && !unseen(slot) && !this.stills(motion, slot));
     run.gap = run.out.map((v, k) => (blends[k] ? unwound(v - first[k], this.doc.slots[run.slots[k]].prop) : 0));
     run.gapSpeed = run.out.map((v, k) => (blends[k] ? (v - run.before[k] - (second[k] - first[k])) / TICK : 0));
@@ -389,7 +392,7 @@ export class Player {
     return run.slots.map((slot) => {
       const { prop } = this.doc.slots[slot];
       const track = m?.tracks.find((k) => k.slot === slot);
-      if (!track) return isScale(prop) ? 1 : 0;
+      if (!track) return isFactor(prop) ? 1 : 0;
       return sample(track.keys, this.stills(motion, slot) ? (m.loop ? 0 : m.duration) : t);
     });
   }
@@ -398,23 +401,38 @@ export class Player {
   private stills(motion: number, slot: number): boolean {
     const m: Motion | undefined = this.doc.motions[motion];
     if (!this.reduced || m?.essential) return false;
-    const { part, prop } = this.doc.slots[slot];
     // One part of a loop can't stop while another goes on: a trail would run ahead without its plane.
-    return m?.loop || prop <= SCALE_Y || (prop >= TRAVEL && prop < MORPH + (this.doc.parts[part].morphs?.length ?? 0));
+    return m?.loop || this.travels(slot);
+  }
+
+  /** Whether a property is about where something is or what shape it has, rather than how it looks. */
+  private travels(slot: number): boolean {
+    return this.doc.slots[slot].prop <= SCALE_Y || (this.doc.slots[slot].prop >= TRAVEL && !this.isTint(slot));
+  }
+
+  private isTint(slot: number): boolean {
+    const { part, prop } = this.doc.slots[slot];
+    return prop >= MORPH + (this.doc.parts[part].morphs?.length ?? 0);
   }
 
   private combine() {
     const { slots } = this.doc;
-    slots.forEach((s, i) => (this.values[i] = isScale(s.prop) ? 1 : 0));
+    slots.forEach((s, i) => (this.values[i] = isFactor(s.prop) ? 1 : 0));
     for (const run of this.layers) {
       run.slots.forEach((slot, k) => {
-        if (isScale(slots[slot].prop)) this.values[slot] *= run.out[k];
+        if (isFactor(slots[slot].prop)) this.values[slot] *= run.out[k];
         else this.values[slot] += run.out[k];
       });
     }
+    this.share.fill(1);
+    slots.forEach((s, i) => { if (s.prop === DRIVEN) this.share[s.part] = this.values[i]; });
+    for (const i of this.doc.order) if (this.doc.parts[i].parent >= 0) this.share[i] *= this.share[this.doc.parts[i].parent];
     this.doc.drives.forEach((drive, i) => {
-      if (isScale(slots[drive.slot].prop)) this.values[drive.slot] *= this.drives[i].value;
-      else this.values[drive.slot] += this.drives[i].value;
+      // An amount is held back towards the low end of its range. A choice or a color isn't an amount.
+      const share = drive.from && !this.isTint(drive.slot) ? this.share[slots[drive.slot].part] : 1;
+      const value = drive.to[0] + (this.drives[i].value - drive.to[0]) * share;
+      if (isFactor(slots[drive.slot].prop)) this.values[drive.slot] *= value;
+      else this.values[drive.slot] += value;
     });
     slots.forEach((s, i) => (this.props[s.part][s.prop] = this.values[i]));
   }
@@ -497,8 +515,8 @@ export class Player {
 export function solo(doc: Doc, motion: number): Doc {
   return {
     ...doc,
-    // A number that the app sets would read 0 here, which is wrong whatever plays.
-    drives: doc.drives.filter((d) => doc.slots[d.slot].prop === NUMBER),
+    // A number that the app sets would read 0 here, which is wrong whatever plays. What a motion counts to has to be there too.
+    drives: doc.motions[motion].tracks.some((t) => doc.slots[t.slot].prop === DRIVEN) ? doc.drives : doc.drives.filter((d) => doc.slots[d.slot].prop === NUMBER),
     layers: [{ id: "solo", start: 0, on: [], states: [{ id: doc.motions[motion].id, motion, then: -1, fade: 0, on: [], when: [] }] }],
   };
 }

@@ -94,8 +94,10 @@ export const END = 7;
 export const TRAVEL = 8;
 /** What a text part counts to. */
 export const NUMBER = 9;
+/** How much of what drives set gets through to a part and everything below it, from none at 0 to all at 1. */
+export const DRIVEN = 10;
 /** Properties from here up are weights: first the part's morphs, then its tints. */
-export const MORPH = 10;
+export const MORPH = 11;
 
 export interface Slot {
   part: number;
@@ -104,8 +106,8 @@ export interface Slot {
   snap?: boolean;
 }
 
-/** Scales combine across layers by multiplying from 1. Everything else adds from 0. */
-export const isScale = (prop: number) => prop === SCALE_X || prop === SCALE_Y;
+/** Scales and shares combine across layers by multiplying from 1. Everything else adds from 0. */
+export const isFactor = (prop: number) => prop === SCALE_X || prop === SCALE_Y || prop === DRIVEN;
 
 export interface Key {
   t: number;
@@ -163,7 +165,10 @@ export interface Layer {
 export interface Drive {
   input: string;
   slot: number;
-  from: [number, number];
+  /** The range of the input. Left out when `is` says which one value counts. */
+  from?: [number, number];
+  /** With this value of the input the property is at the second of `to`, and with any other at the first. */
+  is?: number;
   to: [number, number];
   smooth: number;
 }

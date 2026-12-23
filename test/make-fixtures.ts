@@ -6,6 +6,7 @@ import { draw } from "../src/canvas.ts";
 import type { Doc } from "../src/doc.ts";
 import { load } from "../src/file.ts";
 import { Player } from "../src/player.ts";
+import type { SourcePart } from "../src/source.ts";
 import { box, built, figure, gamiText } from "./helpers.ts";
 
 type Step = [tick: number, action: "fire" | "set" | "tap" | "look" | "reduce", name?: string | [number, number], value?: number | string];
@@ -203,6 +204,28 @@ const bell = built({
   taps: { bell: { unread: 0 } },
 });
 
+/** Bars that grow in turn to what the app has set, their total, and a choice among them. */
+const chart = built({
+  format: 1, name: "Chart", size: [160, 120], colors: { quiet: "#aab4d4", today: "#2747c9" },
+  parts: [
+    ...[1, 2, 3].flatMap((n) => [
+      { id: `col${n}`, pivot: [40 * n, 110] as [number, number] },
+      { id: `bar${n}`, parent: `col${n}`, pivot: [40 * n, 110] as [number, number], shape: { rect: [40 * n - 10, 30, 20, 80] }, fill: "$quiet" },
+      { id: `cap${n}`, parent: `col${n}`, shape: { ellipse: [40 * n, 106, 5, 3] }, fill: "$today" },
+    ] as SourcePart[]),
+    { id: "total", shape: "M10 12H150", stroke: { color: "$today", width: 6 } },
+  ],
+  inputs: { day1: 20, day2: 0, day3: 0, today: 1, show: "trigger" },
+  motions: { away: { tracks: { "col#.driven": [[0, 0]], "total.driven": [[0, 0]] } }, intro: { beats: [{ do: "count", part: "col#", for: 0.4, stagger: 0.15, ease: "overshoot" }, { do: "count", part: "total", at: 0, for: 0.7 }] } },
+  layers: { main: { start: "away", on: { show: "intro" }, states: { away: { motion: "away", fade: 0.2 }, intro: { motion: "intro" } } } },
+  drives: [
+    { input: "day#", move: "bar#.scaleY", from: [0, 100], to: [0, 1] },
+    { input: "day#", move: "cap#.y", from: [0, 100], to: [0, -80] },
+    { input: "day#", move: "total.end", from: [0, 100], to: [0, 0.33] },
+    { input: "today", is: "#", move: "bar#.fill", to: ["$quiet", "$today"] },
+  ],
+});
+
 const cases: { name: string; doc: Doc; inputs?: Record<string, number>; texts?: Record<string, string>; steps: Step[] }[] = [
   {
     name: "gami", doc: load(gamiText).doc!,
@@ -261,6 +284,10 @@ const cases: { name: string; doc: Doc; inputs?: Record<string, number>; texts?: 
   {
     name: "bell", doc: bell, inputs: { unread: 4 },
     steps: [[2, "look"], [5, "set", "unread", 12], [14, "look"], [20, "set", "unread", 13], [30, "look"], [110, "set", "unread", 7], [130, "look"], [131, "tap", [56, 60]], [150, "look"]],
+  },
+  {
+    name: "chart", doc: chart, inputs: { today: 2 },
+    steps: [[1, "look"], [5, "set", "day2", 90], [5, "set", "day3", 40], [6, "fire", "show"], [30, "look"], [60, "look"], [110, "look"], [111, "set", "today", 3], [111, "set", "day1", 70], [120, "look"], [160, "reduce"], [161, "set", "day2", 10], [161, "set", "today", 1], [166, "look"]],
   },
 ];
 

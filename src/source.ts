@@ -184,10 +184,12 @@ export interface SourceLayer {
 }
 
 export interface SourceDrive {
-  /** "day#" gives each part that `move` names the input with its own number. */
+  /** "day#" gives each part that `move` names the input with its own number, or adds them all up in one. */
   input: string;
   move: string;
-  from: Vec;
+  from?: Vec;
+  /** Instead of `from`: the one value that counts. "#" is the part's own number. */
+  is?: number | boolean | "#";
   to: Vec | [string, string];
   smooth?: number;
   /** How much further the input has to be for each next numbered part. */

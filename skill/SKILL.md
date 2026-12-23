@@ -93,7 +93,7 @@ Set up a standing character like this: `root` with its pivot on the floor, `body
 
 One line, in one color. `at` is where it goes, with y halfway up the capitals: give it the centre of a button or a ring and it sits in the middle. Also `weight` (100 to 900, default 700), `align` (`"left"`, `"center"`, `"right"`), `decimals` and `font`, a family the app has loaded. The default is the device's own font, which writes every language and looks a little different on each platform.
 
-- `{number}` is the part's own number. Count with `"pose": { "total.number": 50 }`, or have it roll to whatever the app sets: `{ "input": "points", "move": "total.number", "from": [0, 100000], "to": [0, 100000], "smooth": 0.7 }`. Changing back to a state that doesn't mention it takes it back to 0, so stay in the state or hide the text first. `settle` leaves it alone.
+- `{number}` is the part's own number. Count with `"pose": { "total.number": 50 }`, or have it roll to whatever the app sets: `{ "input": "points", "move": "total.number", "from": [0, 100000], "to": [0, 100000], "smooth": 0.7 }`. Changing back to a state that doesn't mention it takes it back to 0, so stay in the state or hide the text first. `settle` leaves it alone. To count up to what the app sets, see [Values from the app](#values-from-the-app).
 - `{name}` is an input: a number as it is, or words. `"inputs": { "label": "Nice work!" }` declares words, and the app sets them: `set("label", "...")`.
 - Words belong to the app, in the person's language. Write only a stand-in here, and give the text a `width`: anything longer shrinks to fit. Film the longest one you expect with `--play "0:label=..."`.
 - Numbers get the separators of the device's language. For a year, or anything else that shouldn't have them, use words.
@@ -136,6 +136,7 @@ Beside `beats`, a motion can have:
 | `pop` | `for` 0.38 | Appears: grows from nothing with a small overshoot |
 | `vanish` | `for` 0.2 | Disappears: shrinks to nothing |
 | `draw` | `for` 0.4, `ease` | Draws a stroke from its first point to its last. For checks, underlines and signatures. For a trail behind a part, give it the same path as the part's `route`, and move both in one beat: `{"do": "draw", "part": "trail", "pose": {"plane.travel": 1}, "for": 1.2}` |
+| `count` | `for` 0.9, `ease` | Brings in what drives set for a part and everything in it: numbers count up, bars grow, rings fill. See [Values from the app](#values-from-the-app) |
 | `spin` | `for` 0.9, `angle` 360 | Turns at a steady speed. Loops cleanly after full turns |
 | `pulse` | `for` 0.5, `amount` 0.08, `times` 1 | Grows a little and comes back |
 
@@ -149,7 +150,8 @@ Every verb except `jump`, `settle` and `hold` takes `"part": "name"` to act on s
 - `on` and `when` beside `states` work from any state. Of the conditions in a list the first that holds decides, so put the strict ones first: above 99, then above 9, then above 0. A state's own come before those beside `states`.
 - A motion that has ended holds its last pose until the state changes. A state without a `motion` does nothing but wait.
 - `fade`: seconds to blend into a state, 0.14 by default. Interruptions keep their speed, so nothing pops, and a steady growth that is left at full speed overshoots by itself. But a short fade yanks a character out of the air. Use about 0.3 for reactions that can interrupt a jump or a raised arm. It costs nothing when starting from rest.
-- `drives` is a list beside `layers`. Each lets a number move a property or morph directly: `{"input": "lookX", "move": "face.x", "from": [-1, 1], "to": [-10, 10], "smooth": 0.2}`. `smooth` is roughly the seconds it takes to catch up, so a motion that should wait for a ring to close starts with a `hold` that long. Use drives for what can be anywhere in between: gazes, moods, progress and gauges. For a choice between places, such as tabs, use states with a `fade`. The input is held within `from`. Drives on the same property add up, so when the two halves of a -1 to 1 input differ, write one drive from `[-1, 0]` and one from `[0, 1]`. With `#` in `move`, `stagger` is how much further the input has to be for each next part: `{"input": "stars", "move": "full#.scale", "from": [0, 1], "to": [0, 1], "stagger": 1}` fills star 3 between 2 and 3. With `#` in `input` too, each part has its own: `{"input": "day#", "move": "bar#.scaleY", …}` lets `day1` move `bar1`.
+- `drives` is a list beside `layers`. Each lets an input move a property, a morph or a color directly: `{"input": "lookX", "move": "face.x", "from": [-1, 1], "to": [-10, 10], "smooth": 0.2}`. `smooth` is roughly the seconds it takes to catch up: 0.2 if you leave it out, and 0 for at once. Use drives for what can be anywhere in between: gazes, moods, progress and gauges. For a choice between places, such as tabs, use states with a `fade`. The input is held within `from` first and smoothed after that, so something that shows from 0 to 1 takes all of `smooth` to appear, however far the input goes. Drives on the same property add up, so when the two halves of a -1 to 1 input differ, write one drive from `[-1, 0]` and one from `[0, 1]`. With `#` in `move`, `stagger` is how much further the input has to be for each next part: `{"input": "stars", "move": "full#.scale", "from": [0, 1], "to": [0, 1], "stagger": 1}` fills star 3 between 2 and 3. With `#` in `input` too, each part has its own: `{"input": "day#", "move": "bar#.scaleY", …}` lets `day1` move `bar1`. With `#` in `input` alone, `day1`, `day2` and so on add up in one property: `{"input": "day#", "move": "total.number", …}`.
+- A drive with `is` instead of `from` is for one value: with it the property is at the second of `to`, with any other at the first. `{"input": "today", "is": "#", "move": "bar#.fill", "to": ["$quiet", "$strong"]}` colors the bar whose number is `today`, and moves the color along when that changes. It works for true and false too.
 - `taps`: what a tap on a part does. `"body": "poke"` fires a trigger, or flips the input if it is `true` or `false`. `"plus": { "level": 3 }` sets inputs to values, and in `"star#": { "stars": "#" }` every star sets its own number. A trigger can go with the values: `"tab#": { "tab": "#", "tapped": true }`. The app hears what each tap sets (`onChange`), even if it was that already, so a tap on the open tab can scroll to the top. It can set the same input itself. Children count as their parent unless they have their own. The hollow inside a line can't be tapped, nor a part with opacity 0: for a larger target, add a shape filled with `#ffffff00`. Try it with `--play "0.3:@60/40"`, which taps that point.
 
 A switch with two resting states, which can be flipped back at any moment, lets `fade` do the travelling. Each motion is just the place to be:
@@ -169,9 +171,34 @@ A switch with two resting states, which can be flipped back at any moment, lets 
 
 A choice between more than two, such as tabs, puts the conditions beside the states: `"when": [{ "input": "tab", "is": 1, "to": "at1" }, { "input": "tab", "is": 2, "to": "at2" }, …]`, with `"at2": { "motion": "at2", "fade": 0.3 }` and so on. A tap halfway turns the mark round smoothly.
 
+### Values from the app
+
+Scores, percentages and charts end where the app says, so a motion can't name the value. Let drives put everything where it belongs, and `count` bring it in:
+
+```jsonc
+"drives": [
+  { "input": "score", "move": "score.number", "from": [0, 100000], "to": [0, 100000], "smooth": 0 },
+  { "input": "percent", "move": "percent.number", "from": [0, 100], "to": [0, 100], "smooth": 0 },
+  { "input": "percent", "move": "ring.end", "from": [0, 100], "to": [0, 1], "smooth": 0 }
+],
+"motions": {
+  "away": { "tracks": { "card.opacity": [[0, 0]], "card.driven": [[0, 0]] } },
+  "show": { "beats": [
+    { "pose": { "card.opacity": 1 }, "for": 0.2 },
+    { "do": "count", "part": "card", "for": 1 },
+    { "do": "pop", "part": "badge" }
+  ] }
+}
+```
+
+- `count` takes everything its part and the parts in it get from drives with a `from`, and brings it from the low end to the full amount. All of it ends together, on time, whatever the numbers are, so the next beat can follow on. With `"part": "col#"` and a `stagger`, columns grow in turn.
+- It moves the property `driven`, from 0 for none to 1 for all. Hold it at 0 in the state before, as above. The app can set the values together with the trigger, and showing it again counts from 0 again.
+- With `"smooth": 0` the count alone does the timing. Give a chart that changes later some `smooth`, and it moves to new values too.
+- Colors, and drives with `is`, are choices rather than amounts and don't wait for the count.
+
 ### Reduced motion
 
-People can ask their device for less motion, and both players listen. Motions and state changes then skip to where they end up, and a loop stops at its first pose, all of it. In motions that don't loop, colors, opacity, looks and drawn lines still play, so don't use opacity for half of a movement: a tear that fades in but can't fall is a dot. Give a motion `"essential": true` if standing still would hide what it means: a loader has to turn, a dancing mascot doesn't. Check with `zani film --reduced`.
+People can ask their device for less motion, and both players listen. Motions, state changes and drives then skip to where they end up, and a loop stops at its first pose, all of it. In motions that don't loop, colors, opacity, looks and drawn lines still play, so don't use opacity for half of a movement: a tear that fades in but can't fall is a dot. Give a motion `"essential": true` if standing still would hide what it means: a loader has to turn, a dancing mascot doesn't. Check with `zani film --reduced`.
 
 ## What good motion looks like
 

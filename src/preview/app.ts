@@ -533,10 +533,12 @@ function renderInputs() {
       return el("label", {}, input.id, words);
     }
     // As far as anything in the file asks for.
-    const told = [input.value, ...doc.drives.filter((d) => d.input === input.id).flatMap((d) => d.from), ...doc.taps.flatMap(([, id, value]) => (id === input.id ? value ?? [] : []))];
+    const asked = [...doc.drives, ...doc.layers.flatMap((l) => l.states.flatMap((s) => s.when))].filter((d) => d.input === input.id);
+    const single = asked.flatMap((d) => d.is ?? []);
+    const told = [input.value, ...single, ...asked.flatMap((d) => ("from" in d && d.from) || ("above" in d && d.above) || []), ...doc.taps.flatMap(([, id, value]) => (id === input.id ? value ?? [] : []))];
     const control = input.type === "boolean"
       ? el("input", { type: "checkbox", id: `input-${input.id}`, checked: input.value === 1 })
-      : el("input", { type: "range", id: `input-${input.id}`, min: String(Math.min(0, ...told)), max: String(Math.max(...told) || 1), step: "0.01", value: String(input.value) });
+      : el("input", { type: "range", id: `input-${input.id}`, min: String(Math.min(0, ...told)), max: String(Math.max(...told) || 1), step: single.length ? "1" : "0.01", value: String(input.value) });
     control.addEventListener("input", () => player.set(input.id, input.type === "boolean" ? control.checked : Number(control.value)));
     return el("label", {}, input.id, control);
   }));

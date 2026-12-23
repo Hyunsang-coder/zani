@@ -1,15 +1,15 @@
-import { END, MORPH, NUMBER, OPACITY, TRAVEL } from "./doc.ts";
+import { DRIVEN, END, MORPH, NUMBER, OPACITY, TRAVEL } from "./doc.ts";
 import type { Condition, Doc, Key, Limb, Motion, Paint, Part, Slot, Text } from "./doc.ts";
 import { borrow, turn } from "./moves.ts";
 import type { Line, Loan } from "./moves.ts";
 import { along, bounds, contains, ellipse, join, limbCurve, measure, parsePath, rect, reflect, shut, subdivide } from "./path.ts";
 import type { Contour } from "./path.ts";
 import { TICK, sample } from "./player.ts";
-import type { Along, Beat, Path, Pose, Problem, Rig, Shape, Source, SourceCondition, SourceEase, SourcePaint, SourcePart, SourceTap, SourceText, Vec } from "./source.ts";
+import type { Along, Beat, Path, Pose, Problem, Rig, Shape, Source, SourceCondition, SourceDrive, SourceEase, SourcePaint, SourcePart, SourceTap, SourceText, Vec } from "./source.ts";
 import { EASES, VERBS, numbered, resolveEase } from "./verbs.ts";
 import type { Stage } from "./verbs.ts";
 
-export const PROPS = ["x", "y", "rotate", "scaleX", "scaleY", "opacity", "start", "end", "travel", "number"];
+export const PROPS = ["x", "y", "rotate", "scaleX", "scaleY", "opacity", "start", "end", "travel", "number", "driven"];
 const DEFAULT_FADE = 0.14;
 const JOINTS = 4;
 /** How far the end of a hose trails behind its root, in seconds. */
@@ -34,7 +34,7 @@ const FIELDS = {
   layer: "start states on when",
   state: "motion then fade on when",
   when: "input is above below rises falls to",
-  drive: "input move from to smooth stagger",
+  drive: "input move from is to smooth stagger",
 };
 
 class Stop extends Error {}
@@ -151,31 +151,50 @@ class Compiler {
       if (name !== "number") this.input(name, path, "shown");
     }));
     const layers = Object.keys(src.layers ?? {}).map((id) => this.layer(id));
-    const drives = (src.drives ?? []).flatMap((d, i) => {
+    const each = (d: SourceDrive, i: number): Doc["drives"] => {
       const path = ["drives", i];
       this.fields(d, path, "drive");
-      const own = String(d.input).endsWith("#");
-      if (own && !/^[^.]*#\./.test(String(d.move))) this.stop([...path, "input"], `"${d.input}" takes the number of the part that moves, so "move" needs a "#" too, such as "bar#.scaleY"`);
-      if (!own) this.input(d.input, [...path, "input"], "number");
-      if (!isVec(d.from) || d.from[0] === d.from[1]) this.stop([...path, "from"], "must be two different numbers: the input range");
       const move = String(d.move);
+      const own = String(d.input).endsWith("#");
+      if (own && !/^[^.]*#\./.test(move)) {
+        const all = numbered(d.input, Object.keys(src.inputs ?? {}));
+        if (!all.length) this.stop([...path, "input"], `no inputs called "${d.input.slice(0, -1)}1", "${d.input.slice(0, -1)}2" and so on`);
+        if (/\.scale[XY]?$/.test(move)) this.stop([...path, "input"], `"${d.input}" gives each part the input with its own number, so "move" needs a "#" too, such as "bar#.scaleY". Without one they add up, which a scale can't`);
+        return all.flatMap((input) => each({ ...d, input }, i));
+      }
+      const { is } = d;
+      if (is === undefined && (!isVec(d.from) || d.from[0] === d.from[1])) this.stop([...path, "from"], 'must be two different numbers: the input range. For one value, write "is" instead');
+      if (is !== undefined && (d.from !== undefined || d.stagger !== undefined)) this.stop([...path, "is"], 'is the one value that counts, so leave out "from" and "stagger"');
+      if (is === "#" && !/^[^.]*#\./.test(move)) this.stop([...path, "is"], `"#" is a part's own number, so "move" needs one too, such as "bar#.fill"`);
+      if (!own) this.input(d.input, [...path, "input"], typeof is === "boolean" ? undefined : "number");
+      if (is !== undefined && is !== "#" && typeof is !== typeof src.inputs?.[d.input]) this.stop([...path, "is"], `must be ${typeof src.inputs?.[d.input] === "number" ? 'a number or "#"' : "true or false"}, like "${d.input}" itself`);
       const row = this.row([move]);
       this.checkStagger(d.stagger, row, path);
       const drive = (prop: string, to: Vec) => {
         const base = this.base(prop);
         const later = wait(row, prop.split(".")[0], d.stagger);
-        const input = own ? d.input.slice(0, -1) + parseInt(prop.slice(move.indexOf("#"))) : d.input;
+        const number = parseInt(prop.slice(move.indexOf("#")));
+        const input = own ? d.input.slice(0, -1) + number : d.input;
         if (own) this.input(input, [...path, "input"], "number");
-        return { input, slot: this.slot(prop, [...path, "move"]), from: d.from.map((v) => round(v + later, 5)) as Vec, to: [to[0] - base, to[1] - base] as Vec, smooth: d.smooth ?? 0.2 };
+        const when = is === undefined ? { from: d.from!.map((v) => round(v + later, 5)) as Vec } : { is: Number(is === "#" ? number : is) };
+        return { input, slot: this.slot(prop, [...path, "move"]), ...when, to: [to[0] - base, to[1] - base] as Vec, smooth: d.smooth ?? 0.2 };
       };
       if (isColorProp(move)) {
         if (!Array.isArray(d.to) || d.to.length !== 2) this.stop([...path, "to"], "must be two colors");
-        return this.painted(move, path).flatMap((prop) => this.tints(prop, d.to, [...path, "to"]).map(([p, to]) => drive(p, to as Vec)));
+        const to = d.to;
+        return this.painted(move, path).flatMap((prop) => this.tints(prop, to, [...path, "to"]).map(([p, weights]) => drive(p, weights as Vec)));
       }
       if (!isVec(d.to)) this.stop([...path, "to"], "must be two numbers: the property range");
       const [from, to] = d.to;
+      if (move.endsWith(".driven")) this.stop([...path, "move"], '"driven" is how much of the drives gets through, which is for motions to say');
       return this.expand(move, [...path, "move"]).map(({ prop, by }) => drive(prop, [from * by, to * by]));
-    });
+    };
+    const drives = (src.drives ?? []).flatMap(each);
+    const moved = new Set(drives.filter((d) => d.from).flatMap((d) => this.lineage(this.slots[d.slot].part)));
+    motions.forEach(({ id, tracks }) => tracks.forEach(({ slot }) => {
+      const { part, prop } = this.slots[slot];
+      if (prop === DRIVEN && !moved.has(part)) this.warn(["motions", id], `counts "${this.parts[part].id}", but no drive with a "from" moves that or anything in it, so there is nothing to see`);
+    }));
     const taps = Object.entries(src.taps ?? {}).flatMap(([name, does]) => {
       if (does === null) return [];
       const path = ["taps", name];
@@ -964,7 +983,7 @@ class Compiler {
 
   private rest(prop: string): number {
     const [part, name] = prop.split(".");
-    return name === "scaleX" || name === "scaleY" || name === "end" ? 1 : name === "opacity" ? this.parts[this.index.get(part)!].opacity : 0;
+    return name === "scaleX" || name === "scaleY" || name === "end" || name === "driven" ? 1 : name === "opacity" ? this.parts[this.index.get(part)!].opacity : 0;
   }
 
   /** How much of a property brings its part back to where it was, or 0 if it never comes round. */
@@ -1044,12 +1063,17 @@ class Compiler {
       if (hose && prop === "curl") return hose.joints.slice(1).map((joint, k) => ({ prop: `${joint}.rotate`, by: by * hose.share[k] }));
       if (hose && prop === "stretch")
         return [...hose.joints.slice(1), hose.end].flatMap((joint, k) => ["x", "y"].map((axis, n) => ({ prop: `${joint}.${axis}`, by: by * (hose.points[k + 1][n] - hose.points[k][n]) })));
-      const target = hose && /^(x|y|rotate|scale[XY]?|opacity|travel)$/.test(prop) ? hose.joints[0] : id;
+      const target = hose && /^(x|y|rotate|scale[XY]?|opacity|travel|driven)$/.test(prop) ? hose.joints[0] : id;
       if (this.loan && !prop.includes("#") && prop !== "scale" && !PROPS.includes(prop) && !this.morphNames[this.index.get(target)!].includes(prop)) return [];
       const moves = prop === "scale" ? [{ prop: `${target}.scaleX`, by }, { prop: `${target}.scaleY`, by }] : [{ prop: `${target}.${prop}`, by }];
       for (const m of moves) this.slot(m.prop, path);
       return moves;
     });
+  }
+
+  /** A part and everything it is in. */
+  private lineage(part: number): number[] {
+    return part < 0 ? [] : [part, ...this.lineage(this.parts[part].parent)];
   }
 
   private slot(name: string, path: Path): number {

@@ -109,11 +109,12 @@ public struct ZaniDoc: Decodable, Sendable {
     struct Slot: Decodable, Sendable {
         let part, prop: Int
         let snap: Bool?
-        var isScale: Bool { prop == Prop.scaleX || prop == Prop.scaleY }
+        /// Scales and shares combine across layers by multiplying from 1. Everything else adds from 0.
+        var isFactor: Bool { prop == Prop.scaleX || prop == Prop.scaleY || prop == Prop.driven }
     }
 
     enum Prop {
-        static let x = 0, y = 1, rotate = 2, scaleX = 3, scaleY = 4, opacity = 5, start = 6, end = 7, travel = 8, number = 9, morph = 10
+        static let x = 0, y = 1, rotate = 2, scaleX = 3, scaleY = 4, opacity = 5, start = 6, end = 7, travel = 8, number = 9, driven = 10, morph = 11
     }
 
     struct Key: Decodable, Sendable {
@@ -178,7 +179,10 @@ public struct ZaniDoc: Decodable, Sendable {
     struct Drive: Decodable, Sendable {
         let input: String
         let slot: Int
-        let from, to: [Double]
+        /// The range of the input. Left out when `is` says which one value counts.
+        let from: [Double]?
+        let `is`: Double?
+        let to: [Double]
         let smooth: Double
     }
 

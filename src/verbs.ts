@@ -225,6 +225,17 @@ export const VERBS: Record<string, Verb> = {
       stage.to(`${part}.end`, start, end, 1, ease ?? "inOut");
     },
   },
+  count: {
+    for: 0.9,
+    options: {},
+    needs: ["body"],
+    help: "Brings in what drives set, from the low end of their range to where the app has it: numbers count up, bars grow, rings fill. For a part and everything in it. At 0 until it starts. Takes an ease.",
+    eased: true,
+    run(stage, { ease }, start, end, [part]) {
+      stage.from([`${part}.driven`], start, 0);
+      stage.to(`${part}.driven`, start, end, 1, ease ?? "out");
+    },
+  },
   spin: {
     for: 0.9,
     options: { angle: 360 },
