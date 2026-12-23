@@ -11,11 +11,13 @@ public final class LimberPlayer {
     private static let fadeRate = 6.64
     /// A shorter piece of a line would show as nothing but the dots of its round ends.
     private static let stub = 0.005
+    /// Farther than this in one tick, as a share of the canvas, is not a movement any more.
+    private static let leap = 0.1
 
     public let doc: LimberDoc
     /// Hears the names that motions send as they play.
     public var onEvent: ((String) -> Void)?
-    /// Hears which inputs taps have changed, and what to. A switch is 1 or 0.
+    /// Hears what every tap sets an input to, even if it was that already. A switch is 1 or 0.
     public var onChange: ((String, Double) -> Void)?
     /// Holds still what would move, for people who ask for less motion. Fades, colors and faces still change.
     /// `LimberView` sets it from the system's Reduce Motion setting.
@@ -62,7 +64,8 @@ public final class LimberPlayer {
     private var restY: [Double]
     private var debt = 0.0
 
-    public init(_ doc: LimberDoc) {
+    /// `inputs` are values that hold from the start: everything is where they lead to, with nothing left to play. A switch is 1 or 0.
+    public init(_ doc: LimberDoc, inputs given: [String: Double] = [:]) {
         self.doc = doc
         let count = doc.parts.count
         world = Array(repeating: Matrix(), count: count)
@@ -72,6 +75,7 @@ public final class LimberPlayer {
         restX = Array(repeating: 0, count: count)
         restY = Array(repeating: 0, count: count)
         for input in doc.inputs { inputs[input.id] = input.value }
+        inputs.merge(given) { $1 }
         for i in doc.order {
             let part = doc.parts[i]
             restX[i] = part.x + (part.parent < 0 ? 0 : restX[part.parent])
@@ -86,6 +90,7 @@ public final class LimberPlayer {
             run.before = run.out
             layers.append(run)
         }
+        if !given.isEmpty { layers.indices.forEach(arrive) }
         drives = doc.drives.map { (driveTarget($0), 0) }
         combine()
         solve()
@@ -233,9 +238,7 @@ public final class LimberPlayer {
 
     private func touch(_ input: String, _ value: Double?) {
         if value == nil, doc.inputs.first(where: { $0.id == input })?.type == "trigger" { return fire(input) }
-        let before = inputs[input] ?? 0
-        let now = value ?? (before == 0 ? 1 : 0)
-        guard now != before else { return }
+        let now = value ?? (inputs[input] ?? 0 == 0 ? 1 : 0)
         inputs[input] = now
         onChange?(input, now)
     }
@@ -249,17 +252,34 @@ public final class LimberPlayer {
         let layer = doc.layers[i]
         let state = layer.states[layers[i].state]
         if let exit = (state.on + layer.on).first(where: { fired.contains($0.input) }) { return exit.to }
-        for condition in state.when {
+        if let to = wanted(state) { return to }
+        let duration = state.motion < 0 ? 0 : doc.motions[state.motion].duration
+        return state.then >= 0 && layers[i].time >= duration - 1e-9 ? state.then : nil
+    }
+
+    /// Where the values of the inputs lead from a state.
+    private func wanted(_ state: Doc.State) -> Int? {
+        state.when.first { condition in
             let now = inputs[condition.input] ?? 0
-            let met = switch condition.op {
+            return switch condition.op {
             case "is": now == condition.value
             case "above": now > condition.value
             default: now < condition.value
             }
-            if met { return condition.to }
+        }?.to
+    }
+
+    /// Goes to the end of wherever the inputs lead, unless they leave the first state as it is: then that still has to play.
+    private func arrive(_ i: Int) {
+        let states = doc.layers[i].states
+        for hop in states.indices {
+            guard let next = hop > 0 ? nextState(i) : wanted(states[layers[i].state]) else { break }
+            let motion = states[next].motion
+            layers[i].state = next
+            layers[i].time = motion < 0 || doc.motions[motion].loop ? 0 : doc.motions[motion].duration
         }
-        let duration = state.motion < 0 ? 0 : doc.motions[state.motion].duration
-        return state.then >= 0 && layers[i].time >= duration - 1e-9 ? state.then : nil
+        layers[i].out = pose(layers[i], states[layers[i].state].motion, layers[i].time)
+        layers[i].before = layers[i].out
     }
 
     /// Switches state at once and keeps the difference in position and speed as a
@@ -372,6 +392,8 @@ public final class LimberPlayer {
         var run = jiggles[i]!
         let step = atan2(sin(parentTurn - run.turn), cos(parentTurn - run.turn))
         let perTick = Self.tick * Self.tick
+        // Put somewhere else rather than moved there, so nothing pulled at it on the way.
+        if run.x.count == 2, hypot(x - run.x[1], y - run.y[1]) > max(doc.size[0], doc.size[1]) * Self.leap { (run.x, run.y) = ([], []) }
         if run.x.count == 2 {
             let ax = (x - 2 * run.x[1] + run.x[0]) / perTick
             let ay = (y - 2 * run.y[1] + run.y[0]) / perTick

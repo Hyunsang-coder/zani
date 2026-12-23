@@ -119,7 +119,7 @@ export function borrow(
           then: state.then === undefined || states[state.then] ? state.then : theirs.start,
         };
       }
-      const layer: SourceLayer = { start: mine?.start ?? theirs.start, on: { ...kept(theirs.on), ...mine?.on }, states };
+      const layer: SourceLayer = { start: mine?.start ?? theirs.start, on: { ...kept(theirs.on), ...mine?.on }, when: [...(mine?.when ?? []), ...(theirs.when ?? []).filter((w) => states[w.to])], states };
       layers[id] = layer;
     }
 

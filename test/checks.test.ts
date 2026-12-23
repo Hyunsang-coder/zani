@@ -82,3 +82,18 @@ test("a hand that stays behind a large head is a hint", () => {
   assert.doesNotMatch(raised(90), /out of sight/, "it shows beside the head");
   assert.doesNotMatch(raised(160, parts), /out of sight/, "the arm is in front");
 });
+
+test("what nobody can see is no mistake", () => {
+  const parts = [
+    { id: "torso", shape: { rect: [20, 20, 60, 60] as [number, number, number, number] }, fill: "#336699" },
+    { id: "ear", parent: "torso", pivot: [50, 30] as [number, number], shape: { ellipse: [50, 30, 4, 4] as [number, number, number, number] }, fill: "#336699" },
+  ];
+  assert.equal(moving({ beats: [{ do: "vanish", part: "torso" }] }, { parts, rig: {} }), "", "a parent that shrinks to nothing leaves nobody behind");
+
+  const window = { id: "window", shape: { rect: [20, 20, 60, 60] as [number, number, number, number] } };
+  const van = { id: "van", clip: "window", shape: { rect: [40, 60, 10, 10] as [number, number, number, number] }, fill: "#336699" };
+  const lap = { tracks: { "van.x": [[0, 0], [0.3, 60], [0.5, 60], [0.501, -60], [0.7, -60], [1, 0]] as [number, number][] } };
+  assert.equal(moving(lap, { parts: [window, van], rig: {} }), "", "out on one side and in on the other");
+  assert.match(moving(lap, { parts: [{ ...window, fill: "#ffffff" }, { ...van, clip: undefined }], rig: {} }), /"van" jumps in a single frame/);
+  assert.throws(() => built(box({ parts: [window], rig: {}, motions: {}, layers: {}, taps: {}, inputs: {} })), /nothing is clipped to it/);
+});

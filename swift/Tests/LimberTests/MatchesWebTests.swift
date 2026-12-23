@@ -14,6 +14,7 @@ final class MatchesWebTests: XCTestCase {
     func testTaps() throws { try replay("taps") }
     func testControls() throws { try replay("controls") }
     func testRoutes() throws { try replay("routes") }
+    func testOpened() throws { try replay("opened") }
 
     func testNewerFormatIsRefused() {
         let text = #"{"limber":2,"name":"","size":[1,1],"parts":[],"order":[],"limbs":[],"slots":[],"motions":[],"inputs":[],"layers":[],"drives":[],"taps":[]}"#
@@ -34,6 +35,7 @@ final class MatchesWebTests: XCTestCase {
             let alpha: [Double]
             let outlines: [[[Double]]]
         }
+        let inputs: [String: Double]?
         let steps: [Step]
         let looks: [Look]
         let events: [String]
@@ -42,7 +44,7 @@ final class MatchesWebTests: XCTestCase {
     private func replay(_ name: String) throws {
         let doc = try LimberDoc(contentsOf: fixture("\(name).json"))
         let expected = try JSONDecoder().decode(Expected.self, from: Data(contentsOf: fixture("\(name).expected.json")))
-        let player = LimberPlayer(doc)
+        let player = LimberPlayer(doc, inputs: expected.inputs ?? [:])
         var events: [String] = []
         player.onEvent = { [unowned player] in events.append("\($0) \(player.ticks)") }
         player.onChange = { [unowned player] in events.append("\($0)=\(String(format: "%.1f", $1)) \(player.ticks)") }

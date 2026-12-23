@@ -1,5 +1,5 @@
 import { END, isScale, MORPH, OPACITY, ROTATE, SCALE_X, SCALE_Y, START, TRAVEL, X, Y } from "./doc.ts";
-import type { Doc, Key, Motion } from "./doc.ts";
+import type { Doc, Key, Motion, State } from "./doc.ts";
 import { contains, follow, limbCurve, near, shut, trim } from "./path.ts";
 import type { Contour } from "./path.ts";
 
@@ -14,6 +14,8 @@ const FADE_RATE = 6.64;
 
 /** A shorter piece of a line would show as nothing but the dots of its round ends. */
 const STUB = 0.005;
+/** Farther than this in one tick, as a share of the canvas, is not a movement any more. */
+const LEAP = 0.1;
 
 export function ease(e: number[] | undefined, u: number): number {
   if (!e) return u;
@@ -84,7 +86,7 @@ export class Player {
   ticks = 0;
   /** Hears the names that motions send as they play. */
   onEvent?: (name: string) => void;
-  /** Hears which inputs taps have changed, and what to. A switch is 1 or 0. */
+  /** Hears what every tap sets an input to, even if it was that already. A switch is 1 or 0. */
   onChange?: (input: string, value: number) => void;
   /** Holds still what would move, for people who ask for less motion. Loops stop, the rest skips to its end. Fades, colors and faces still change. */
   reduced = false;
@@ -101,7 +103,8 @@ export class Player {
   private restY: number[] = [];
   private debt = 0;
 
-  constructor(doc: Doc) {
+  /** `inputs` are values that hold from the start: everything is where they lead to, with nothing left to play. */
+  constructor(doc: Doc, inputs: Record<string, number | boolean> = {}) {
     this.doc = doc;
     this.world = new Float64Array(doc.parts.length * 6);
     this.alpha = new Float64Array(doc.parts.length);
@@ -109,6 +112,7 @@ export class Player {
     this.values = doc.slots.map(() => 0);
     this.props = doc.parts.map((p) => [0, 0, 0, 1, 1, 0, 0, 0, 0, ...(p.morphs ?? []).map(() => 0), ...(p.tints ?? []).map(() => 0)]);
     for (const input of doc.inputs) this.inputs.set(input.id, input.value);
+    for (const [input, value] of Object.entries(inputs)) this.set(input, value);
     for (const i of doc.order) {
       const part = doc.parts[i];
       this.restX[i] = part.x + (part.parent < 0 ? 0 : this.restX[part.parent]);
@@ -129,6 +133,7 @@ export class Player {
       run.before = run.out;
       return run;
     });
+    if (Object.keys(inputs).length) doc.layers.forEach((_, i) => this.arrive(i));
     this.drives = doc.drives.map((d) => ({ value: this.driveTarget(d), speed: 0 }));
     this.combine();
     this.solve();
@@ -276,9 +281,7 @@ export class Player {
 
   private touch(input: string, value?: number) {
     if (value === undefined && this.doc.inputs.find((i) => i.id === input)?.type === "trigger") return this.fire(input);
-    const before = this.get(input);
-    const now = value ?? (before ? 0 : 1);
-    if (now === before) return;
+    const now = value ?? (this.get(input) ? 0 : 1);
     this.set(input, now);
     this.onChange?.(input, now);
   }
@@ -294,12 +297,33 @@ export class Player {
     const state = layer.states[run.state];
     for (const { input, to } of state.on) if (this.fired.has(input)) return to;
     for (const { input, to } of layer.on) if (this.fired.has(input)) return to;
-    for (const { input, op, value, to } of state.when) {
-      const now = this.get(input);
-      if (op === "is" ? now === value : op === "above" ? now > value : now < value) return to;
-    }
+    const to = this.wanted(state);
+    if (to >= 0) return to;
     const duration = state.motion < 0 ? 0 : this.doc.motions[state.motion].duration;
     return state.then >= 0 && run.time >= duration - 1e-9 ? state.then : -1;
+  }
+
+  /** Where the values of the inputs lead from a state, or -1. */
+  private wanted(state: State): number {
+    return state.when.find(({ input, op, value }) => {
+      const now = this.get(input);
+      return op === "is" ? now === value : op === "above" ? now > value : now < value;
+    })?.to ?? -1;
+  }
+
+  /** Goes to the end of wherever the inputs lead, unless they leave the first state as it is: then that still has to play. */
+  private arrive(i: number) {
+    const run = this.layers[i];
+    const { states } = this.doc.layers[i];
+    for (let hops = 0; hops < states.length; hops++) {
+      const next = hops ? this.nextState(i) : this.wanted(states[run.state]);
+      if (next < 0) break;
+      const motion: Motion | undefined = this.doc.motions[states[next].motion];
+      run.state = next;
+      run.time = !motion || motion.loop ? 0 : motion.duration;
+    }
+    run.out = this.pose(run, states[run.state].motion, run.time);
+    run.before = run.out;
   }
 
   /**
@@ -418,6 +442,8 @@ export class Player {
   private swing(run: JiggleRun, x: number, y: number, parentTurn: number, ownTurn: number): number {
     const j = this.doc.parts[run.part].jiggle!;
     const step = Math.atan2(Math.sin(parentTurn - run.turn), Math.cos(parentTurn - run.turn));
+    // Put somewhere else rather than moved there, so nothing pulled at it on the way.
+    if (run.x.length === 2 && Math.hypot(x - run.x[1], y - run.y[1]) > Math.max(...this.doc.size) * LEAP) [run.x, run.y] = [[], []];
     if (run.x.length === 2) {
       const ax = (x - 2 * run.x[1] + run.x[0]) / (TICK * TICK);
       const ay = (y - 2 * run.y[1] + run.y[0]) / (TICK * TICK);

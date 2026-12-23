@@ -70,13 +70,13 @@ Comments are allowed. All coordinates are canvas coordinates in the rest pose, y
 | `offset` | Nudges the part and its children without redrawing |
 | `opacity` | 0 to 1. A parent's passes on to its children. To hide a part, use the same property at rest and at the end of its motions: one that starts at opacity 0 and ends at scale 0 flashes up when both fade back |
 | `evenOdd` | `true` cuts holes where a path overlaps itself |
-| `clip` | Shows only what falls inside another part's shape, such as a tongue in a mouth |
+| `clip` | Shows only what falls inside another part's shape, such as a tongue in a mouth. The other part needs no `fill` if it is only there for this. Children don't inherit it, so give it to each |
 | `mirror` | For symmetrical drawings, draw only the left half. `"twin"` adds a second part on the other side: `armL` gets an `armR`. `"join"` adds the other half to the same part, for things that always move together. The mirror stands at `axis`, a field beside `size`; default: the middle |
 | `morphs` | Named alternative shapes. They need the same path commands in the same order as `shape`. For a smooth change, keep the handles on both sides of each smooth point equally long in both |
 | `limb` | An arm or leg: `{"from": [x, y], "to": "footL", "bend": 1, "slack": 0.05}`. Give the part a `stroke` and no shape. It joins a point on its parent to the pivot of another part and bends by itself, with a knee or elbow |
 | `hose` | An arm, leg or tail that bends in a smooth curve instead. See [characters.md](characters.md) |
 | `jiggle` | `true`, or `{"stiffness": 180, "damping": 9, "amount": 0.5, "limit": 30}`. Swings when its parent moves. Put the `pivot` at the root of the ear, leaf or tail and the `tip` at its end |
-| `route` | A line to travel along: `{"path": "M20 80C60 80 90 40 140 20", "turn": true}`, or an `ellipse` to go round. Draw the part where the line starts, facing the way it sets off. `"plane.travel": 1` moves it to the end at a steady share of the length, and `turn` makes it face along the line. Without a `pivot`, it turns around the start. A closed line can be looped, and `travel` can be driven by a number: the dot at the tip of a gauge |
+| `route` | A line to travel along: `{"path": "M20 80C60 80 90 40 140 20", "turn": true}`, or `{"path": {"ellipse": [120, 120, 80, 80]}}` to go round, starting at the top. Draw the part where the line starts, facing the way it sets off. `"plane.travel": 1` moves it to the end at a steady share of the length, and `turn` makes it face along the line. Without a `pivot`, it turns around the start. A closed line can be looped, and `travel` can be driven by a number: the dot at the tip of a gauge |
 | `bones` | Bends the shape along a list of parts instead of moving it rigidly. Each bone needs a `pivot` and a `tip`. A point follows the bone it is nearest to, so what lies between one bone's `tip` and the next one's `pivot` does the stretching. For a leg and foot drawn as one shape, end the leg's bone well above the foot, or the foot gets crushed |
 
 `rig` tells the verbs which part is which: `root`, `body`, `eyes: [...]`, `feet: [...]` and `shadow`. You can leave out any that already have that name (`footL` and `footR` for feet). Fill in `feet`, or `jump` can't level them and `check` can't see them slide.
@@ -87,7 +87,7 @@ Set up a standing character like this: `root` with its pivot on the floor, `body
 
 A motion is a list of beats that play one after another. A beat has a verb (`do`), a `pose`, or both.
 
-- `pose`: values to reach, as `"part.property": value`. Properties are `x`, `y` (distance from rest), `rotate` (degrees, clockwise), `scaleX`, `scaleY`, `scale` (1 is rest), `opacity`, any morph name (0 to 1), `fill` and `stroke` (a color: `"disc.fill": "$done"`), and `start` and `end`, which cut a stroke short (0 is its first point, 1 its last; an ellipse starts at the top and runs clockwise). There is no dash setting: write the dashes as separate `M…L` pieces of one path, and `start` and `end` run along all of them. A part with a `route` also has `travel`: how far along it is, from 0 to 1. Values are measured from rest, not from the previous beat.
+- `pose`: values to reach, as `"part.property": value`. Properties are `x`, `y` (distance from rest), `rotate` (degrees, clockwise), `scaleX`, `scaleY`, `scale` (1 is rest), `opacity`, any morph name (0 to 1), `fill` and `stroke` (a color: `"disc.fill": "$done"`), and `start` and `end`, which cut a stroke short (0 is its first point, 1 its last; an ellipse starts at the top and runs clockwise). There is no dash setting: on a straight line, write the dashes as separate `M…L` pieces of one path, and `start` and `end` run along all of them. On a curve, `clip` the line to a part made of stripes. A part with a `route` also has `travel`: how far along it is, from 0 to 1. Values are measured from rest, not from the previous beat.
 - `*` in a name means both sides: `"arm*.rotate": 20` lifts both arms outwards, because the right side is mirrored.
 - `#` in a name means every number: `"dot#.y": -8` moves `dot1`, `dot2`, `dot3` and so on. With `"stagger": 0.1` on the beat they take turns, 0.1 seconds apart in the order of their numbers, and the next beat waits for the last one. Below 0, the last goes first.
 - `for`: seconds. `at`: start time, to overlap an earlier beat.
@@ -111,7 +111,7 @@ Beside `beats`, a motion can have:
 | `anticipate` | `for` 0.24, `amount` 0.16 | Crouches before a move. Feet stay put |
 | `jump` | `for` 0.56, `height` 80, `amount` 0.12 | Pushes off, flies on a true arc, levels the feet, shrinks the shadow. A `pose` with it is reached at the top |
 | `squash` | `for` 0.09, `amount` 0.22 | Takes a landing or impact |
-| `settle` | `for` 0.55, `times` 1.5 | Brings everything the motion moved back to rest with a wobble. End most reactions with it |
+| `settle` | `for` 0.55, `times` 1.5 | Brings everything the motion changed back to rest with a wobble: colors, opacity and `travel` too. End most reactions with it. What should last, such as a new color, goes in a beat listed after it, with an `at` |
 | `hold` | `for` 0.2 | Waits |
 | `blink` | `for` 0.17, `amount` 0.92 | Closes and opens `rig.eyes` |
 | `breathe` | `for` 2.4, `amount` 0.025, `times` 1 | Swells and relaxes. Loops cleanly |
@@ -129,11 +129,11 @@ Every verb except `jump`, `settle` and `hold` takes `"part": "name"` to act on s
 
 - `inputs`: `"trigger"`, or a starting value (`false`, `0`).
 - `layers` run at the same time and add up, so keep blinking in its own layer and it carries on through a jump. Each has a `start` state and `states`.
-- A state plays a `motion`, moves on to `then` when it ends, and leaves early by `on: {"trigger": "state"}` or `when: [{"input": "happy", "is": true, "to": "smile"}]` (`above` and `below` work for numbers). `on` beside `states` works from any state.
+- A state plays a `motion`, moves on to `then` when it ends, and leaves early by `on: {"trigger": "state"}` or `when: [{"input": "happy", "is": true, "to": "smile"}]` (`above` and `below` work for numbers). `on` and `when` beside `states` work from any state.
 - A motion that has ended holds its last pose until the state changes. A state without a `motion` does nothing but wait.
 - `fade`: seconds to blend into a state, 0.14 by default. Interruptions keep their speed, so nothing pops, and a steady growth that is left at full speed overshoots by itself. But a short fade yanks a character out of the air. Use about 0.3 for reactions that can interrupt a jump or a raised arm. It costs nothing when starting from rest.
-- `drives` is a list beside `layers`. Each lets a number move a property or morph directly: `{"input": "lookX", "move": "face.x", "from": [-1, 1], "to": [-10, 10], "smooth": 0.2}`. Use it for gazes, moods, progress and gauges. The input is held within `from`. Drives on the same property add up, so when the two halves of a -1 to 1 input differ, write one drive from `[-1, 0]` and one from `[0, 1]`. With `#` in `move`, `stagger` is how much further the input has to be for each next part: `{"input": "stars", "move": "full#.scale", "from": [0, 1], "to": [0, 1], "stagger": 1}` fills star 3 between 2 and 3.
-- `taps`: what a tap on a part does. `"body": "poke"` fires a trigger, or flips the input if it is `true` or `false`. `"plus": { "level": 3 }` sets inputs to values, and in `"star#": { "stars": "#" }` every star sets its own number. The app hears about every input a tap has changed (`onChange`), and can set the same input itself. Children count as their parent unless they have their own. The hollow inside a line can't be tapped, nor a part with opacity 0: for a larger target, add a shape filled with `#ffffff00`. Try it with `--play "0.3:@60/40"`, which taps that point.
+- `drives` is a list beside `layers`. Each lets a number move a property or morph directly: `{"input": "lookX", "move": "face.x", "from": [-1, 1], "to": [-10, 10], "smooth": 0.2}`. `smooth` is roughly the seconds it takes to catch up, so a motion that should wait for a ring to close starts with a `hold` that long. Use drives for what can be anywhere in between: gazes, moods, progress and gauges. For a choice between places, such as tabs, use states with a `fade`. The input is held within `from`. Drives on the same property add up, so when the two halves of a -1 to 1 input differ, write one drive from `[-1, 0]` and one from `[0, 1]`. With `#` in `move`, `stagger` is how much further the input has to be for each next part: `{"input": "stars", "move": "full#.scale", "from": [0, 1], "to": [0, 1], "stagger": 1}` fills star 3 between 2 and 3. With `#` in `input` too, each part has its own: `{"input": "day#", "move": "bar#.scaleY", …}` lets `day1` move `bar1`.
+- `taps`: what a tap on a part does. `"body": "poke"` fires a trigger, or flips the input if it is `true` or `false`. `"plus": { "level": 3 }` sets inputs to values, and in `"star#": { "stars": "#" }` every star sets its own number. A trigger can go with the values: `"tab#": { "tab": "#", "tapped": true }`. The app hears what each tap sets (`onChange`), even if it was that already, so a tap on the open tab can scroll to the top. It can set the same input itself. Children count as their parent unless they have their own. The hollow inside a line can't be tapped, nor a part with opacity 0: for a larger target, add a shape filled with `#ffffff00`. Try it with `--play "0.3:@60/40"`, which taps that point.
 
 A switch with two resting states, which can be flipped back at any moment, lets `fade` do the travelling. Each motion is just the place to be:
 
@@ -149,6 +149,8 @@ A switch with two resting states, which can be flipped back at any moment, lets 
   "on":  { "motion": "on", "fade": 0.22, "when": [{ "input": "on", "is": false, "to": "off" }] }
 } } }
 ```
+
+A choice between more than two, such as tabs, puts the conditions beside the states: `"when": [{ "input": "tab", "is": 1, "to": "at1" }, { "input": "tab", "is": 2, "to": "at2" }, …]`, with `"at2": { "motion": "at2", "fade": 0.3 }` and so on. A tap halfway turns the mark round smoothly.
 
 ### Reduced motion
 
@@ -173,8 +175,9 @@ Web:
 ```js
 import { mount } from "limber";
 const dot = mount(canvas, await (await fetch("dot.compiled.json")).json(), {
+  inputs: { on: true },      // what already holds: opens there, with no animation on the way
   onEvent: (name) => { if (name === "land") playThud(); },      // whatever beats `send`
-  onChange: (input, value) => { if (input === "on") save(value === 1); },      // inputs that taps change
+  onChange: (input, value) => { if (input === "on") save(value === 1); },      // what taps set
 });
 dot.fire("poke");
 dot.set("lookX", 0.5);
@@ -185,7 +188,7 @@ SwiftUI:
 
 ```swift
 import Limber
-@State private var dot = LimberPlayer(try! LimberDoc(contentsOf: url))   // url of dot.compiled.json
+@State private var dot = LimberPlayer(try! LimberDoc(contentsOf: url), inputs: ["on": 1])   // url of dot.compiled.json
 LimberView(dot)
 dot.fire("poke")
 dot.onEvent = { name in if name == "land" { playThud() } }

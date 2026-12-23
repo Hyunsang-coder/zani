@@ -15,7 +15,9 @@ export interface Mounted {
 export interface MountOptions {
   /** Hears the names that motions send as they play. */
   onEvent?: (name: string) => void;
-  /** Hears which inputs taps have changed, and what to. A switch is 1 or 0. */
+  /** Values that hold from the start, such as the tab that is open. Everything is where they lead to, with nothing left to play. */
+  inputs?: Record<string, number | boolean>;
+  /** Hears what every tap sets an input to, even if it was that already. A switch is 1 or 0. */
   onChange?: (input: string, value: number) => void;
 }
 
@@ -25,7 +27,7 @@ export interface MountOptions {
  */
 export function mount(canvas: HTMLCanvasElement, doc: Doc, options: MountOptions = {}): Mounted {
   const ctx = canvas.getContext("2d")!;
-  const player = new Player(doc);
+  const player = new Player(doc, options.inputs);
   player.onEvent = options.onEvent;
   player.onChange = options.onChange;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");

@@ -132,7 +132,21 @@ const routes = built({
   drives: [{ input: "level", move: "head.travel", from: [0, 1], to: [0, 1] }],
 });
 
-const cases: { name: string; doc: Doc; steps: Step[] }[] = [
+/** Opened on the third tab, and later sent across at once with something hanging on. */
+const opened = built({
+  limber: 1, name: "Opened", size: [160, 60],
+  parts: [
+    { id: "mark", shape: { rect: [6, 6, 40, 30, 8] }, fill: "#2747c9" },
+    { id: "tag", parent: "mark", pivot: [26, 30], tip: [26, 52], shape: { rect: [23, 30, 6, 22, 3] }, fill: "#e08a00", jiggle: true },
+    { id: "bar", shape: { rect: [10, 54, 140, 4] }, pivot: [10, 56], fill: "#1f8f55" },
+  ],
+  inputs: { tab: 1, level: 0 },
+  motions: { at1: { tracks: { "mark.x": [[0, 0]] } }, at2: { tracks: { "mark.x": [[0, 52]] } }, at3: { beats: [{ pose: { "mark.x": 104 }, for: 0.4, send: "third" }] } },
+  layers: { mark: { start: "at1", when: [1, 2, 3].map((is) => ({ input: "tab", is, to: `at${is}` })), states: { at1: { motion: "at1", fade: 0 }, at2: { motion: "at2", fade: 0.3 }, at3: { motion: "at3", fade: 0.3 } } } },
+  drives: [{ input: "level", move: "bar.scaleX", from: [0, 1], to: [0, 1], smooth: 0.4 }],
+});
+
+const cases: { name: string; doc: Doc; inputs?: Record<string, number>; steps: Step[] }[] = [
   {
     name: "gami", doc: load(gamiText).doc!,
     steps: [
@@ -175,14 +189,18 @@ const cases: { name: string; doc: Doc; steps: Step[] }[] = [
     name: "routes", doc: routes,
     steps: [[7, "look"], [20, "fire", "go"], [21, "set", "level", 0.6], [48, "look"], [80, "look"], [104, "look"], [112, "fire", "back"], [120, "look"], [200, "look"], [210, "fire", "go"], [230, "reduce"], [240, "look"]],
   },
+  {
+    name: "opened", doc: opened, inputs: { tab: 3, level: 0.7 },
+    steps: [[0, "look"], [20, "look"], [21, "set", "tab", 2], [34, "look"], [60, "set", "tab", 1], [64, "look"], [90, "set", "tab", 3], [120, "look"]],
+  },
 ];
 
 const round = (v: number) => Number(v.toFixed(4)) + 0;
 
 export function makeFixtures(): Map<string, string | Buffer> {
   const files = new Map<string, string | Buffer>();
-  for (const { name, doc, steps } of cases) {
-    const player = new Player(doc);
+  for (const { name, doc, inputs, steps } of cases) {
+    const player = new Player(doc, inputs);
     const looks: object[] = [];
     const events: string[] = [];
     player.onEvent = (event) => events.push(`${event} ${player.ticks}`);
@@ -204,7 +222,7 @@ export function makeFixtures(): Map<string, string | Buffer> {
       }
     }
     files.set(`${name}.json`, JSON.stringify(doc));
-    files.set(`${name}.expected.json`, JSON.stringify({ steps: steps.map(([tick, action, argument, value]) => ({ tick, action, name: typeof argument === "string" ? argument : undefined, at: Array.isArray(argument) ? argument : undefined, value })), looks, events }));
+    files.set(`${name}.expected.json`, JSON.stringify({ inputs, steps: steps.map(([tick, action, argument, value]) => ({ tick, action, name: typeof argument === "string" ? argument : undefined, at: Array.isArray(argument) ? argument : undefined, value })), looks, events }));
   }
   return files;
 }

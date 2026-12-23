@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { Doc } from "../src/doc.ts";
 import { load } from "../src/file.ts";
 import { Player, TICK, ease } from "../src/player.ts";
+import type { Source } from "../src/source.ts";
 import { EASES } from "../src/verbs.ts";
 import { box, built, gamiText } from "./helpers.ts";
 
@@ -57,7 +58,7 @@ test("a line can be tapped, and a clipped part only where it shows", () => {
   assert.deepEqual([at(50, 50), at(150, 50), at(100, 165), at(100, 170)], ["patch", "page", "cord", "page"]);
 });
 
-test("a tap flips a switch or sets a value, and the app hears about it once", () => {
+test("a tap flips a switch or sets a value, and the app hears about every one", () => {
   const source = box({
     parts: [
       { id: "lamp", shape: { ellipse: [20, 20, 10, 10] }, fill: "#c5cad6" },
@@ -73,12 +74,62 @@ test("a tap flips a switch or sets a value, and the app hears about it once", ()
   assert.ok(player.tap(20, 20));
   assert.ok(player.tap(20, 20));
   assert.ok(player.tap(50, 20));
-  assert.ok(player.tap(50, 20), "a tap that changes nothing still landed");
+  assert.ok(player.tap(50, 20));
   player.set("stars", 1);
-  assert.deepEqual(heard, ["on 1", "on 0", "stars 3", "on 1"]);
+  assert.deepEqual(heard, ["on 1", "on 0", "stars 3", "on 1", "stars 3", "on 1"], "also when it stays the same, but not what the app sets");
+  assert.deepEqual(built({ ...source, taps: { star: { stars: 3, poke: true } } }).taps, [[1, "stars", 3], [1, "poke"]]);
   assert.throws(() => built({ ...source, taps: { star: "stars" } }), /"stars" is a number, so say which one: \{"stars": 1\}/);
   assert.throws(() => built({ ...source, taps: { star: { stars: true } } }), /must be a number/);
   assert.throws(() => built({ ...source, taps: { star: { poke: 1 } } }), /is a trigger and has no value/);
+});
+
+/** Three tabs, and a mark that wags its tail on its way to the chosen one. */
+const tabs = (extra: Partial<Source> = {}) => box({
+  parts: [
+    { id: "mark", shape: { ellipse: [20, 20, 5, 5] }, fill: "#336699" },
+    { id: "tail", parent: "mark", pivot: [20, 20], tip: [20, 40], shape: { rect: [19, 20, 2, 20] }, fill: "#336699", jiggle: { damping: 2, limit: 40 } },
+    { id: "bar1", shape: { rect: [10, 60, 10, 40] }, pivot: [15, 100], fill: "#336699" },
+    { id: "bar2", shape: { rect: [30, 60, 10, 40] }, pivot: [35, 100], fill: "#336699" },
+  ],
+  rig: {}, inputs: { tab: 1, day1: 0, day2: 0 },
+  motions: { at1: { tracks: { "mark.x": [[0, 0]] } }, at2: { beats: [{ pose: { "mark.x": 40 }, for: 0.3, send: "two" }] }, at3: { tracks: { "mark.x": [[0, 80]] } } },
+  layers: { main: { start: "at1", when: [1, 2, 3].map((is) => ({ input: "tab", is, to: `at${is}` })), states: { at1: { motion: "at1", fade: 0 }, at2: { motion: "at2" }, at3: { motion: "at3", fade: 0 } } } },
+  drives: [{ input: "day#", move: "bar#.scaleY", from: [0, 1], to: [0, 1], smooth: 0.3 }],
+  ...extra,
+});
+
+test("conditions beside the states work from all of them, and numbered parts can have an input each", () => {
+  const doc = built(tabs());
+  assert.deepEqual(doc.layers[0].states.map((s) => s.when.map((w) => w.to)), [[1, 2], [0, 2], [0, 1]]);
+  assert.deepEqual(doc.drives.map((d) => [d.input, doc.parts[doc.slots[d.slot].part].id]), [["day1", "bar1"], ["day2", "bar2"]]);
+  assert.throws(() => built(tabs({ inputs: { tab: 1, day1: 0 } })), /no input called "day2"/);
+  assert.throws(() => built(tabs({ drives: [{ input: "day#", move: "bar1.scaleY", from: [0, 1], to: [0, 1] }] })), /"move" needs a "#" too/);
+});
+
+test("opening with values goes straight to where they lead", () => {
+  const doc = built(tabs());
+  const player = new Player(doc, { tab: 2, day1: 1 });
+  const sent: string[] = [];
+  player.onEvent = (name) => sent.push(name);
+  const look = () => [player.states[0], player.world[4], player.world[2 * 6 + 3], player.world[3 * 6 + 3]].map((v) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v));
+  const opened = look();
+  assert.deepEqual(opened, ["at2", 60, 1, 0]);
+  for (let k = 0; k < 60; k++) player.step();
+  assert.deepEqual([look(), sent], [opened, []]);
+  player.set("tab", 1);
+  player.step();
+  assert.equal(player.states[0], "at1");
+});
+
+test("what is put somewhere else at once doesn't yank what hangs on it", () => {
+  const player = new Player(built(tabs()));
+  const lean = () => Math.abs(Math.atan2(player.world[6 + 1], player.world[6]));
+  for (let k = 0; k < 30; k++) player.step();
+  player.set("tab", 3);
+  for (let k = 0; k < 60; k++) {
+    player.step();
+    assert.ok(lean() < 0.01, `leans ${lean()}`);
+  }
 });
 
 test("a part travels along its route, facing the way it goes", () => {

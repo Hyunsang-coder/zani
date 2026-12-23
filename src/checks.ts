@@ -93,13 +93,26 @@ function watch(player: Player, seconds: number, events: Event[] = []): Watched {
     run.times.push(time);
     run.world.push(player.world.slice());
     run.stretch.push([...player.stretch]);
-    const shown = player.doc.parts.map((part, i) => !!part.paths && player.alpha[i] > 0.01 && (!!part.fill || player.trimmed(i)?.length !== 0));
+    const shown = player.doc.parts.map((_, i) => isShown(player, i));
     run.shown.push(shown);
     if (!events.length) run.outlines.push(shown.map((s, i) => (s ? player.outline(i) : [])));
     while (queue.length && queue[0][0] <= time + 1e-9) player.fire(queue.shift()![1]);
     for (let k = 0; k < STEP; k++) player.step();
   }
   return run;
+}
+
+/** Whether anything of a part is drawn: it may be clear, cut short, shrunk to nothing, only there to clip to, or outside what it is clipped to. */
+function isShown(player: Player, i: number): boolean {
+  const { paths, fill, stroke, clip } = player.doc.parts[i];
+  if (!paths || !(fill || stroke) || player.alpha[i] <= 0.01) return false;
+  const [a, b, c, d] = player.world.subarray(i * 6, i * 6 + 4);
+  if (Math.abs(a * d - b * c) < 1e-6 || (!fill && player.trimmed(i)?.length === 0)) return false;
+  if (clip === undefined) return true;
+  const [own, window] = [bounds(player.outline(i)), bounds(player.outline(clip))];
+  const pen = player.strokeWidth(i) / 2;
+  const [w, h] = player.doc.size;
+  return own.minX - pen < Math.min(window.maxX, w) && own.maxX + pen > Math.max(window.minX, 0) && own.minY - pen < Math.min(window.maxY, h) && own.maxY + pen > Math.max(window.minY, 0);
 }
 
 function fastest(run: Watched, part: number): { speed: number; time: number } {

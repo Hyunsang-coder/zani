@@ -148,8 +148,10 @@ export interface SourceState {
   /** Seconds to blend in. */
   fade?: number;
   on?: Record<string, string>;
-  when?: { input: string; is?: number | boolean; above?: number; below?: number; to: string }[];
+  when?: SourceCondition[];
 }
+
+export type SourceCondition = { input: string; is?: number | boolean; above?: number; below?: number; to: string };
 
 export interface SourceLayer {
   /** Both can be left to a borrowed layer with the same name. */
@@ -157,9 +159,12 @@ export interface SourceLayer {
   states?: Record<string, SourceState>;
   /** Triggers that work from any state. */
   on?: Record<string, string>;
+  /** Conditions that work from any state but the one they lead to. */
+  when?: SourceCondition[];
 }
 
 export interface SourceDrive {
+  /** "day#" gives each part that `move` names the input with its own number. */
   input: string;
   move: string;
   from: Vec;
@@ -169,7 +174,7 @@ export interface SourceDrive {
   stagger?: number;
 }
 
-/** A trigger to fire or a true/false input to flip, or the values to give to inputs: {"open": true}. "#" is the part's own number. */
+/** A trigger to fire or a true/false input to flip, or the values to give to inputs: {"open": true}, where true fires a trigger. "#" is the part's own number. */
 export type SourceTap = string | Record<string, number | boolean | "#">;
 
 export type Path = (string | number)[];

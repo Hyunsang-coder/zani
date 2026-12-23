@@ -5,7 +5,7 @@ import type { Line, Loan } from "./moves.ts";
 import { along, bounds, contains, ellipse, join, limbCurve, measure, parsePath, rect, reflect, shut, subdivide } from "./path.ts";
 import type { Contour } from "./path.ts";
 import { TICK, sample } from "./player.ts";
-import type { Along, Beat, Path, Pose, Problem, Rig, Shape, Source, SourceEase, SourcePaint, SourcePart, SourceTap, Vec } from "./source.ts";
+import type { Along, Beat, Path, Pose, Problem, Rig, Shape, Source, SourceCondition, SourceEase, SourcePaint, SourcePart, SourceTap, Vec } from "./source.ts";
 import { EASES, VERBS, numbered, resolveEase } from "./verbs.ts";
 import type { Stage } from "./verbs.ts";
 
@@ -30,7 +30,7 @@ const FIELDS = {
   rig: "root body eyes feet shadow",
   motion: "loop alternate duration look lag stagger beats tracks essential needs",
   beat: "do pose at for ease lag stagger part amount height angle times look send",
-  layer: "start states on",
+  layer: "start states on when",
   state: "motion then fade on when",
   when: "input is above below to",
   drive: "input move from to smooth stagger",
@@ -142,7 +142,9 @@ class Compiler {
     const drives = (src.drives ?? []).flatMap((d, i) => {
       const path = ["drives", i];
       this.fields(d, path, "drive");
-      this.input(d.input, [...path, "input"], "number");
+      const own = String(d.input).endsWith("#");
+      if (own && !/^[^.]*#\./.test(String(d.move))) this.stop([...path, "input"], `"${d.input}" takes the number of the part that moves, so "move" needs a "#" too, such as "bar#.scaleY"`);
+      if (!own) this.input(d.input, [...path, "input"], "number");
       if (!isVec(d.from) || d.from[0] === d.from[1]) this.stop([...path, "from"], "must be two different numbers: the input range");
       const move = String(d.move);
       const row = this.row([move]);
@@ -150,7 +152,9 @@ class Compiler {
       const drive = (prop: string, to: Vec) => {
         const base = this.base(prop);
         const later = wait(row, prop.split(".")[0], d.stagger);
-        return { input: d.input, slot: this.slot(prop, [...path, "move"]), from: d.from.map((v) => round(v + later, 5)) as Vec, to: [to[0] - base, to[1] - base] as Vec, smooth: d.smooth ?? 0.2 };
+        const input = own ? d.input.slice(0, -1) + parseInt(prop.slice(move.indexOf("#"))) : d.input;
+        if (own) this.input(input, [...path, "input"], "number");
+        return { input, slot: this.slot(prop, [...path, "move"]), from: d.from.map((v) => round(v + later, 5)) as Vec, to: [to[0] - base, to[1] - base] as Vec, smooth: d.smooth ?? 0.2 };
       };
       if (isColorProp(move)) {
         if (!Array.isArray(d.to) || d.to.length !== 2) this.stop([...path, "to"], "must be two colors");
@@ -446,7 +450,7 @@ class Compiler {
     }
     if (part.fill && isAlong(part.shape) && part.shape.width === undefined) this.error(path, `"${part.id}" has a fill but no width, so it is only a line. Give the ${part.hose ? "hose" : "shape"} a "width"`);
     if (part.bones && !contours) this.error([...path, "bones"], "only a part with a shape can bend along bones");
-    if (contours && !part.fill && !part.stroke) this.error(path, `"${part.id}" has a shape but no fill or stroke, so it would be invisible`);
+    if (contours && !part.fill && !part.stroke && !this.sources.some((p) => p.clip === part.id)) this.error(path, `"${part.id}" has a shape but no fill or stroke, and nothing is clipped to it, so it would be invisible`);
     if (!out.paths && !contours && (part.fill || part.stroke)) this.error(path, `"${part.id}" has a fill or stroke but no shape`);
     if (!contours && part.morphs) this.error([...path, "morphs"], "only a part with a shape can morph");
 
@@ -1035,12 +1039,26 @@ class Compiler {
         this.input(input, [...at, input], "trigger");
         return { input, to: state(to, [...at, input]) };
       });
+    const conditions = (list: SourceCondition[] | undefined, at: Path) =>
+      (list ?? []).map((w, i): Condition => {
+        const here = [...at, "when", i];
+        this.fields(w, here, "when");
+        this.input(w.input, [...here, "input"]);
+        const op = (["is", "above", "below"] as const).filter((k) => w[k] !== undefined);
+        if (op.length !== 1) this.stop(here, 'needs exactly one of "is", "above" or "below"');
+        return { input: w.input, op: op[0], value: Number(w[op[0]]), to: state(w.to, [...here, "to"]) };
+      });
+    const always = conditions(layer.when, path);
+    always.forEach(({ to }, i) => {
+      const { then } = states[names[to]];
+      if (then !== undefined) this.warn([...path, "when", i], `"${names[to]}" moves on to "${then}" by itself, and this brings it straight back for as long as it holds. Leave out the "then", or use a trigger`);
+    });
     const motions = Object.keys(this.src.motions ?? {});
     return {
       id,
       start: state(start, [...path, "start"]),
       on: on(layer.on, [...path, "on"]),
-      states: names.map((name) => {
+      states: names.map((name, index) => {
         const s = states[name];
         const at = [...path, "states", name];
         this.fields(s, at, "state");
@@ -1053,14 +1071,7 @@ class Compiler {
           then: s.then === undefined ? -1 : state(s.then, [...at, "then"]),
           fade: s.fade ?? DEFAULT_FADE,
           on: on(s.on, [...at, "on"]),
-          when: (s.when ?? []).map((w, i): Condition => {
-            const here = [...at, "when", i];
-            this.fields(w, here, "when");
-            this.input(w.input, [...here, "input"]);
-            const op = (["is", "above", "below"] as const).filter((k) => w[k] !== undefined);
-            if (op.length !== 1) this.stop(here, 'needs exactly one of "is", "above" or "below"');
-            return { input: w.input, op: op[0], value: Number(w[op[0]]), to: state(w.to, [...here, "to"]) };
-          }),
+          when: [...conditions(s.when, at), ...always.filter((w) => w.to !== index)],
         };
       }),
     };
@@ -1079,7 +1090,10 @@ class Compiler {
       if (given === "#" && own === undefined) this.stop(at, `"#" is a part's own number, so it needs a name that ends in #, such as "star#"`);
       const value = given === "#" ? own : given;
       this.input(name, at);
-      if (inputs[name] === "trigger") this.stop(at, `"${name}" is a trigger and has no value. Write only its name: "${path[1]}": "${name}"`);
+      if (inputs[name] === "trigger") {
+        if (given !== true) this.stop(at, `"${name}" is a trigger and has no value. To fire it together with the others, write "${name}": true`);
+        return [part, name];
+      }
       if (typeof value !== typeof inputs[name]) this.stop(at, `must be ${typeof inputs[name] === "number" ? "a number" : "true or false"}, like "${name}" itself`);
       return [part, name, Number(value)];
     });
