@@ -77,7 +77,7 @@ export function borrow(
   (src.use ?? []).forEach((entry, index) => {
     const { from, only, scale } = typeof entry === "string" ? { from: entry, only: undefined, scale: undefined } : entry;
     const lib = libraries[from];
-    if (!lib) fail(index, `can't find moves called "${from}". \`motion-engine moves\` lists the built-in ones, and a file is written "./name.json"`);
+    if (!lib) fail(index, `can't find moves called "${from}". \`zani moves\` lists the built-in ones, and a file is written "./name.json"`);
     const [root, head] = ["root", "head"].map((id) => lib.parts?.find((p) => p.id === id)?.pivot?.[1]);
     const size = (scale ?? 1) * (stature !== undefined && root !== undefined && head !== undefined ? stature / (root - head) : src.size[1] / lib.size[1]);
     const both = (id: string): [Line, Line] | undefined => {

@@ -1,7 +1,7 @@
 import CoreGraphics
 import ImageIO
 import XCTest
-@testable import MotionEngine
+@testable import Zani
 
 /// Replays what the web player recorded and requires the same outlines and nearly the same pixels.
 final class MatchesWebTests: XCTestCase {
@@ -18,7 +18,7 @@ final class MatchesWebTests: XCTestCase {
 
     func testNewerFormatIsRefused() {
         let text = #"{"format":2,"name":"","size":[1,1],"parts":[],"order":[],"limbs":[],"slots":[],"motions":[],"inputs":[],"layers":[],"drives":[],"taps":[]}"#
-        XCTAssertThrowsError(try MotionEngineDoc(data: Data(text.utf8)))
+        XCTAssertThrowsError(try ZaniDoc(data: Data(text.utf8)))
     }
 
     private struct Expected: Decodable {
@@ -42,9 +42,9 @@ final class MatchesWebTests: XCTestCase {
     }
 
     private func replay(_ name: String) throws {
-        let doc = try MotionEngineDoc(contentsOf: fixture("\(name).json"))
+        let doc = try ZaniDoc(contentsOf: fixture("\(name).json"))
         let expected = try JSONDecoder().decode(Expected.self, from: Data(contentsOf: fixture("\(name).expected.json")))
-        let player = MotionEnginePlayer(doc, inputs: expected.inputs ?? [:])
+        let player = ZaniPlayer(doc, inputs: expected.inputs ?? [:])
         var events: [String] = []
         player.onEvent = { [unowned player] in events.append("\($0) \(player.ticks)") }
         player.onChange = { [unowned player] in events.append("\($0)=\(String(format: "%.1f", $1)) \(player.ticks)") }
@@ -62,7 +62,7 @@ final class MatchesWebTests: XCTestCase {
         XCTAssertEqual(events, expected.events, name)
     }
 
-    private func compare(_ player: MotionEnginePlayer, _ look: Expected.Look, _ name: String) throws {
+    private func compare(_ player: ZaniPlayer, _ look: Expected.Look, _ name: String) throws {
         let place = "\(name) at tick \(look.tick)"
         XCTAssertEqual(player.states, look.states, place)
         var worst = 0.0

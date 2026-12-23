@@ -2,13 +2,13 @@ import SwiftUI
 
 /// Plays an animation at the display's frame rate, scaled to fit, and lets
 /// touches on its parts do what the file says.
-public struct MotionEngineView: View {
-    private let player: MotionEnginePlayer
+public struct ZaniView: View {
+    private let player: ZaniPlayer
     @State private var clock = Clock()
     @State private var pressed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(_ player: MotionEnginePlayer) {
+    public init(_ player: ZaniPlayer) {
         self.player = player
     }
 

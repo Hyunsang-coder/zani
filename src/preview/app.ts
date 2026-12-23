@@ -507,7 +507,7 @@ function renderPanel() {
 }
 
 function render() {
-  document.title = `${source.name}, Motion Engine preview`;
+  document.title = `${source.name}, Zani preview`;
   $("#name").textContent = source.name;
   $<HTMLButtonElement>("#undo").disabled = !remote.canUndo;
   // A motion keeps its place in the row when it gets a copy of its own.

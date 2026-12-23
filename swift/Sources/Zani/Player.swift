@@ -3,9 +3,9 @@ import Foundation
 
 /// Runs a compiled animation. Mirrors `src/player.ts` step for step, so the same
 /// inputs at the same ticks give the same picture. Use it from one thread.
-public final class MotionEnginePlayer {
-    typealias Doc = MotionEngineDoc
-    typealias Prop = MotionEngineDoc.Prop
+public final class ZaniPlayer {
+    typealias Doc = ZaniDoc
+    typealias Prop = ZaniDoc.Prop
 
     static let tick = 1.0 / 120
     private static let fadeRate = 6.64
@@ -14,13 +14,13 @@ public final class MotionEnginePlayer {
     /// Farther than this in one tick, as a share of the canvas, is not a movement any more.
     private static let leap = 0.1
 
-    public let doc: MotionEngineDoc
+    public let doc: ZaniDoc
     /// Hears the names that motions send as they play.
     public var onEvent: ((String) -> Void)?
     /// Hears what every tap sets an input to, even if it was that already. A switch is 1 or 0.
     public var onChange: ((String, Double) -> Void)?
     /// Holds still what would move, for people who ask for less motion. Fades, colors and faces still change.
-    /// `MotionEngineView` sets it from the system's Reduce Motion setting.
+    /// `ZaniView` sets it from the system's Reduce Motion setting.
     public var reduced = false
     /// x' = ax + cy + tx, y' = bx + dy + ty.
     struct Matrix {
@@ -65,7 +65,7 @@ public final class MotionEnginePlayer {
     private var debt = 0.0
 
     /// `inputs` are values that hold from the start: everything is where they lead to, with nothing left to play. A switch is 1 or 0.
-    public init(_ doc: MotionEngineDoc, inputs given: [String: Double] = [:]) {
+    public init(_ doc: ZaniDoc, inputs given: [String: Double] = [:]) {
         self.doc = doc
         let count = doc.parts.count
         world = Array(repeating: Matrix(), count: count)
@@ -203,7 +203,7 @@ public final class MotionEnginePlayer {
     }
 
     /// How far a fill or stroke has moved towards each of its tints.
-    func tints(_ i: Int, of kind: String) -> [(color: MotionEngineDoc.RGBA, weight: Double)] {
+    func tints(_ i: Int, of kind: String) -> [(color: ZaniDoc.RGBA, weight: Double)] {
         let part = doc.parts[i]
         let first = Prop.morph + (part.morphs?.count ?? 0)
         return (part.tints ?? []).enumerated().compactMap { k, tint in
@@ -430,7 +430,7 @@ func ease(_ e: [Double]?, _ u: Double) -> Double {
     return bezier(e[1], e[3], (lo + hi) / 2)
 }
 
-private func sample(_ keys: [MotionEngineDoc.Key], _ t: Double) -> Double {
+private func sample(_ keys: [ZaniDoc.Key], _ t: Double) -> Double {
     if t <= keys[0].t { return keys[0].v }
     for i in keys.indices.dropFirst() where t < keys[i].t {
         let (a, b) = (keys[i - 1], keys[i])
@@ -440,7 +440,7 @@ private func sample(_ keys: [MotionEngineDoc.Key], _ t: Double) -> Double {
 }
 
 /// Where a route has led to after a share `t` of the way: how far across, down, and round in degrees. Past an open end it goes straight on.
-private func follow(_ route: MotionEngineDoc.Route, _ t: Double) -> (Double, Double, Double) {
+private func follow(_ route: ZaniDoc.Route, _ t: Double) -> (Double, Double, Double) {
     let points = route.points
     let last = points.count / 2 - 2
     let steps = (route.closed ? t - t.rounded(.down) : t) * Double(last + 1)

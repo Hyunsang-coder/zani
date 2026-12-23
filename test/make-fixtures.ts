@@ -227,7 +227,7 @@ export function makeFixtures(): Map<string, string | Buffer> {
   return files;
 }
 
-export const fixtureFolder = fileURLToPath(new URL("../swift/Tests/MotionEngineTests/Fixtures/", import.meta.url));
+export const fixtureFolder = fileURLToPath(new URL("../swift/Tests/ZaniTests/Fixtures/", import.meta.url));
 
 /** What both example apps play. */
 export const compiledExample = fileURLToPath(new URL("../examples/gami/gami.compiled.json", import.meta.url));

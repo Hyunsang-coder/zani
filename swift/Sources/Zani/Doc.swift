@@ -1,7 +1,7 @@
 import Foundation
 
 /// A compiled animation. Mirrors `src/doc.ts`, so change both together.
-public struct MotionEngineDoc: Decodable, Sendable {
+public struct ZaniDoc: Decodable, Sendable {
     public let name: String
     public let size: [Double]
     let format: Int
@@ -16,7 +16,7 @@ public struct MotionEngineDoc: Decodable, Sendable {
     let taps: [Tap]
 
     public init(data: Data) throws {
-        self = try JSONDecoder().decode(MotionEngineDoc.self, from: data)
+        self = try JSONDecoder().decode(ZaniDoc.self, from: data)
         guard format == 1 else {
             throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "This player reads format 1, but the file is format \(format)"))
         }

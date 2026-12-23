@@ -1,6 +1,6 @@
 /**
  * The compiled document that players read. `compile.ts` writes it and
- * `swift/Sources/MotionEngine/Doc.swift` mirrors it, so change both together.
+ * `swift/Sources/Zani/Doc.swift` mirrors it, so change both together.
  */
 export interface Doc {
   format: 1;

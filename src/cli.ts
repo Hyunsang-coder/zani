@@ -14,13 +14,13 @@ import { solo } from "./player.ts";
 import { serve } from "./preview/server.ts";
 import { VERBS } from "./verbs.ts";
 
-const HELP = `motion-engine: character animation that agents can write, see and fix
+const HELP = `zani: character animation that agents can write, see and fix
 
-  motion-engine art <file> [--for biped|pet]             See what in a drawing will get in the way of moving it
-  motion-engine import <art.svg> [-o file.motion.json]   Turn an SVG into parts, and say the same
-  motion-engine rig <file> --for biped|pet               Give a drawing whose pieces are named its joints, so that it can move at once
-  motion-engine check <file> [--json]                    Validate, then play every motion looking for mistakes
-  motion-engine film <file> [options] [-o film.png]      Draw frames of the motion into one image
+  zani art <file> [--for biped|pet]             See what in a drawing will get in the way of moving it
+  zani import <art.svg> [-o file.motion.json]   Turn an SVG into parts, and say the same
+  zani rig <file> --for biped|pet               Give a drawing whose pieces are named its joints, so that it can move at once
+  zani check <file> [--json]                    Validate, then play every motion looking for mistakes
+  zani film <file> [options] [-o film.png]      Draw frames of the motion into one image
       --motion <name>        Play one motion alone. Default: the live state machine
       --play "0.3:poke,1:lookX=0.8"   Fire triggers and set inputs at given times. "0.3:@60/40" taps that point
       --from, --to <seconds>    Default: the whole motion, or 2 seconds
@@ -29,11 +29,11 @@ const HELP = `motion-engine: character animation that agents can write, see and 
       --width <px>           Width of one frame. Default 240
       --reduced              Show what people who ask for reduced motion get
       --rest                 Show the drawing at rest, without any motion
-  motion-engine preview <file> [--port 4810]             Open a page to play, tweak and comment
-  motion-engine notes <file> [--done <id>]               Read people's comments, or mark one as dealt with
-  motion-engine build <file> [-o file.json]              Compile for the web and Swift players
-  motion-engine verbs                                    List the motion verbs
-  motion-engine moves [name] [motion]                    List the moves a character can borrow, what one set brings, or one motion in full
+  zani preview <file> [--port 4810]             Open a page to play, tweak and comment
+  zani notes <file> [--done <id>]               Read people's comments, or mark one as dealt with
+  zani build <file> [-o file.json]              Compile for the web and Swift players
+  zani verbs                                    List the motion verbs
+  zani moves [name] [motion]                    List the moves a character can borrow, what one set brings, or one motion in full
       --fit fox.motion.json  Write that motion in this character's own sizes, to copy into its file and change`;
 
 // Bad flags and unreadable files are the caller's to fix, so say what's wrong without a stack trace.
@@ -117,7 +117,7 @@ if (values.help || !command) {
 } else if (!["art", "import", "rig", "check", "film", "preview", "notes", "build"].includes(command)) {
   fail(`Unknown command "${command}".\n\n${HELP}`);
 } else if (!file) {
-  fail(`motion-engine ${command} needs a file.`);
+  fail(`zani ${command} needs a file.`);
 } else if (command === "art" || command === "import") {
   const text = readFileSync(file, "utf8");
   const isSvg = /<svg[\s>]/.test(text);
@@ -131,7 +131,7 @@ if (values.help || !command) {
   if (command === "import") writeFileSync(out, source, { flag: "wx" });
   for (const w of warnings) console.log(`warning: ${w}`);
   for (const a of advice) console.log(`art: ${a}`);
-  if (command === "import") console.log(`Wrote ${out}. Next: name the parts. For a person or an animal, let motion-engine rig do the rest. For anything else, set parents and pivots, then add motions.`);
+  if (command === "import") console.log(`Wrote ${out}. Next: name the parts. For a person or an animal, let zani rig do the rest. For anything else, set parents and pivots, then add motions.`);
   else {
     if (!art.doc) print(art);
     else if (!warnings.length && !advice.length) console.log("Nothing in the drawing stands in the way.");
@@ -155,7 +155,7 @@ if (values.help || !command) {
   }
   writeFileSync(out, rigged.source, { flag: isSvg || values.out ? "wx" : "w" });
   for (const note of rigged.notes) console.log(`note: ${note}`);
-  console.log(`Wrote ${out}. It can already move. Next: motion-engine check, then film each motion and put right what looks wrong.`);
+  console.log(`Wrote ${out}. It can already move. Next: zani check, then film each motion and put right what looks wrong.`);
 } else if (command === "check") {
   const loaded = load(readFileSync(file, "utf8"), true, file);
   if (values.json) console.log(JSON.stringify(loaded.problems, null, 2));
@@ -164,7 +164,7 @@ if (values.help || !command) {
     const count = (level: string) => loaded.problems.filter((p) => p.level === level).length;
     const found = [count("error"), count("warning")];
     const hints = count("hint") ? ` ${count("hint")} hint${count("hint") > 1 ? "s" : ""} to consider.` : "";
-    console.log(found.some(Boolean) ? `${found[0]} errors, ${found[1]} warnings.${hints}` : `No problems found.${hints} Now look at it: motion-engine film`);
+    console.log(found.some(Boolean) ? `${found[0]} errors, ${found[1]} warnings.${hints}` : `No problems found.${hints} Now look at it: zani film`);
   }
   if (!loaded.doc) process.exitCode = 1;
 } else if (command === "film") {
