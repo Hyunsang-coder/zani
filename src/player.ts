@@ -491,7 +491,8 @@ export class Player {
 export function solo(doc: Doc, motion: number): Doc {
   return {
     ...doc,
-    drives: [],
+    // A number that the app sets would read 0 here, which is wrong whatever plays.
+    drives: doc.drives.filter((d) => doc.slots[d.slot].prop === NUMBER),
     layers: [{ id: "solo", start: 0, on: [], states: [{ id: doc.motions[motion].id, motion, then: -1, fade: 0, on: [], when: [] }] }],
   };
 }

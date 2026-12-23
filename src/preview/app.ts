@@ -461,8 +461,8 @@ function partPanel(): HTMLElement {
   }
   section.append(
     slider("Move across", path, ox, -100, 100, 1, (v) => [v, source.parts[i].offset?.[1] ?? 0]),
-    ...(p.text ? [slider("Size", ["parts", i, "text", "size"], p.text.size, 1, Math.round(doc.size[1] / 2), 0.5)] : []),
     slider("Move down", path, oy, -100, 100, 1, (v) => [source.parts[i].offset?.[0] ?? 0, v]),
+    ...(p.text ? [slider("Size", ["parts", i, "text", "size"], p.text.size, 1, Math.round(doc.size[1] / 2), 0.5)] : []),
   );
   return section;
 }

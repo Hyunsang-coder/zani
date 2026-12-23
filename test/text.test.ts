@@ -5,7 +5,7 @@ import { draw, textBox } from "../src/canvas.ts";
 import { checkMotion } from "../src/checks.ts";
 import { compile } from "../src/compile.ts";
 import { bounds } from "../src/path.ts";
-import { Player } from "../src/player.ts";
+import { Player, solo } from "../src/player.ts";
 import type { Source, SourcePart } from "../src/source.ts";
 import { built } from "./helpers.ts";
 
@@ -54,6 +54,11 @@ test("a text shows words and numbers from the app, and counts by itself", () => 
   player.set("who", "Jun");
   until(player, 200);
   assert.equal(says(player), "Jun: 50 of 60", "settling doesn't count back");
+});
+
+test("a motion on its own still shows the number the app set", () => {
+  const doc = built(sign(words("{number}"), { inputs: { n: 1 }, motions: { still: { beats: [{ do: "hold" }] } }, drives: [{ input: "n", move: "sign.number", from: [0, 1], to: [0, 70] }] }));
+  assert.equal(says(new Player(solo(doc, 0))), "70");
 });
 
 test("numbers are rounded and never minus zero", () => {
