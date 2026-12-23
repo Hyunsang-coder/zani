@@ -175,6 +175,7 @@ class Compiler {
         if (/\.scale[XY]?$/.test(move)) this.stop([...path, "input"], `"${d.input}" gives each part the input with its own number, so "move" needs a "#" too, such as "bar#.scaleY". Without one they add up, which a scale can't`);
         return all.flatMap((input) => each({ ...d, input }, i));
       }
+      if (/^[$#]/.test(move)) return this.paintedIn(move, [...path, "move"]).flatMap((name) => each({ ...d, move: name }, i));
       const { is } = d;
       if (is === undefined && (!isVec(d.from) || d.from[0] === d.from[1])) this.stop([...path, "from"], 'must be two different numbers: the input range. For one value, write "is" instead');
       if (is !== undefined && (d.from !== undefined || d.stagger !== undefined)) this.stop([...path, "is"], 'is the one value that counts, so leave out "from" and "stagger"');
@@ -1148,6 +1149,17 @@ class Compiler {
     return this.sides(id, path).map((s) => `${s.id}.${of}`);
   }
 
+  /** Every fill and stroke that is written as this color. */
+  private paintedIn(color: string, path: Path): string[] {
+    this.color(color, path);
+    const same = (paint?: unknown) => typeof paint === "string" && paint.toLowerCase() === color.toLowerCase();
+    const blended = this.sources.filter((p) => [p.fill, p.stroke?.color].some((paint) => isObject(paint) && (paint as { stops: [number, string][] }).stops.some(([, c]) => same(c))));
+    if (blended.length) this.warn(path, `doesn't change ${color} in the gradient of ${blended.map((p) => `"${p.id}"`).join(", ")}. Lay the same shape over it in the other colors, and fade that in`);
+    const found = this.sources.flatMap((p) => [...(same(p.fill) ? [`${p.id}.fill`] : []), ...(same(p.stroke?.color) ? [`${p.id}.stroke`] : [])]);
+    if (!found.length && !blended.length) this.stop(path, `no part has the color ${color}`);
+    return found;
+  }
+
   /** The properties a name stands for: both sides of "hand*", both scales of "scale", and every joint of a hose. */
   private expand(name: string, path: Path, unit = this.loan?.scale ?? 1): Move[] {
     const [part, prop, extra] = String(name).split(".");
@@ -1175,7 +1187,7 @@ class Compiler {
     const [id, prop, extra] = String(name).split(".");
     if (!prop || extra !== undefined) this.stop(path, `"${name}" should look like "part.property", for example "head.rotate"`);
     const part = this.part(id, path);
-    if (this.sources[part].limb) this.stop(path, `"${id}" is a limb and follows its ends. Move "${this.sources[part].limb!.to}" or the limb's parent instead`);
+    if (this.sources[part].limb && !prop.includes("#")) this.stop(path, `"${id}" is a limb and follows its ends. Move "${this.sources[part].limb!.to}" or the limb's parent instead`);
     const morph = this.morphNames[part].indexOf(prop);
     const [kind, color] = prop.split("#");
     let code = morph >= 0 ? MORPH + morph : PROPS.indexOf(prop);

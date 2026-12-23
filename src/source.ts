@@ -201,6 +201,7 @@ export interface SourceLayer {
 export interface SourceDrive {
   /** "day#" gives each part that `move` names the input with its own number, or adds them all up in one. */
   input: string;
+  /** "part.property", or a color such as "$paper" for every fill and stroke that has it. */
   move: string;
   from?: Vec;
   /** Instead of `from`: the one value that counts. "#" is the part's own number. */

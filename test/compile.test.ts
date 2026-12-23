@@ -263,6 +263,21 @@ test("what was there before can vanish and pop up again, and a line is drawn at 
   assert.match(message(spun), /"pulse" has an ease of its own/);
 });
 
+test("a drive can change a color wherever it is used, also on a limb", () => {
+  const source = box({
+    colors: { wall: "#336699", wallDark: "#112233", door: "#336699" }, inputs: { dark: false },
+    drives: [{ input: "dark", is: true, move: "$wall", to: ["$wall", "$wallDark"] }, { input: "dark", is: true, move: "#FF0000", to: ["#ff0000", "#440000"] }],
+  });
+  source.parts.push(
+    { id: "wall", shape: { rect: [0, 0, 9, 9] }, fill: "$wall", stroke: { color: "$wall", width: 1 } }, { id: "door", shape: { rect: [0, 0, 9, 9] }, fill: "$door" },
+    { id: "foot", pivot: [100, 180], shape: { rect: [95, 175, 10, 5] }, fill: "#ff0000" }, { id: "leg", limb: { from: [100, 120], to: "foot" }, stroke: { color: "$wall", width: 6 } },
+  );
+  const { parts, slots, drives } = built(source);
+  assert.deepEqual(drives.map(({ slot }) => { const { id, tints } = parts[slots[slot].part]; return `${id} ${tints!.at(-1)!.color}`; }), ["wall #112233ff", "wall #112233ff", "leg #112233ff", "foot #440000ff"]);
+  assert.match(message({ ...source, drives: [{ input: "dark", is: true, move: "$wallDark", to: ["$wall", "$wallDark"] }] }), /no part has the color \$wallDark/);
+  assert.match(message({ ...source, motions: { a: { beats: [{ pose: { "leg.rotate": 9 } }] } }, drives: [] }), /"leg" is a limb and follows its ends/);
+});
+
 test("a color hands over to the next one, and settle brings back the first", () => {
   const doc = built(box({ motions: { a: { beats: [{ pose: { "body.fill": "#ff0000" }, for: 1 }, { pose: { "body.fill": "#00ff00" }, for: 1 }, { do: "settle", for: 1 }] } } }));
   assert.deepEqual(doc.parts[1].tints, [{ of: "fill", color: "#ff0000ff" }, { of: "fill", color: "#00ff00ff" }]);
