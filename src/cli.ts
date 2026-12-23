@@ -217,14 +217,19 @@ if (values.help || !command) {
     return [name, input.type === "trigger" ? fail(`"${name}" is a trigger. Fire it with --play "0.3:${name}"`) : valueOf(input, text)];
   }));
   if (values.back !== undefined && !/^#[\da-f]{6}$/i.test(values.back)) fail('--back must be a color such as "#1d2433"');
+  const playNumber = (text: string) => {
+    const value = Number(text);
+    return Number.isFinite(value) ? value : fail(`Invalid number "${text}" in --play`);
+  };
   const events = (values.play?.split(/,(?=\s*[\d.]+:)/) ?? []).map((item): FilmOptions["events"][number] => {
     const tap = /^([\d.]+):@([\d.]+)\/([\d.]+)$/.exec(item.trim());
-    if (tap) return [Number(tap[1]), [Number(tap[2]), Number(tap[3])]];
+    if (tap) return [playNumber(tap[1]), [playNumber(tap[2]), playNumber(tap[3])]];
     const match = /^([\d.]+):([\w-]+)(?:=(.*))?$/s.exec(item.trimStart());
     if (!match) return fail(`Can't read "${item}" in --play. Use time:trigger, time:input=value or time:@x/y for a tap`);
     const input = known(match[2]);
     if ((input.type === "trigger") !== (match[3] === undefined)) return fail(`"${input.id}" is a ${input.type}, so write ${input.type === "trigger" ? `time:${input.id}` : `time:${input.id}=value`}`);
-    return match[3] === undefined ? [Number(match[1]), input.id] : [Number(match[1]), input.id, valueOf(input, match[3])];
+    const time = playNumber(match[1]);
+    return match[3] === undefined ? [time, input.id] : [time, input.id, valueOf(input, match[3])];
   });
   const from = number("from", 0);
   const out = values.out ?? "film.png";
