@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { adopt, edit, load } from "../src/file.ts";
 import { importSvg } from "../src/import-svg.ts";
+import { redraw } from "../src/redraw.ts";
 import { gamiText } from "./helpers.ts";
 
 test("problems carry line numbers", () => {
@@ -66,4 +67,36 @@ test("SVG import keeps names, nesting, transforms and gradients", () => {
   assert.deepEqual(circle.stroke!.dash, [6, 6]);
   assert.deepEqual({ ...(circle.fill as { linear: object }).linear }, { from: [50, 20], to: [50, 40] });
   assert.match(warnings.join(), /<text> is not supported/);
+});
+
+test("a color with its own transparency, and a line that is only a way to go", () => {
+  const { source, warnings } = importSvg(`<svg viewBox="0 0 100 100"><path id="routeBoat" d="M10 10H90" stroke="#112233" fill="none"/><path id="shade" d="M0 0H9V9Z" fill="#11223380"/></svg>`, "art");
+  const { doc } = load(source);
+  assert.deepEqual(doc!.parts.map((p) => p.opacity ?? 1), [0, 1]);
+  assert.deepEqual(doc!.parts[1].fill, { color: "#11223380" });
+  assert.match(warnings.join(), /"route": \{"along": "routeBoat"\}/);
+});
+
+test("a new version of the drawing goes into a file that is rigged already", () => {
+  const first = `<svg viewBox="0 0 100 100"><g id="cup"><path id="bowl" d="M10 10H50V50Z" fill="#112233"/><path id="rim" d="M10 10H50V14Z" fill="#445566"/></g><path id="old" d="M0 0H5V5Z"/></svg>`;
+  const rigged = importSvg(first, "art").source
+    .replace(/\{ "id": "cup"[^}]*\}/, `// Turns at the foot.\n    { "id": "cup", "pivot": [30, 60] }`)
+    .replace('"motions": {}', '"motions": { "tip": { "beats": [{ "pose": { "cup.rotate": 20 } }] } }');
+  const second = first.replace("#112233", "#aa0000").replace(`<path id="rim"`, `<path id="tea" d="M12 12H48V20Z"/><path id="rim"`).replace(/<path id="old".*?\/>/, "");
+  const { text, notes } = redraw(rigged, load(rigged).source!, importSvg(second, "art").parts);
+  const { source, problems } = load(text);
+  assert.deepEqual(problems, []);
+  assert.deepEqual(source!.parts.map((p) => p.id), ["cup", "bowl", "tea", "rim", "old"], "what is new lies where it was drawn");
+  assert.deepEqual([source!.parts[0].pivot, source!.parts[1].fill, source!.parts[2].parent], [[30, 60], "#aa0000", "cup"]);
+  assert.ok(text.includes("// Turns at the foot.") && source!.motions!.tip);
+  assert.match(notes.join("\n"), /redrawn: bowl\nnew: tea\..*\nnot in the drawing: old\./);
+  const again = redraw(text, source!, importSvg(second, "art").parts);
+  assert.equal(again.text, text);
+});
+
+test("a group that rigging took apart stays apart", () => {
+  const svg = `<svg viewBox="0 0 100 100"><g id="cup"><path id="bowl" d="M10 10H50V50Z"/></g></svg>`;
+  const loose = `{ "format": 1, "name": "Cup", "size": [100, 100], "parts": [{ "id": "bowl", "shape": "M10 10L50 10L50 50Z", "fill": "#000000" }], "motions": {} }`;
+  const { text } = redraw(loose, load(loose).source!, importSvg(svg.replace("</g>", `<path id="rim" d="M10 10H50V14Z"/></g>`), "art").parts);
+  assert.deepEqual(load(text).source!.parts.map(({ id, parent }) => [id, parent]), [["bowl", undefined], ["rim", undefined]]);
 });

@@ -22,6 +22,8 @@ export interface FilmOptions {
   reduced?: boolean;
   /** What to say on the first frame. */
   opening?: string[];
+  /** The piece of the canvas to show: x, y, width and height. Default: all of it. */
+  crop?: number[];
 }
 
 const INK = "#1d2433";
@@ -56,9 +58,12 @@ export function film(doc: Doc, options: FilmOptions): Buffer {
 
   const tracked = trail.map((id) => doc.parts.findIndex((p) => p.id === id));
   const dots: number[][] = tracked.map(() => []);
-  const scale = width / doc.size[0];
+  const [left, top, wide, high] = options.crop ?? [0, 0, ...doc.size];
+  const scale = width / wide;
+  // Those that can only do one thing, such as clouds that drift, say nothing by their state.
+  const telling = doc.layers.flatMap((layer, i) => (layer.states.length > 1 || doc.layers.length === 1 ? [i] : []));
   const head = events.length || sent.length || doc.motions.some((m) => m.events) ? 42 : 26;
-  const [cellW, cellH] = [width, Math.round(doc.size[1] * scale) + head];
+  const [cellW, cellH] = [width, Math.round(high * scale) + head];
   const columns = Math.min(frames, 6);
   const gap = 6;
   const sheet = createCanvas(columns * (cellW + gap) + gap, Math.ceil(frames / columns) * (cellH + gap) + gap);
@@ -84,7 +89,7 @@ export function film(doc: Doc, options: FilmOptions): Buffer {
     ctx.font = "600 13px Helvetica, Arial, sans-serif";
     ctx.fillText(`${time.toFixed(2)}s`, x + 7, y + 17);
     ctx.font = "12px Helvetica, Arial, sans-serif";
-    ctx.fillText(player.states.map((state, i) => (doc.layers.length > 1 ? `${doc.layers[i].id}: ${state}` : state)).join(" · "), x + 52, y + 17, cellW - 58);
+    ctx.fillText(telling.map((i) => (doc.layers.length > 1 ? `${doc.layers[i].id}: ${player.states[i]}` : player.states[i])).join(" · "), x + 52, y + 17, cellW - 58);
     if (sent.length) {
       ctx.fillStyle = "#b3261e";
       ctx.fillText(sent.join(", "), x + 7, y + 34, cellW - 14);
@@ -96,6 +101,7 @@ export function film(doc: Doc, options: FilmOptions): Buffer {
       ctx.fillRect(0, 0, cellW, cellH - head);
     }
     ctx.scale(scale, scale);
+    ctx.translate(-left, -top);
     draw(ctx, player);
     dots.forEach((path, t) => {
       ctx.fillStyle = TRAILS[t % TRAILS.length];

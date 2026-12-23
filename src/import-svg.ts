@@ -15,7 +15,7 @@ const SKIPPED = new Set(["defs", "title", "desc", "metadata", "style", "clipPath
  * Flattens an SVG into parts. Groups become shapeless parents, transforms are
  * baked into the paths, and pivots start at each part's centre.
  */
-export function importSvg(svg: string, name: string): { source: string; warnings: string[]; viewBox: number[] } {
+export function importSvg(svg: string, name: string): { source: string; parts: SourcePart[]; warnings: string[]; viewBox: number[] } {
   const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
   if (root?.localName !== "svg") throw new Error("not an SVG file");
   const warnings = new Set<string>();
@@ -89,6 +89,10 @@ export function importSvg(svg: string, name: string): { source: string; warnings
     }
     if (style["fill-rule"] === "evenodd" && placed.length > 1) part.evenOdd = true;
     if (opacity < 1) part.opacity = opacity;
+    if (/^route/i.test(part.id) && part.stroke && !part.fill) {
+      part.opacity = 0;
+      warnings.add(`"${part.id}" is a way to go and not something to see, so it is kept with opacity 0. Give what travels "route": {"along": "${part.id}"}`);
+    }
     if (part.fill || part.stroke) {
       parts.push(part);
       if (hidden) unseen.push(part.id);
@@ -100,7 +104,7 @@ export function importSvg(svg: string, name: string): { source: string; warnings
 
   const lines = parts.map((p) => `    ${inline(p)}`);
   const source = `{\n  "format": 1,\n  "name": ${JSON.stringify(name)},\n  "size": [${round(w)}, ${round(h)}],\n  "parts": [\n${lines.join(",\n")}\n  ],\n  "motions": {},\n  "layers": {}\n}\n`;
-  return { source, warnings: [...warnings], viewBox: [x0, y0, w, h] };
+  return { source, parts, warnings: [...warnings], viewBox: [x0, y0, w, h] };
 }
 
 function styleOf(el: Element): Style {
@@ -176,7 +180,10 @@ function color(value: string, opacity: number, warnings: Set<string>): string {
   const v = value.toLowerCase();
   let hex = NAMED[v];
   if (/^#[0-9a-f]{3}$/.test(v)) hex = `#${[...v.slice(1)].map((c) => c + c).join("")}`;
-  else if (/^#[0-9a-f]{6}$/.test(v)) hex = v;
+  else if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/.test(v)) {
+    hex = v.slice(0, 7);
+    if (v.length > 7) opacity *= parseInt(v.slice(7), 16) / 255;
+  }
   const rgb = /^rgba?\(([^)]+)\)$/.exec(v)?.[1].split(/[\s,/]+/).map(Number);
   if (rgb) {
     hex = `#${rgb.slice(0, 3).map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;

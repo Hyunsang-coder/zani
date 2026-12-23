@@ -9,6 +9,7 @@ import { film } from "./film.ts";
 import type { FilmOptions } from "./film.ts";
 import { checkArt } from "./art.ts";
 import { importSvg } from "./import-svg.ts";
+import { redraw } from "./redraw.ts";
 import { rigArt } from "./rig.ts";
 import { solo } from "./player.ts";
 import { serve } from "./preview/server.ts";
@@ -16,11 +17,12 @@ import { VERBS } from "./verbs.ts";
 
 const HELP = `zani: character animation that agents can write, see and fix
 
-  zani art <file> [--for biped|pet]             See what in a drawing will get in the way of moving it
+  zani art <file> [--for biped|pet|side|scene]  See what in a drawing will get in the way of moving it
   zani import <art.svg> [-o file.motion.json]   Turn an SVG into parts, and say the same
-  zani rig <file> --for biped|pet               Give a drawing whose pieces are named its joints, so that it can move at once
+      --into file.motion.json   Put a new version of the drawing into a file that is rigged already, and keep the rig and the motions
+  zani rig <file> --for biped|pet|side          Give a drawing whose pieces are named its joints, so that it can move at once
   zani check <file> [--json]                    Validate, then play every motion looking for mistakes
-  zani film <file> [options] [-o film.png]      Draw frames of the motion into one image
+  zani film <file> [options] [-o film.png]      Draw frames of the motion into one image, or show what an SVG looks like
       --motion <name>        Play one motion alone. Default: the live state machine
       --play "0.3:poke,1:lookX=0.8"   Fire triggers and set inputs at given times. "0.3:@60/40" taps that point
       --inputs "stars=3,title=Well done, Mia"   What the app opens it with: nothing plays to get there
@@ -28,6 +30,7 @@ const HELP = `zani: character animation that agents can write, see and fix
       --frames <n>           Default 12
       --trail <part,part>    Dot the path of these parts. Spacing shows speed
       --width <px>           Width of one frame. Default 240
+      --crop "x,y,w,h"       Show only this piece of the canvas, larger
       --back <#rrggbb>       What to draw it on, such as the color of a dark screen. Default: white
       --reduced              Show what people who ask for reduced motion get
       --rest                 Show the drawing at rest, without any motion
@@ -47,27 +50,30 @@ process.on("uncaughtException", (error: NodeJS.ErrnoException) => {
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    out: { type: "string", short: "o" }, json: { type: "boolean" }, motion: { type: "string" }, play: { type: "string" }, inputs: { type: "string" }, back: { type: "string" },
+    out: { type: "string", short: "o" }, json: { type: "boolean" }, motion: { type: "string" }, play: { type: "string" }, inputs: { type: "string" }, back: { type: "string" }, crop: { type: "string" }, into: { type: "string" },
     from: { type: "string" }, to: { type: "string" }, frames: { type: "string" }, trail: { type: "string" },
     width: { type: "string" }, port: { type: "string" }, done: { type: "string" }, for: { type: "string" }, reduced: { type: "boolean" }, rest: { type: "boolean" }, fit: { type: "string" }, help: { type: "boolean", short: "h" },
   },
 });
 const [command, file, detail] = positionals;
+if (command === "film") values.motion ??= detail;
 
 function fail(message: string): never {
   console.error(message);
   process.exit(1);
 }
 
-function print({ problems }: Loaded) {
+function print({ problems }: Loaded, name = file) {
   for (const p of problems) {
     const where = p.path.map((k, i) => (typeof k === "number" ? `[${k}]` : i ? `.${k}` : k)).join("");
-    console.log(`${basename(file)}:${p.line} ${p.level}${where ? ` ${where}` : ""}: ${p.message}`);
+    console.log(`${basename(name)}:${p.line} ${p.level}${where ? ` ${where}` : ""}: ${p.message}`);
   }
 }
 
 function open(motion = false) {
-  const loaded = load(readFileSync(file, "utf8"), motion, file);
+  const text = readFileSync(file, "utf8");
+  if (/<svg[\s>]/.test(text) && command !== "film") fail(`${file} is a drawing. \`zani import ${file}\` turns it into a file that can move`);
+  const loaded = load(/<svg[\s>]/.test(text) ? importSvg(text, basename(file, ".svg")).source : text, motion, file);
   if (!loaded.doc) {
     print(loaded);
     process.exit(1);
@@ -124,23 +130,35 @@ if (values.help || !command) {
   const text = readFileSync(file, "utf8");
   const isSvg = /<svg[\s>]/.test(text);
   if (!isSvg && command === "import") fail(`${file} is not an SVG file`);
-  const { source, warnings, viewBox } = isSvg ? importSvg(text, basename(file, ".svg")) : { source: text, warnings: [], viewBox: undefined };
+  const { source, parts, warnings, viewBox } = isSvg ? importSvg(text, basename(file, ".svg")) : { source: text, parts: [], warnings: [], viewBox: undefined };
   const kind = values.for;
-  if (kind !== undefined && kind !== "biped" && kind !== "pet") fail('--for must be "biped" or "pet"');
+  if (kind !== undefined && kind !== "biped" && kind !== "pet" && kind !== "side" && kind !== "scene") fail('--for must be "biped", "pet", "side" (a character from the side) or "scene"');
+  if (values.into && command === "import") {
+    const target = load(readFileSync(values.into, "utf8"), false, values.into);
+    if (!target.doc) {
+      print(target, values.into);
+      fail(`Put ${values.into} right first`);
+    }
+    const drawn = redraw(target.text, target.source!, parts);
+    writeFileSync(values.into, drawn.text);
+    for (const note of drawn.notes) console.log(note);
+    print(load(drawn.text, false, values.into), values.into);
+    process.exit();
+  }
   const art = load(source, false, file);
   const advice = art.doc ? checkArt(art.doc, art.source!, kind, viewBox) : [];
   const out = values.out ?? file.replace(/\.svg$/, "") + ".motion.json";
   if (command === "import") writeFileSync(out, source, { flag: "wx" });
   for (const w of warnings) console.log(`warning: ${w}`);
   for (const a of advice) console.log(`art: ${a}`);
-  if (command === "import") console.log(`Wrote ${out}. Next: name the parts. For a person or an animal, let zani rig do the rest. For anything else, set parents and pivots, then add motions.`);
+  if (command === "import") console.log(`Wrote ${out}. For a person or an animal whose pieces have the usual names, let zani rig do the rest. For anything else, set parents and pivots, then add motions. When the drawing changes: zani import ${file} --into ${out}`);
   else {
     if (!art.doc) print(art);
     else if (!warnings.length && !advice.length) console.log("Nothing in the drawing stands in the way.");
-    if (!kind) console.log("For a character, add --for biped or --for pet to check its parts and joints too.");
+    if (!kind) console.log("There is more to check if you say what it is: --for biped, pet, side (a character seen from the side) or scene.");
   }
 } else if (command === "rig") {
-  if (values.for !== "biped" && values.for !== "pet") fail('say what it is: --for biped, or --for pet');
+  if (values.for !== "biped" && values.for !== "pet" && values.for !== "side") fail('say what it is: --for biped, --for pet, or --for side for a person seen from the side');
   const text = readFileSync(file, "utf8");
   const isSvg = /<svg[\s>]/.test(text);
   const art = load(isSvg ? importSvg(text, basename(file, ".svg")).source : text, false, file);
@@ -200,10 +218,13 @@ if (values.help || !command) {
   });
   const from = number("from", 0);
   const out = values.out ?? "film.png";
+  const crop = values.crop?.split(/[\s,]+/).map(Number);
+  if (crop && !(crop.length === 4 && crop.every(Number.isFinite) && crop[2] > 0 && crop[3] > 0)) fail('--crop must be "x,y,width,height" on the canvas');
+  const alone = motion < 0 && !doc.layers.length;
   const still = values.rest ? { ...doc, layers: [], drives: [] } : doc;
   const image = film(motion >= 0 ? solo(doc, motion) : still, {
-    from, to: number("to", motion >= 0 ? doc.motions[motion].duration : from + 2), frames: Math.max(1, Math.round(number("frames", values.rest ? 1 : 12))),
-    events: events.sort((a, b) => a[0] - b[0]), trail, width: number("width", 240), reduced: values.reduced, inputs, back: values.back,
+    from, to: number("to", motion >= 0 ? doc.motions[motion].duration : from + 2), frames: Math.max(1, Math.round(number("frames", values.rest || alone ? 1 : 12))),
+    events: events.sort((a, b) => a[0] - b[0]), trail, width: number("width", alone ? 600 : 240), crop, reduced: values.reduced, inputs, back: values.back,
     opening: motion < 0 ? [] : doc.motions[motion].events?.filter((e) => e.t === 0).map((e) => `sends ${e.name} at 0.00s`),
   });
   writeFileSync(out, image);
