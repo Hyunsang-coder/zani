@@ -13,13 +13,15 @@ export interface Stage {
   /** Average leg length, or 0 for a character without legs. */
   legs: number;
   to(prop: string, start: number, end: number, value: number, ease?: SourceEase): void;
-  /** Puts a property at a value from this moment, or from the beginning if nothing has moved it before. */
-  from(prop: string, time: number, value: number): void;
+  /** Puts properties at a value from this moment, or from the beginning if nothing has moved any of them before. */
+  from(props: string[], time: number, value: number): void;
   /** Where a property is by the end of everything so far. */
   now(prop: string): number;
   /** Every property this motion has moved away from rest so far. */
   displaced(): string[];
   rest(prop: string): number;
+  /** How much brings a property back to where it was, such as 360 degrees. 0 if it never comes round. */
+  lap(prop: string): number;
 }
 
 export interface Verb {
@@ -30,9 +32,11 @@ export interface Verb {
   /** Rig roles it needs unless the beat names a `part`. */
   needs: (keyof Rig)[];
   help: string;
+  /** Whether the beat's own ease is for the verb too, and not just for a pose given with it. */
+  eased?: boolean;
   /** When a pose given with the verb should be reached. Default: at the end. */
   peak?(start: number, end: number): number;
-  run(stage: Stage, beat: Required<Pick<Beat, "amount" | "height" | "angle" | "times">>, start: number, end: number, targets: string[]): void;
+  run(stage: Stage, beat: Required<Pick<Beat, "amount" | "height" | "angle" | "times">> & Pick<Beat, "ease">, start: number, end: number, targets: string[]): void;
 }
 
 export const EASES: Record<string, number[] | undefined> = {
@@ -62,8 +66,8 @@ function squash(stage: Stage, part: string, start: number, end: number, height: 
   stage.to(`${part}.scaleX`, start, end, 1 / Math.sqrt(height), ease);
 }
 
-/** Rest, or for something that has turned right round, the nearest full turn. */
-const home = (stage: Stage, prop: string) => (prop.endsWith(".rotate") ? 360 * Math.round(stage.now(prop) / 360) : stage.rest(prop));
+/** Rest, or for something that has gone right round, the nearest full round. */
+const home = (stage: Stage, prop: string) => (stage.lap(prop) ? stage.lap(prop) * Math.round(stage.now(prop) / stage.lap(prop)) : stage.rest(prop));
 
 const takeoff = (start: number, end: number) => start + Math.min(0.09, (end - start) * 0.2);
 
@@ -195,11 +199,8 @@ export const VERBS: Record<string, Verb> = {
     needs: ["body"],
     help: "Appears: grows from nothing and overshoots a little. Hidden until it starts. Follow with vanish to hide it again.",
     run(stage, _, start, end, [part]) {
-      for (const prop of ["scaleX", "scaleY"]) {
-        stage.from(`${part}.${prop}`, start, 0);
-        stage.to(`${part}.${prop}`, start, end, 1, "overshoot");
-      }
-      stage.from(`${part}.opacity`, start, 0);
+      stage.from([`${part}.scaleX`, `${part}.scaleY`, `${part}.opacity`], start, 0);
+      for (const prop of ["scaleX", "scaleY"]) stage.to(`${part}.${prop}`, start, end, 1, "overshoot");
       stage.to(`${part}.opacity`, start, start + (end - start) * 0.3, stage.rest(`${part}.opacity`) || 1, "out");
     },
   },
@@ -217,11 +218,11 @@ export const VERBS: Record<string, Verb> = {
     for: 0.4,
     options: {},
     needs: ["body"],
-    help: "Draws a stroke from its first point to its last, as a pen would. Hidden until it starts.",
-    run(stage, _, start, end, [part]) {
-      stage.from(`${part}.start`, start, 0);
-      stage.from(`${part}.end`, start, 0);
-      stage.to(`${part}.end`, start, end, 1, "inOut");
+    help: "Draws a stroke from its first point to its last, as a pen would. Hidden until it starts. Takes an ease.",
+    eased: true,
+    run(stage, { ease }, start, end, [part]) {
+      stage.from([`${part}.start`, `${part}.end`], start, 0);
+      stage.to(`${part}.end`, start, end, 1, ease ?? "inOut");
     },
   },
   spin: {

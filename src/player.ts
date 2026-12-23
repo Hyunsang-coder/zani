@@ -1,6 +1,6 @@
-import { END, isScale, MORPH, OPACITY, ROTATE, SCALE_X, SCALE_Y, START, X, Y } from "./doc.ts";
+import { END, isScale, MORPH, OPACITY, ROTATE, SCALE_X, SCALE_Y, START, TRAVEL, X, Y } from "./doc.ts";
 import type { Doc, Key, Motion } from "./doc.ts";
-import { contains, limbCurve, near, shut, trim } from "./path.ts";
+import { contains, follow, limbCurve, near, shut, trim } from "./path.ts";
 import type { Contour } from "./path.ts";
 
 /**
@@ -107,7 +107,7 @@ export class Player {
     this.alpha = new Float64Array(doc.parts.length);
     this.stretch = doc.limbs.map(() => 1);
     this.values = doc.slots.map(() => 0);
-    this.props = doc.parts.map((p) => [0, 0, 0, 1, 1, 0, 0, 0, ...(p.morphs ?? []).map(() => 0), ...(p.tints ?? []).map(() => 0)]);
+    this.props = doc.parts.map((p) => [0, 0, 0, 1, 1, 0, 0, 0, 0, ...(p.morphs ?? []).map(() => 0), ...(p.tints ?? []).map(() => 0)]);
     for (const input of doc.inputs) this.inputs.set(input.id, input.value);
     for (const i of doc.order) {
       const part = doc.parts[i];
@@ -346,7 +346,7 @@ export class Player {
     if (!this.reduced || m?.essential) return false;
     const { part, prop } = this.doc.slots[slot];
     // One part of a loop can't stop while another goes on: a trail would run ahead without its plane.
-    return m?.loop || prop <= SCALE_Y || (prop >= MORPH && prop < MORPH + (this.doc.parts[part].morphs?.length ?? 0));
+    return m?.loop || prop <= SCALE_Y || (prop >= TRAVEL && prop < MORPH + (this.doc.parts[part].morphs?.length ?? 0));
   }
 
   private combine() {
@@ -378,9 +378,10 @@ export class Player {
         [a, b, c, d, tx, ty] = [world[q], world[q + 1], world[q + 2], world[q + 3], world[q + 4], world[q + 5]];
         fade = alpha[part.parent];
       }
-      const [lx, ly] = [part.x + p[X], part.y + p[Y]];
+      const [along, down, round] = part.route ? follow(part.route, p[TRAVEL]) : [0, 0, 0];
+      const [lx, ly] = [part.x + p[X] + along, part.y + p[Y] + down];
       const [px, py] = [a * lx + c * ly + tx, b * lx + d * ly + ty];
-      let turn = (p[ROTATE] * Math.PI) / 180;
+      let turn = ((p[ROTATE] + round) * Math.PI) / 180;
       if (part.jiggle) turn += this.swing(this.jiggles[jiggle++], px, py, Math.atan2(b, a), turn);
       const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
       world[o] = (a * cos + c * sin) * p[SCALE_X];

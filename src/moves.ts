@@ -56,7 +56,7 @@ export function fit(motion: SourceMotion, loan: Loan, parts: string[], rig: Rig,
       const [pose, look] = [only(b.pose, moves, scaled), dressed(b.look)];
       // A beat with nothing left to do still takes its time.
       const idle = (b.part !== undefined && !has(b.part)) || (b.do && !b.part && VERBS[b.do].needs.some((role) => !rig[role]?.length)) || !(b.do || pose || look || b.send);
-      return { ...b, ...(idle && { do: "hold", part: undefined, for: b.for ?? (b.do ? VERBS[b.do].for : undefined) }), look, lag: only(b.lag, has), pose, height: b.height && round(b.height * loan.scale) };
+      return { ...b, ...(idle && { do: "hold", part: undefined, ease: undefined, for: b.for ?? (b.do ? VERBS[b.do].for : undefined) }), look, lag: only(b.lag, has), pose, height: b.height && round(b.height * loan.scale) };
     }),
     tracks: only(motion.tracks, moves, (name, keys) => keys.map(([t, v, ...ease]) => [t, scaled(name, v), ...ease] as (typeof keys)[number])),
   }));

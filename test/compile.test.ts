@@ -4,7 +4,7 @@ import { compile } from "../src/compile.ts";
 import { Y } from "../src/doc.ts";
 import type { Doc } from "../src/doc.ts";
 import { Player, sample, solo } from "../src/player.ts";
-import type { Source, SourceMotion } from "../src/source.ts";
+import type { Source, SourceMotion, SourcePart } from "../src/source.ts";
 import { box, built } from "./helpers.ts";
 
 const message = (source: Source) => compile(source).problems.map((p) => `${p.path.join(".")}: ${p.message}`).join("\n");
@@ -123,6 +123,21 @@ test("staggered loops that turn all the way round, or start afresh, never run ba
   assert.ok(falls.length === 1 && falls[0] < 0.02, `goes back in one step, not through ${falls}`);
 });
 
+test("a route has to start at the pivot, and only parts with one can travel", () => {
+  const plane = { id: "plane", shape: "M20 10L0 2V18Z", fill: "#336699", route: { path: "M10 10H50" } };
+  const go = (part: SourcePart, motion: SourceMotion = { beats: [{ pose: { "plane.travel": 1 } }] }) => ({ limber: 1, name: "Go", size: [100, 40], parts: [part], motions: { go: motion } }) as Source;
+  assert.equal(message(go(plane)), "");
+  assert.match(message(go({ ...plane, pivot: [10, 14] })), /starts at \[10, 10\], away from the pivot of "plane"/);
+  assert.match(message(go({ ...plane, route: undefined })), /"plane" has no "route" to travel along/);
+  assert.match(message(go({ ...plane, route: { path: "M10 10H50M60 10H70" } })), /must be one line without gaps/);
+
+  const round = { ...plane, route: { path: "M10 10H50V30H10Z" } };
+  const keys = (motion: SourceMotion) => built(go(round, motion)).motions[0].tracks[0].keys.map((k) => k.v);
+  assert.deepEqual(keys({ loop: true, beats: [{ pose: { "plane.travel": 1 } }] }), [0, 1], "going round is a clean loop");
+  assert.deepEqual(keys({ beats: [{ pose: { "plane.travel": 1 } }, { do: "settle" }] }), [0, 1, 1], "after a full round it is home");
+  assert.deepEqual(keys({ beats: [{ pose: { "plane.travel": 0.4 } }, { do: "settle" }] }), [0, 0.4, 0]);
+});
+
 test("a drive fills numbered parts one after another, and a tap can set a part's own number", () => {
   const doc = dots({ beats: [{ do: "hold" }] }, {
     inputs: { level: 0 }, taps: { "dot#": { level: "#" } },
@@ -160,6 +175,23 @@ test("a drive can scale, color and draw", () => {
   const { drives } = built(source);
   // The color it already has needs no weight, and a stroke is stored as its distance from fully drawn.
   assert.deepEqual(drives.map((d) => d.to), [[0, 1], [0, 1], [0, 1], [-1, 0]]);
+});
+
+test("what was there before can vanish and pop up again, and a line is drawn at the beat's own pace", () => {
+  const go = (motion: SourceMotion) => built(box({
+    parts: [{ id: "dot", shape: { ellipse: [20, 20, 5, 5] }, fill: "#336699" }, { id: "line", shape: "M10 50H90", stroke: { color: "#336699", width: 2 } }], rig: {}, motions: { go: motion },
+    layers: { main: { start: "go", states: { go: { motion: "go" } } } },
+  }));
+  const player = new Player(go({ beats: [{ pose: { "dot.scaleX": 0.8 }, for: 0.2 }, { do: "pop", part: "dot", at: 0.5 }] }));
+  while (player.ticks < 24) player.step();
+  assert.deepEqual([player.world[0], player.world[3], player.alpha[0]].map((v) => Math.round(v * 100) / 100), [0.8, 1, 1]);
+  while (player.ticks < 60) player.step();
+  assert.ok(player.world[3] < 0.05, "gone just before it pops up");
+
+  const drawn = go({ beats: [{ do: "draw", part: "line", for: 1, ease: "linear" }] });
+  assert.equal(drawn.motions[0].tracks.flatMap((t) => t.keys).at(-1)!.e, undefined);
+  const spun: Source = { limber: 1, name: "S", size: [40, 40], parts: [{ id: "dot", shape: { ellipse: [20, 20, 5, 5] }, fill: "#336699" }], motions: { go: { beats: [{ do: "pulse", part: "dot", ease: "in" }] } } };
+  assert.match(message(spun), /"pulse" has an ease of its own/);
 });
 
 test("a color hands over to the next one, and settle brings back the first", () => {

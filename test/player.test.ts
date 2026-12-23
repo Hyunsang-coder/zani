@@ -81,6 +81,34 @@ test("a tap flips a switch or sets a value, and the app hears about it once", ()
   assert.throws(() => built({ ...source, taps: { star: { poke: 1 } } }), /is a trigger and has no value/);
 });
 
+test("a part travels along its route, facing the way it goes", () => {
+  const source = box({
+    parts: [
+      { id: "plane", shape: "M20 80L0 72V88Z", pivot: [10, 80], offset: [5, 0], route: { path: "M10 80H50A20 20 0 0 0 50 40H30", turn: true }, fill: "#336699" },
+      { id: "flag", parent: "plane", pivot: [0, 80], shape: { rect: [-4, 78, 4, 4] }, fill: "#336699" },
+    ],
+    rig: {},
+    inputs: { level: 0 }, drives: [{ input: "level", move: "plane.travel", from: [0, 2], to: [0, 2], smooth: 0 }],
+    motions: { still: { beats: [{ do: "hold" }] } }, layers: { main: { start: "still", states: { still: { motion: "still" } } } },
+  });
+  const player = new Player(built(source));
+  const total = 60 + 20 * Math.PI;
+  const at = (length: number) => {
+    player.set("level", length / total);
+    player.step();
+    const [a, b, , , x, y] = player.world.slice(0, 6);
+    return [x, y, (Math.atan2(b, a) * 180) / Math.PI].map((v) => Math.round(v * 10) / 10 + 0);
+  };
+  assert.deepEqual(at(0), [15, 80, 0], "at the start it is as drawn, offset and all");
+  assert.deepEqual(at(20), [35, 80, 0]);
+  const [x, y, turn] = at(40 + 10 * Math.PI);
+  assert.ok(Math.hypot(x - 75, y - 60) < 0.2 && Math.abs(turn + 90) < 2, `half way round the bend it is at ${x}, ${y}, turned by ${turn}`);
+  const [fx, fy] = player.world.slice(10, 12);
+  assert.ok(Math.hypot(fx - 75, fy - 70) < 0.5, "its children come along");
+  assert.deepEqual(at(total).map((v, i) => (i < 2 ? v : Math.abs(v))), [35, 40, 180]);
+  assert.deepEqual(at(total + 10).slice(0, 2), [25, 40], "past the end it goes straight on");
+});
+
 test("feet stay planted while the body crouches", () => {
   const player = new Player(gami());
   const foot = index("footL") * 6;

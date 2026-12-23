@@ -68,7 +68,7 @@ public final class LimberPlayer {
         world = Array(repeating: Matrix(), count: count)
         alpha = Array(repeating: 0, count: count)
         values = Array(repeating: 0, count: doc.slots.count)
-        props = doc.parts.map { [0, 0, 0, 1, 1, 0, 0, 0] + Array(repeating: 0, count: ($0.morphs?.count ?? 0) + ($0.tints?.count ?? 0)) }
+        props = doc.parts.map { [0, 0, 0, 1, 1, 0, 0, 0, 0] + Array(repeating: 0, count: ($0.morphs?.count ?? 0) + ($0.tints?.count ?? 0)) }
         restX = Array(repeating: 0, count: count)
         restY = Array(repeating: 0, count: count)
         for input in doc.inputs { inputs[input.id] = input.value }
@@ -316,7 +316,7 @@ public final class LimberPlayer {
         if !reduced || m?.essential == true { return false }
         let (part, prop) = (doc.slots[slot].part, doc.slots[slot].prop)
         // One part of a loop can't stop while another goes on: a trail would run ahead without its plane.
-        return m?.loop == true || prop <= Prop.scaleY || (prop >= Prop.morph && prop < Prop.morph + (doc.parts[part].morphs?.count ?? 0))
+        return m?.loop == true || prop <= Prop.scaleY || (prop >= Prop.travel && prop < Prop.morph + (doc.parts[part].morphs?.count ?? 0))
     }
 
     private func combine() {
@@ -334,8 +334,9 @@ public final class LimberPlayer {
             let part = doc.parts[i]
             let p = props[i]
             let up = part.parent < 0 ? Matrix() : world[part.parent]
-            let (px, py) = up.apply(part.x + p[Prop.x], part.y + p[Prop.y])
-            var turn = p[Prop.rotate] * .pi / 180
+            let (along, down, round) = part.route.map { follow($0, p[Prop.travel]) } ?? (0, 0, 0)
+            let (px, py) = up.apply(part.x + p[Prop.x] + along, part.y + p[Prop.y] + down)
+            var turn = (p[Prop.rotate] + round) * .pi / 180
             if let jiggle = part.jiggle { turn += swing(i, jiggle, px, py, atan2(up.b, up.a), turn) }
             let (cosine, sine) = (cos(turn), sin(turn))
             world[i] = Matrix(
@@ -414,6 +415,18 @@ private func sample(_ keys: [LimberDoc.Key], _ t: Double) -> Double {
         return a.v + (b.v - a.v) * ease(b.e, (t - a.t) / (b.t - a.t))
     }
     return keys[keys.count - 1].v
+}
+
+/// Where a route has led to after a share `t` of the way: how far across, down, and round in degrees. Past an open end it goes straight on.
+private func follow(_ route: LimberDoc.Route, _ t: Double) -> (Double, Double, Double) {
+    let points = route.points
+    let last = points.count / 2 - 2
+    let steps = (route.closed ? t - t.rounded(.down) : t) * Double(last + 1)
+    let i = min(last, max(0, Int(steps.rounded(.down))))
+    let u = steps - Double(i)
+    let (x, y, nx, ny) = (points[i * 2], points[i * 2 + 1], points[i * 2 + 2], points[i * 2 + 3])
+    let turn = route.turns.map { $0[i] + ($0[i + 1] - $0[i]) * min(1, max(0, u)) } ?? 0
+    return (x + (nx - x) * u, y + (ny - y) * u, turn)
 }
 
 /// Adds the last side of a closed contour, which is otherwise only implied.

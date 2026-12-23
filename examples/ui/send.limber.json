@@ -1,0 +1,40 @@
+{
+  "limber": 1,
+  "name": "Send",
+  "size": [240, 150],
+  "colors": { "sky": "#e6ebff", "wing": "#4f6bed", "fold": "#2743b8", "trail": "#7383c9" },
+  "parts": [
+    { "id": "sky", "shape": { "rect": [0, 0, 240, 150, 28] }, "fill": "$sky" },
+    { "id": "trail", "parent": "sky", "clip": "sky", "shape": "M52 104C100 104 150 104 166 76C178 52 150 32 130 46C108 62 128 94 164 86C204 78 232 44 276 10", "stroke": { "color": "$trail", "width": 3 } },
+    // Drawn where the route starts, facing the way it sets off. The clip lets it leave through the edge of the sky.
+    { "id": "plane", "parent": "sky", "pivot": [52, 104], "route": { "path": "M52 104C100 104 150 104 166 76C178 52 150 32 130 46C108 62 128 94 164 86C204 78 232 44 276 10", "turn": true } },
+    { "id": "far", "parent": "plane", "clip": "sky", "shape": "M76 104L32 86L42 102Z", "fill": "$wing", "stroke": { "color": "$wing", "width": 3 } },
+    { "id": "near", "parent": "plane", "clip": "sky", "shape": "M76 104L42 106L34 122Z", "fill": "$wing", "stroke": { "color": "$wing", "width": 3 } },
+    { "id": "fold", "parent": "plane", "clip": "sky", "shape": "M76 104L42 102L36 111L44 106Z", "fill": "$fold", "stroke": { "color": "$fold", "width": 2 } }
+  ],
+  "inputs": { "send": "trigger" },
+  "motions": {
+    "wait": { "loop": true, "beats": [{ "do": "sway", "part": "plane", "angle": 2 }], "tracks": { "trail.end": [[0, 0]] } },
+    "fly": {
+      "beats": [
+        { "pose": { "plane.x": -9, "plane.scaleX": 0.92 }, "for": 0.18, "ease": "out" },
+        // One beat for both, over the same path and with the same ease, so the line always ends behind the plane.
+        { "do": "draw", "part": "trail", "pose": { "plane.travel": 1, "plane.x": 0, "plane.scaleX": 1 }, "for": 1.2, "ease": [0.45, 0, 0.7, 1], "lag": { "trail": 0.05 }, "send": "whoosh" },
+        { "pose": { "trail.start": 1 }, "at": 0.8, "for": 0.9 },
+        { "pose": { "plane.travel": 0, "plane.opacity": 0 }, "at": 1.4, "for": 0.05, "ease": "hold" },
+        { "do": "pop", "part": "plane", "at": 1.6, "send": "sent" }
+      ]
+    }
+  },
+  "layers": {
+    "plane": {
+      "start": "wait",
+      "states": {
+        "wait": { "motion": "wait", "on": { "send": "fly" } },
+        "fly": { "motion": "fly", "then": "wait" }
+      }
+    }
+  },
+  // The plane counts as sky, because it is a child of it.
+  "taps": { "sky": "send" }
+}

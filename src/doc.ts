@@ -41,6 +41,8 @@ export interface Part {
   /** Colors the fill or stroke can move towards. Their weights follow the morph weights in the part's properties. */
   tints?: { of: "fill" | "stroke"; color: string }[];
   clip?: number;
+  /** Evenly spaced points on the way, and degrees turned by each, all from where the way starts. */
+  route?: { closed: boolean; points: number[]; turns?: number[] };
   jiggle?: { stiffness: number; damping: number; amount: number; limit: number; length: number; angle: number };
 }
 
@@ -70,8 +72,10 @@ export const OPACITY = 5;
 /** Where along its length a stroke starts and ends being drawn, as distances from 0 and from 1. */
 export const START = 6;
 export const END = 7;
+/** How far along its route a part is, as a share of the whole way. */
+export const TRAVEL = 8;
 /** Properties from here up are weights: first the part's morphs, then its tints. */
-export const MORPH = 8;
+export const MORPH = 9;
 
 export interface Slot {
   part: number;

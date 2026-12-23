@@ -1,3 +1,5 @@
+import type { Part } from "./doc.ts";
+
 /** One contour as cubic Béziers: x0,y0, then (c1x,c1y,c2x,c2y,x,y) per segment. */
 export interface Contour {
   closed: boolean;
@@ -264,6 +266,16 @@ export function measure(contour: Contour): (t: number) => [number, number] {
     const u = (length - marks[i - 1]) / (marks[i] - marks[i - 1] || 1);
     return [p[i * 2 - 2] + (p[i * 2] - p[i * 2 - 2]) * u, p[i * 2 - 1] + (p[i * 2 + 1] - p[i * 2 - 1]) * u];
   };
+}
+
+/** Where a route has led to after a share `t` of the way: how far across, down, and round in degrees. Past an open end it goes straight on. */
+export function follow({ closed, points, turns }: NonNullable<Part["route"]>, t: number): [number, number, number] {
+  const last = points.length / 2 - 2;
+  const steps = (closed ? t - Math.floor(t) : t) * (last + 1);
+  const i = Math.min(last, Math.max(0, Math.floor(steps)));
+  const u = steps - i;
+  const [x, y, nx, ny] = [points[i * 2], points[i * 2 + 1], points[i * 2 + 2], points[i * 2 + 3]];
+  return [x + (nx - x) * u, y + (ny - y) * u, turns ? turns[i] + (turns[i + 1] - turns[i]) * Math.min(1, Math.max(0, u)) : 0];
 }
 
 /** Draws along a line from `t0` to `t1`: the line itself, or a tube around it when there are widths. */

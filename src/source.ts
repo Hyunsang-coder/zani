@@ -84,6 +84,8 @@ export interface SourcePart {
   /** A two-bone arm or leg from a point on the parent to a hand or foot part. */
   limb?: { from: Vec; to: string; bend?: 1 | -1; slack?: number };
   hose?: Hose;
+  /** A line for the part to travel along, which its "travel" property moves it over from 0 to 1. It starts at the pivot. */
+  route?: { path: Shape; turn?: boolean };
   /** "twin": a second part on the other side, named R where this one is named L. "join": the other half of this shape. */
   mirror?: "twin" | "join";
   jiggle?: boolean | { stiffness?: number; damping?: number; amount?: number; limit?: number };

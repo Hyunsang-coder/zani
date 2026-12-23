@@ -13,6 +13,7 @@ final class MatchesWebTests: XCTestCase {
     func testFigure() throws { try replay("figure") }
     func testTaps() throws { try replay("taps") }
     func testControls() throws { try replay("controls") }
+    func testRoutes() throws { try replay("routes") }
 
     func testNewerFormatIsRefused() {
         let text = #"{"limber":2,"name":"","size":[1,1],"parts":[],"order":[],"limbs":[],"slots":[],"motions":[],"inputs":[],"layers":[],"drives":[],"taps":[]}"#

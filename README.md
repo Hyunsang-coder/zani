@@ -72,7 +72,7 @@ LimberView(gami)          // handles taps by itself
 gami.fire("poke")
 ```
 
-[examples/web](examples/web/index.html) and [examples/ios](examples/ios/Sources/GamiExample.swift) play the same `gami.compiled.json`. [examples/fox](examples/fox) is a character that borrows its moves: `fox.svg` as it was drawn, and `fox.limber.json` just as `limber rig` made it. [examples/ui](examples/ui) has a toggle, a star rating, typing dots, a loader that ends in success or failure, and a progress ring.
+[examples/web](examples/web/index.html) and [examples/ios](examples/ios/Sources/GamiExample.swift) play the same `gami.compiled.json`. [examples/fox](examples/fox) is a character that borrows its moves: `fox.svg` as it was drawn, and `fox.limber.json` just as `limber rig` made it. [examples/ui](examples/ui) has a toggle, a star rating, typing dots, a loader that ends in success or failure, a progress ring, and a paper plane that flies a loop.
 
 ## How it works
 

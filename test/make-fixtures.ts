@@ -108,6 +108,30 @@ const controls = built({
   taps: { lamp: "on", low: { level: 0 }, high: { level: 1, on: true } },
 });
 
+/** Parts on their way along lines: round and round, out and back, on the other side, past the end, and by hand. */
+const routes = built({
+  limber: 1, name: "Routes", size: [200, 160], axis: 100,
+  parts: [
+    { id: "plane", shape: "M12 120L-8 112L-3 120L-8 128Z", pivot: [0, 120], offset: [20, 0], route: { path: "M0 120C40 120 60 90 60 60S30 20 20 50S60 130 150 70", turn: true }, fill: "#2747c9" },
+    { id: "tail", parent: "plane", shape: { rect: [-24, 118, 16, 4, 2] }, pivot: [-8, 120], tip: [-24, 120], fill: "#e08a00", jiggle: true },
+    { id: "dot1", shape: { ellipse: [150, 20, 5, 5] }, route: { path: { ellipse: [150, 45, 25, 25] } }, fill: "#5b6275" },
+    { id: "dot2", shape: { ellipse: [150, 20, 5, 5] }, route: { path: { ellipse: [150, 45, 25, 25] } }, fill: "#5b6275" },
+    { id: "legL", mirror: "twin", shape: { rect: [84, 130, 8, 14] }, pivot: [88, 130], route: { path: "M88 130Q60 130 60 150", turn: true }, fill: "#1f8f55" },
+    { id: "head", shape: { ellipse: [20, 150, 6, 6] }, route: { path: "M20 150H80" }, fill: "#c62536" },
+  ],
+  inputs: { go: "trigger", back: "trigger", level: 0 },
+  motions: {
+    orbit: { loop: true, stagger: 0.12, beats: [{ pose: { "dot#.travel": 1 }, for: 0.8, ease: "linear" }] },
+    rest: { tracks: { "plane.travel": [[0, 0]] } },
+    fly: { beats: [{ pose: { "plane.travel": 1, "leg*.travel": 1 }, for: 0.7, ease: "overshoot" }, { do: "settle", for: 0.3, at: 0.9 }] },
+  },
+  layers: {
+    dots: { start: "orbit", states: { orbit: { motion: "orbit" } } },
+    main: { start: "rest", on: { go: "fly", back: "rest" }, states: { rest: { motion: "rest", fade: 0.3 }, fly: { motion: "fly" } } },
+  },
+  drives: [{ input: "level", move: "head.travel", from: [0, 1], to: [0, 1] }],
+});
+
 const cases: { name: string; doc: Doc; steps: Step[] }[] = [
   {
     name: "gami", doc: load(gamiText).doc!,
@@ -146,6 +170,10 @@ const cases: { name: string; doc: Doc; steps: Step[] }[] = [
   {
     name: "controls", doc: controls,
     steps: [[2, "tap", [20, 30]], [10, "look"], [12, "tap", [60, 30]], [40, "look"], [42, "tap", [20, 30]], [60, "tap", [90, 30]], [61, "tap", [90, 30]], [90, "look"]],
+  },
+  {
+    name: "routes", doc: routes,
+    steps: [[7, "look"], [20, "fire", "go"], [21, "set", "level", 0.6], [48, "look"], [80, "look"], [104, "look"], [112, "fire", "back"], [120, "look"], [200, "look"], [210, "fire", "go"], [230, "reduce"], [240, "look"]],
   },
 ];
 

@@ -39,7 +39,14 @@ public struct LimberDoc: Decodable, Sendable {
         let stroke: Stroke?
         let tints: [Tint]?
         let clip: Int?
+        let route: Route?
         let jiggle: Jiggle?
+    }
+
+    struct Route: Decodable, Sendable {
+        let closed: Bool
+        let points: [Double]
+        let turns: [Double]?
     }
 
     struct Contour: Decodable, Sendable {
@@ -90,7 +97,7 @@ public struct LimberDoc: Decodable, Sendable {
     }
 
     enum Prop {
-        static let x = 0, y = 1, rotate = 2, scaleX = 3, scaleY = 4, opacity = 5, start = 6, end = 7, morph = 8
+        static let x = 0, y = 1, rotate = 2, scaleX = 3, scaleY = 4, opacity = 5, start = 6, end = 7, travel = 8, morph = 9
     }
 
     struct Key: Decodable, Sendable {

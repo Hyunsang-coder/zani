@@ -1,4 +1,5 @@
 import { PROPS } from "./compile.ts";
+import { TRAVEL } from "./doc.ts";
 import type { Doc } from "./doc.ts";
 import { bounds, contains } from "./path.ts";
 import type { Box } from "./path.ts";
@@ -92,7 +93,7 @@ function watch(player: Player, seconds: number, events: Event[] = []): Watched {
     run.times.push(time);
     run.world.push(player.world.slice());
     run.stretch.push([...player.stretch]);
-    const shown = player.doc.parts.map((part, i) => !!part.paths && player.alpha[i] > 0.01);
+    const shown = player.doc.parts.map((part, i) => !!part.paths && player.alpha[i] > 0.01 && (!!part.fill || player.trimmed(i)?.length !== 0));
     run.shown.push(shown);
     if (!events.length) run.outlines.push(shown.map((s, i) => (s ? player.outline(i) : [])));
     while (queue.length && queue[0][0] <= time + 1e-9) player.fire(queue.shift()![1]);
@@ -129,7 +130,7 @@ function offCanvas(doc: Doc, run: Watched, report: Report) {
   for (const [side, { by, part, time }] of worst) {
     const room = Math.ceil(by / 10 + 1) * 10;
     const more = side === "top" || side === "left" ? ` and give every part without a parent an "offset" of ${side === "top" ? `[0, ${room}]` : `[${room}, 0]`}` : "";
-    report(`"${part}" goes ${Math.round(by)} units past the ${side} edge of the canvas at ${at(time)}. To make room, add ${room} to the ${side === "top" || side === "bottom" ? "height" : "width"} in "size"${more}`);
+    report(`"${part}" goes ${Math.round(by)} units past the ${side} edge of the canvas at ${at(time)}. To make room, add ${room} to the ${side === "top" || side === "bottom" ? "height" : "width"} in "size"${more}. If it is meant to leave, give it a "clip" to leave through`);
   }
 }
 
@@ -215,6 +216,7 @@ function loops(doc: Doc, m: number, report: Report) {
     const [first, last] = [keys[0].v, keys.at(-1)!.v];
     const { part, prop } = doc.slots[slot];
     if (prop === 2 && Math.abs((last - first) % 360) < 0.5) continue;
+    if (prop === TRAVEL && doc.parts[part].route!.closed && Math.abs(last - first - Math.round(last - first)) < 0.01) continue;
     if ((prop === 6 || prop === 7) && empty(part, 0) && empty(part, -1)) continue;
     if (prop !== 5 && hidden(part, 0) && hidden(part, -1)) continue;
     const size = prop <= 1 ? 1 : prop === 2 ? 0.5 : 0.01;

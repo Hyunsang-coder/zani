@@ -20,7 +20,7 @@ You can't feel motion from numbers. Never call an animation finished until you h
 7. **Hand over**: `limber preview a.limber.json` opens a page where a person can play, tweak and leave notes. For a borrowed motion the page offers to copy it into the file first, so expect motions there that you didn't write. `limber notes a.limber.json` lists the notes. Fix each one, then mark it with `--done 1`.
 8. **Ship**: `limber build a.limber.json`.
 
-[examples/ui](../examples/ui) has a toggle, a star rating, typing dots, a loader with success and failure, and a progress ring. Start from the nearest one.
+[examples/ui](../examples/ui) has a toggle, a star rating, typing dots, a loader with success and failure, a progress ring, and a paper plane that flies a loop. Start from the nearest one.
 
 People can change values from the preview page while you work, so read the file again before you edit it, and change only what you need to.
 
@@ -76,6 +76,7 @@ Comments are allowed. All coordinates are canvas coordinates in the rest pose, y
 | `limb` | An arm or leg: `{"from": [x, y], "to": "footL", "bend": 1, "slack": 0.05}`. Give the part a `stroke` and no shape. It joins a point on its parent to the pivot of another part and bends by itself, with a knee or elbow |
 | `hose` | An arm, leg or tail that bends in a smooth curve instead. See [characters.md](characters.md) |
 | `jiggle` | `true`, or `{"stiffness": 180, "damping": 9, "amount": 0.5, "limit": 30}`. Swings when its parent moves. Put the `pivot` at the root of the ear, leaf or tail and the `tip` at its end |
+| `route` | A line to travel along: `{"path": "M20 80C60 80 90 40 140 20", "turn": true}`, or an `ellipse` to go round. Draw the part where the line starts, facing the way it sets off. `"plane.travel": 1` moves it to the end at a steady share of the length, and `turn` makes it face along the line. Without a `pivot`, it turns around the start. A closed line can be looped, and `travel` can be driven by a number: the dot at the tip of a gauge |
 | `bones` | Bends the shape along a list of parts instead of moving it rigidly. Each bone needs a `pivot` and a `tip`. A point follows the bone it is nearest to, so what lies between one bone's `tip` and the next one's `pivot` does the stretching. For a leg and foot drawn as one shape, end the leg's bone well above the foot, or the foot gets crushed |
 
 `rig` tells the verbs which part is which: `root`, `body`, `eyes: [...]`, `feet: [...]` and `shadow`. You can leave out any that already have that name (`footL` and `footR` for feet). Fill in `feet`, or `jump` can't level them and `check` can't see them slide.
@@ -86,7 +87,7 @@ Set up a standing character like this: `root` with its pivot on the floor, `body
 
 A motion is a list of beats that play one after another. A beat has a verb (`do`), a `pose`, or both.
 
-- `pose`: values to reach, as `"part.property": value`. Properties are `x`, `y` (distance from rest), `rotate` (degrees, clockwise), `scaleX`, `scaleY`, `scale` (1 is rest), `opacity`, any morph name (0 to 1), `fill` and `stroke` (a color: `"disc.fill": "$done"`), and `start` and `end`, which cut a stroke short (0 is its first point, 1 its last; an ellipse starts at the top and runs clockwise). There is no dash setting: write the dashes as separate `M…L` pieces of one path, and `start` and `end` run along all of them. Values are measured from rest, not from the previous beat.
+- `pose`: values to reach, as `"part.property": value`. Properties are `x`, `y` (distance from rest), `rotate` (degrees, clockwise), `scaleX`, `scaleY`, `scale` (1 is rest), `opacity`, any morph name (0 to 1), `fill` and `stroke` (a color: `"disc.fill": "$done"`), and `start` and `end`, which cut a stroke short (0 is its first point, 1 its last; an ellipse starts at the top and runs clockwise). There is no dash setting: write the dashes as separate `M…L` pieces of one path, and `start` and `end` run along all of them. A part with a `route` also has `travel`: how far along it is, from 0 to 1. Values are measured from rest, not from the previous beat.
 - `*` in a name means both sides: `"arm*.rotate": 20` lifts both arms outwards, because the right side is mirrored.
 - `#` in a name means every number: `"dot#.y": -8` moves `dot1`, `dot2`, `dot3` and so on. With `"stagger": 0.1` on the beat they take turns, 0.1 seconds apart in the order of their numbers, and the next beat waits for the last one. Below 0, the last goes first.
 - `for`: seconds. `at`: start time, to overlap an earlier beat.
@@ -118,7 +119,7 @@ Beside `beats`, a motion can have:
 | `shake` | `for` 0.45, `angle` 10, `times` 3 | Quick rotation that dies away |
 | `pop` | `for` 0.38 | Appears: grows from nothing with a small overshoot |
 | `vanish` | `for` 0.2 | Disappears: shrinks to nothing |
-| `draw` | `for` 0.4 | Draws a stroke from its first point to its last. For checks, underlines and signatures |
+| `draw` | `for` 0.4, `ease` | Draws a stroke from its first point to its last. For checks, underlines and signatures. For a trail behind a part, give it the same path as the part's `route`, and move both in one beat: `{"do": "draw", "part": "trail", "pose": {"plane.travel": 1}, "for": 1.2}` |
 | `spin` | `for` 0.9, `angle` 360 | Turns at a steady speed. Loops cleanly after full turns |
 | `pulse` | `for` 0.5, `amount` 0.08, `times` 1 | Grows a little and comes back |
 
