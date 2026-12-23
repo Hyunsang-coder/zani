@@ -9,6 +9,31 @@ import { box, built } from "./helpers.ts";
 
 const message = (source: Source) => compile(source).problems.map((p) => `${p.path.join(".")}: ${p.message}`).join("\n");
 
+test("parts can repeat, and what is in them comes along", () => {
+  const row = (parts: SourcePart[]): Source => ({
+    format: 1, name: "Row", size: [200, 100], parts, inputs: { day1: "M", day2: "T", day3: "W", picked: 0 },
+    drives: [{ input: "picked", is: "#", move: "bar#.y", to: [0, -5] }], taps: { "bar#": { picked: "#" } },
+  });
+  const doc = built(row([
+    { id: "col#", repeat: { times: 3, by: [40, 2] }, pivot: [20, 90] },
+    { id: "slot#", parent: "col#", shape: { rect: [10, 10, 20, 80] } },
+    { id: "bar#", parent: "col#", clip: "slot#", shape: { rect: [10, 40, 20, 50] }, fill: "#336699" },
+    { id: "label#", parent: "col#", text: { value: "{day#}", at: [20, 95], size: 10 }, fill: "#112233" },
+    { id: "dot#", repeat: { times: 2, by: [0, 10] }, offset: [5, 0], shape: { ellipse: [150, 20, 3, 3] }, fill: "#336699" },
+  ]));
+  assert.deepEqual(doc.parts.map((p) => p.id), ["col1", "col2", "col3", "slot1", "slot2", "slot3", "bar1", "bar2", "bar3", "label1", "label2", "label3", "dot1", "dot2"]);
+  const player = new Player(doc);
+  const place = (id: string) => [...player.world.subarray(doc.parts.findIndex((p) => p.id === id) * 6).subarray(4, 6)];
+  assert.deepEqual([place("bar1"), place("bar3"), place("dot2")], [[20, 65], [100, 69], [155, 30]]);
+  assert.deepEqual([doc.parts[8].clip, player.words(11)], [[5], "W"]);
+  assert.ok(player.tap(100, 60));
+  assert.equal(player.get("picked"), 3);
+  const bar = { shape: { rect: [10, 40, 20, 50] }, fill: "#336699" };
+  assert.throws(() => built(row([{ id: "bar#", ...bar }])), /Say how many: "repeat"/);
+  assert.throws(() => built(row([{ id: "bar", repeat: { times: 2 }, ...bar }])), /end its name in "#"/);
+  assert.throws(() => built(row([{ id: "bar#", repeat: { times: 0 }, ...bar }])), /whole number from 1/);
+});
+
 test("mistakes are located and explained", () => {
   const cases: [Partial<Source>, RegExp][] = [
     [{ motions: { a: { beats: [{ do: "jmup" }] } } }, /motions\.a\.beats\.0\.do: no verb called "jmup"\. Did you mean "jump"\?/],

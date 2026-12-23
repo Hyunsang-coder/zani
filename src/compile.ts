@@ -18,12 +18,13 @@ const HOSE_JIGGLE = { stiffness: 150, damping: 9, amount: 0.1, limit: 10 };
 
 const FIELDS = {
   file: "format name size colors use axis parts looks rig motions inputs layers drives taps",
-  part: "id parent pivot tip offset shape evenOdd fill stroke opacity clip morphs bones limb hose route mirror jiggle text",
+  part: "id parent pivot tip offset shape evenOdd fill stroke opacity clip morphs bones limb hose route mirror jiggle text repeat",
   text: "value at size weight font align width decimals",
   stroke: "color width cap join dash",
   limb: "from to bend slack",
   hose: "path width joints bend soft",
   route: "path turn",
+  repeat: "times by",
   along: "along span width ends open",
   look: "show pose",
   use: "from only scale",
@@ -245,7 +246,7 @@ class Compiler {
       const path = ["parts", i];
       if (!isObject(part)) this.stop(path, "must be an object");
       this.fields(part, path, "part");
-      if (typeof part.id !== "string" || !/^[\w-]+$/.test(part.id))
+      if (typeof part.id !== "string" || !/^[\w-]+#?$/.test(part.id))
         this.stop([...path, "id"], "every part needs an id made of letters, digits, - or _");
       if (part.limb) {
         this.fields(part.limb, [...path, "limb"], "limb");
@@ -256,11 +257,12 @@ class Compiler {
       if (part.mirror === "join" && (part.limb || part.hose)) this.stop([...path, "mirror"], '"join" completes a shape. Use "twin" for a limb or a hose');
       if (part.mirror === "twin" && !part.id.endsWith("L")) this.stop([...path, "id"], `a twin is named R where this part is named L, so end the name in L: "${part.id}L"`);
     });
-    const twins = new Set(this.src.parts.filter((p) => p.mirror === "twin").map((p) => p.id));
+    const listed = this.repeated();
+    const twins = new Set(listed.filter(({ part: p }) => p.mirror === "twin").map(({ part: p }) => p.id));
     // "armL:2" is a joint of the hose "armL".
     const swap = (id: string) => { const [name, joint] = id.split(":"); return twins.has(name) ? `${name.slice(0, -1)}R${joint ? `:${joint}` : ""}` : id; };
     const across = (v: Vec) => (isVec(v) ? [round(2 * this.axis - v[0]), v[1]] as Vec : v);
-    this.src.parts.forEach((part, i) => {
+    listed.forEach(({ part, i }) => {
       addAll(part, ["parts", i], false);
       if (part.mirror !== "twin") return;
       addAll({
@@ -271,6 +273,41 @@ class Compiler {
         ...(isAlong(part.shape) && { shape: { ...part.shape, along: swap(part.shape.along) } }),
         ...(part.limb && { limb: { ...part.limb, from: across(part.limb.from), to: swap(part.limb.to), bend: part.limb.bend === -1 ? 1 : -1 } }),
       }, ["parts", i], true);
+    });
+  }
+
+  /** Every part, with those called "bar#" written out as bar1, bar2 and so on. */
+  private repeated(): { part: SourcePart; i: number }[] {
+    const { parts } = this.src;
+    const times = (part: SourcePart, i: number, below: string[] = []): number => {
+      if (part.repeat) {
+        const at: Path = ["parts", i, "repeat"];
+        this.fields(part.repeat, at, "repeat");
+        const { times, by } = part.repeat;
+        if (!Number.isInteger(times) || times < 1 || times > 200) this.stop([...at, "times"], "must be a whole number from 1 to 200");
+        if (by !== undefined && !isVec(by)) this.stop([...at, "by"], "must be [x, y]: how far each is from the one before");
+        return times;
+      }
+      const up = parts.findIndex((p) => p.id === part.parent);
+      if (!part.parent?.endsWith("#") || up < 0 || below.includes(part.parent)) this.stop(["parts", i, "id"], `"${part.id}" stands for numbered parts. Say how many: "repeat": {"times": 5, "by": [40, 0]}`);
+      return times(parts[up], up, [...below, part.parent]);
+    };
+    return parts.flatMap((part, i) => {
+      if (!part.id.endsWith("#")) {
+        if (part.repeat) this.stop(["parts", i, "id"], `"${part.id}" repeats, so end its name in "#", which becomes the number: "${part.id}#"`);
+        return [{ part, i }];
+      }
+      return Array.from({ length: times(part, i) }, (_, k) => {
+        const own = <T>(name: T): T => (typeof name === "string" && name.endsWith("#") ? name.slice(0, -1) + (k + 1) : name) as T;
+        const [dx, dy] = part.repeat?.by ?? [0, 0];
+        const [ox, oy] = isVec(part.offset) ? part.offset : [0, 0];
+        return { i, part: {
+          ...part, id: own(part.id), offset: [round(ox + k * dx), round(oy + k * dy)] as Vec,
+          ...(part.parent && { parent: own(part.parent) }), ...(part.clip && { clip: own(part.clip) }), ...(part.bones && { bones: part.bones.map(own) }),
+          ...(isAlong(part.shape) && { shape: { ...part.shape, along: own(part.shape.along) } }), ...(part.limb && { limb: { ...part.limb, to: own(part.limb.to) } }),
+          ...(typeof part.text?.value === "string" && { text: { ...part.text, value: part.text.value.replace(/\{([^{}]*)#\}/g, `{$1${k + 1}}`) } }),
+        } };
+      });
     });
   }
 

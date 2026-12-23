@@ -5,9 +5,7 @@
   "colors": { "bubble": "#e4e7f0", "dot": "#5b6275" },
   "parts": [
     { "id": "bubble", "shape": "M30 6H66A24 24 0 0 1 66 54H12C9 54 8 51 10 49C13 46 14 43 12 39A24 24 0 0 1 30 6Z", "fill": "$bubble" },
-    { "id": "dot1", "shape": { "ellipse": [32, 30, 5, 5] }, "fill": "$dot" },
-    { "id": "dot2", "shape": { "ellipse": [48, 30, 5, 5] }, "fill": "$dot" },
-    { "id": "dot3", "shape": { "ellipse": [64, 30, 5, 5] }, "fill": "$dot" }
+    { "id": "dot#", "repeat": { "times": 3, "by": [16, 0] }, "shape": { "ellipse": [32, 30, 5, 5] }, "fill": "$dot" }
   ],
   "motions": {
     // Every dot does all of this, each a little after the one before it.

@@ -438,11 +438,11 @@ function beatPanel(): HTMLElement {
   return section;
 }
 
-/** The entry in the file that a part comes from: joints belong to their hose, and a twin to the part it mirrors. */
+/** The entry in the file that a part comes from: joints belong to their hose, a twin to the part it mirrors, and bar2 to "bar#". */
 function origin(id: string): number {
   const own = id.split(":")[0];
   const i = source.parts.findIndex((p) => p.id === own);
-  return i >= 0 ? i : source.parts.findIndex((p) => p.mirror === "twin" && p.id === own.replace(/R$/, "L"));
+  return i >= 0 ? i : source.parts.findIndex((p) => (p.mirror === "twin" && p.id === own.replace(/R$/, "L")) || p.id === own.replace(/\d+$/, "#"));
 }
 
 function partPanel(): HTMLElement {
@@ -454,6 +454,7 @@ function partPanel(): HTMLElement {
   for (let q = source.parts.find((k) => k.id === p.parent); q; q = source.parts.find((k) => k.id === q!.parent)) parents.push(q.id);
   const section = el("section", {}, el("h2", {}, p.id));
   if (p.mirror === "twin") section.append(el("p", { class: "hint" }, "Its twin on the other side moves with it."));
+  if (p.id.endsWith("#")) section.append(el("p", { class: "hint" }, "This changes all of them."));
   if (parents.length) {
     const line = el("p", { class: "hint" }, "Attached to ");
     parents.forEach((id, n) => line.append(n ? ", then " : "", el("button", { class: "link", onclick: () => { part = id; render(); } }, id)));

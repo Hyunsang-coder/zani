@@ -71,6 +71,7 @@ Comments are allowed. All coordinates are canvas coordinates in the rest pose, y
 | `opacity` | 0 to 1. A parent's passes on to its children. To hide a part, use the same property at rest and at the end of its motions: one that starts at opacity 0 and ends at scale 0 flashes up when both fade back |
 | `evenOdd` | `true` cuts holes where a path overlaps itself |
 | `text` | One line of words instead of a `shape`: see [Words and numbers](#words-and-numbers) |
+| `repeat` | `{"times": 7, "by": [46, 0]}` on a part called `bar#` makes `bar1` to `bar7`, each 46 to the right of the one before. Draw the first. Parts with a `#` name inside it need no `repeat` of their own: `{"id": "label#", "parent": "bar#", "text": {"value": "{day#}", …}}` shows `day1` in the first and so on |
 | `clip` | Shows only what falls inside another part's shape, such as a tongue in a mouth. The other part needs no `fill` if it is only there for this. It holds for children too: to keep a whole scene inside a rounded panel, give the group its parts hang on a `clip` |
 | `mirror` | For symmetrical drawings, draw only the left half. `"twin"` adds a second part on the other side: `armL` gets an `armR`. `"join"` adds the other half to the same part, for things that always move together. The mirror stands at `axis`, a field beside `size`; default: the middle |
 | `morphs` | Named alternative shapes. They need the same path commands in the same order as `shape`. For a smooth change, keep the handles on both sides of each smooth point equally long in both |

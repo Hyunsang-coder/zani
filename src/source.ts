@@ -90,6 +90,8 @@ export interface SourcePart {
   text?: SourceText;
   /** Nudges the part and its children without redrawing them. */
   offset?: Vec;
+  /** For a name that ends in "#": how many to make, numbered from 1, and how far each is from the one before. Parts whose parent repeats follow by themselves. */
+  repeat?: { times: number; by?: Vec };
   shape?: Shape;
   evenOdd?: boolean;
   fill?: SourcePaint;

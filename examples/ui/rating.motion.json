@@ -4,21 +4,9 @@
   "size": [300, 72],
   "colors": { "empty": "#8b90a0", "full": "#e08a00" },
   "parts": [
-    { "id": "empty1", "pivot": [30, 38], "shape": "M30 18L35.6 30.2L49 31.8L39.1 41L41.8 54.2L30 47.6L18.2 54.2L20.9 41L11 31.8L24.4 30.2Z", "stroke": { "color": "$empty", "width": 3 } },
-    { "id": "full1", "pivot": [30, 38], "shape": "M30 18L35.6 30.2L49 31.8L39.1 41L41.8 54.2L30 47.6L18.2 54.2L20.9 41L11 31.8L24.4 30.2Z", "fill": "$full", "stroke": { "color": "$full", "width": 5 } },
-    { "id": "tap1", "shape": { "rect": [0, 6, 60, 60] }, "fill": "#ffffff00" },
-    { "id": "empty2", "pivot": [90, 38], "shape": "M90 18L95.6 30.2L109 31.8L99.1 41L101.8 54.2L90 47.6L78.2 54.2L80.9 41L71 31.8L84.4 30.2Z", "stroke": { "color": "$empty", "width": 3 } },
-    { "id": "full2", "pivot": [90, 38], "shape": "M90 18L95.6 30.2L109 31.8L99.1 41L101.8 54.2L90 47.6L78.2 54.2L80.9 41L71 31.8L84.4 30.2Z", "fill": "$full", "stroke": { "color": "$full", "width": 5 } },
-    { "id": "tap2", "shape": { "rect": [60, 6, 60, 60] }, "fill": "#ffffff00" },
-    { "id": "empty3", "pivot": [150, 38], "shape": "M150 18L155.6 30.2L169 31.8L159.1 41L161.8 54.2L150 47.6L138.2 54.2L140.9 41L131 31.8L144.4 30.2Z", "stroke": { "color": "$empty", "width": 3 } },
-    { "id": "full3", "pivot": [150, 38], "shape": "M150 18L155.6 30.2L169 31.8L159.1 41L161.8 54.2L150 47.6L138.2 54.2L140.9 41L131 31.8L144.4 30.2Z", "fill": "$full", "stroke": { "color": "$full", "width": 5 } },
-    { "id": "tap3", "shape": { "rect": [120, 6, 60, 60] }, "fill": "#ffffff00" },
-    { "id": "empty4", "pivot": [210, 38], "shape": "M210 18L215.6 30.2L229 31.8L219.1 41L221.8 54.2L210 47.6L198.2 54.2L200.9 41L191 31.8L204.4 30.2Z", "stroke": { "color": "$empty", "width": 3 } },
-    { "id": "full4", "pivot": [210, 38], "shape": "M210 18L215.6 30.2L229 31.8L219.1 41L221.8 54.2L210 47.6L198.2 54.2L200.9 41L191 31.8L204.4 30.2Z", "fill": "$full", "stroke": { "color": "$full", "width": 5 } },
-    { "id": "tap4", "shape": { "rect": [180, 6, 60, 60] }, "fill": "#ffffff00" },
-    { "id": "empty5", "pivot": [270, 38], "shape": "M270 18L275.6 30.2L289 31.8L279.1 41L281.8 54.2L270 47.6L258.2 54.2L260.9 41L251 31.8L264.4 30.2Z", "stroke": { "color": "$empty", "width": 3 } },
-    { "id": "full5", "pivot": [270, 38], "shape": "M270 18L275.6 30.2L289 31.8L279.1 41L281.8 54.2L270 47.6L258.2 54.2L260.9 41L251 31.8L264.4 30.2Z", "fill": "$full", "stroke": { "color": "$full", "width": 5 } },
-    { "id": "tap5", "shape": { "rect": [240, 6, 60, 60] }, "fill": "#ffffff00" }
+    { "id": "empty#", "repeat": { "times": 5, "by": [60, 0] }, "pivot": [30, 38], "shape": "M30 18L35.6 30.2L49 31.8L39.1 41L41.8 54.2L30 47.6L18.2 54.2L20.9 41L11 31.8L24.4 30.2Z", "stroke": { "color": "$empty", "width": 3 } },
+    { "id": "full#", "repeat": { "times": 5, "by": [60, 0] }, "pivot": [30, 38], "shape": "M30 18L35.6 30.2L49 31.8L39.1 41L41.8 54.2L30 47.6L18.2 54.2L20.9 41L11 31.8L24.4 30.2Z", "fill": "$full", "stroke": { "color": "$full", "width": 5 } },
+    { "id": "tap#", "repeat": { "times": 5, "by": [60, 0] }, "shape": { "rect": [0, 6, 60, 60] }, "fill": "#ffffff00" }
   ],
   "inputs": { "stars": 0 },
   // Star 1 fills between 0 and 1, star 2 between 1 and 2, and so on.
