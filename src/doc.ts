@@ -35,6 +35,8 @@ export interface Part {
   /** Per morph, per contour: offsets added to `pts`. */
   morphs?: number[][][];
   skin?: { bones: number[]; weights: number[][] };
+  /** In a head that turns. The first two morphs of the part `of` say how far, sideways and up or down, and `by` is how far the middle of the face goes then. The pivot takes its share of that, and each point of `paths` one on top of it. */
+  turn?: { of: number; by: [number, number]; pivot: number; points?: number[][] };
   /** Index of the limb this part draws as a rounded line. Its outline comes from the joints, not from `paths`. */
   limb?: number;
   evenOdd?: boolean;

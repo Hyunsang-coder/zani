@@ -236,6 +236,10 @@ public final class ZaniPlayer {
                 let w = props[i][Prop.morph + m]
                 if w != 0 { for k in pts.indices { pts[k] += morph[c][k] * w } }
             }
+            if let turn = part.turn, let points = turn.points {
+                let (x, y) = turned(turn)
+                for k in pts.indices { pts[k] += points[c][k / 2] * (k % 2 == 0 ? x : y) }
+            }
             for k in stride(from: 0, to: pts.count, by: 2) {
                 let (px, py) = (pts[k], pts[k + 1])
                 guard let skin = part.skin else {
@@ -253,6 +257,11 @@ public final class ZaniPlayer {
             }
             return pts
         }
+    }
+
+    /// How far the middle of a face has gone with its head.
+    private func turned(_ turn: Doc.Turn) -> (Double, Double) {
+        (props[turn.of][Prop.morph] * turn.by[0], props[turn.of][Prop.morph + 1] * turn.by[1])
     }
 
     /// How wide a part's stroke is now, with the scale of the part and its parents.
@@ -476,7 +485,8 @@ public final class ZaniPlayer {
             let p = props[i]
             let up = part.parent < 0 ? Matrix() : world[part.parent]
             let (along, down, round) = part.route.map { follow($0, p[Prop.travel]) } ?? (0, 0, 0)
-            let (px, py) = up.apply(part.x + p[Prop.x] + along, part.y + p[Prop.y] + down)
+            let (aside, below) = part.turn.map { t in let (x, y) = turned(t); return (x * t.pivot, y * t.pivot) } ?? (0, 0)
+            let (px, py) = up.apply(part.x + p[Prop.x] + along + aside, part.y + p[Prop.y] + down + below)
             var turn = ((part.rotate ?? 0) + p[Prop.rotate] + round) * .pi / 180
             if let jiggle = part.jiggle { turn += swing(i, jiggle, px, py, atan2(up.b, up.a), turn) }
             let (cosine, sine) = (cos(turn), sin(turn))

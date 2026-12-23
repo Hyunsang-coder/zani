@@ -10,6 +10,25 @@ export interface Loan {
   arms: { rotate: number; curl: number; stretch: number };
   /** -1 if its tail is on the other side of the picture. */
   tail: number;
+  /** For a head that turns: how far the face slid for a full look aside, up and down in these moves. */
+  look?: { aside: number; up: number; down: number };
+}
+
+/** What slides when a head that can't turn looks round. */
+const SLIDES = /^(face|fringe|front|ears|hairBack|cheeks|ear[LR*])\.[xy]$/;
+
+/** The same motion for a head that turns, instead of sliding the parts of its face. */
+function turning(motion: SourceMotion, look: NonNullable<Loan["look"]>): SourceMotion {
+  const round = (v: number) => Math.round(v * 1000) / 1000;
+  const swap = <T>(from: Record<string, T> | undefined, change: (v: T, by: (v: number) => number) => T) => from && Object.fromEntries(Object.entries(from).flatMap(([name, v]) =>
+    name === "face.x" ? [["head.turnX", change(v, (n) => round(n / look.aside))]]
+    : name === "face.y" ? [["head.turnY", change(v, (n) => round(n / (n < 0 ? look.up : look.down)))]]
+    : SLIDES.test(name) ? [] : [[name, v]])) as Record<string, T>;
+  return {
+    ...motion,
+    ...(motion.beats && { beats: motion.beats.map((b) => ({ ...b, ...(b.pose && { pose: swap(b.pose, (v, by) => by(v as number)) }) })) }),
+    ...(motion.tracks && { tracks: swap(motion.tracks, (keys, by) => keys.map(([t, v, ...ease]) => [t, by(v as number), ...ease] as (typeof keys)[number])) }),
+  };
 }
 
 /** What to multiply a borrowed angle by. The part can be "arm*" too. */
@@ -48,6 +67,7 @@ export function fit(motion: SourceMotion, loan: Loan, parts: string[], rig: Rig,
     return kept.length ? (Object.fromEntries(kept) as Record<string, T>) : undefined;
   };
   const moves = (name: string) => has(name.split(".")[0]);
+  if (loan.look) motion = turning(motion, loan.look);
   const scaled = <T>(name: string, v: T) => (typeof v === "number" && by(name) !== 1 ? round(v * by(name)) : v) as T;
   const { needs, ...rest } = motion;
   return JSON.parse(JSON.stringify({
@@ -73,6 +93,7 @@ export function borrow(
   const loans = new Map<string, Loan>();
   const source: Source = { ...src, motions: { ...src.motions }, inputs: { ...src.inputs }, layers: { ...src.layers }, drives: [...(src.drives ?? [])], taps: { ...src.taps } };
   const { motions, inputs, layers, drives, taps } = source as Required<Source>;
+  const turns = src.parts.some((p) => p.id === "head" && p.turn);
 
   (src.use ?? []).forEach((entry, index) => {
     const { from, only, scale } = typeof entry === "string" ? { from: entry, only: undefined, scale: undefined } : entry;
@@ -96,13 +117,16 @@ export function borrow(
     const less = Math.min(1, beside);
     const reach = { rotate: Math.min(upTo(180, 180), beside), curl: Math.max(0, 3 * less - 2), stretch: 1 / less };
     const tail = tails && (tails[0][1][0] - tails[0][0][0]) * (tails[1][1][0] - tails[1][0][0]) < 0 ? -1 : 1;
+    const slid = (move: string) => lib.drives?.find((d) => d.move === move)?.to as Vec | undefined;
+    const [aside, down] = [slid("face.x"), slid("face.y")];
+    const look = turns && aside && down ? { aside: aside[1], up: -down[0], down: down[1] } : undefined;
     const starts = new Set(Object.values(lib.layers ?? {}).map((l) => l.states![l.start!].motion));
     for (const name of only ?? []) if (!lib.motions?.[name]) fail(index, `"${from}" has no motion called "${name}". It has ${Object.keys(lib.motions ?? {}).join(", ")}`);
     for (const [id, motion] of Object.entries(lib.motions ?? {})) {
       const wanted = !only || only.includes(id) || starts.has(id);
       if (!wanted || motions[id] || !(motion.needs ?? []).every(has)) continue;
-      motions[id] = motion;
-      loans.set(id, { index, from, scale: size, arms: reach, tail });
+      motions[id] = look ? turning(motion, look) : motion;
+      loans.set(id, { index, from, scale: size, arms: reach, tail, look });
     }
 
     for (const [id, theirs] of Object.entries(lib.layers ?? {})) {
@@ -125,7 +149,7 @@ export function borrow(
 
     for (const drive of lib.drives ?? []) {
       const [part, prop] = drive.move.split(".");
-      if (!has(part) || src.drives?.some((d) => d.input === drive.input && d.move === drive.move)) continue;
+      if (!has(part) || (/^turn[XY]$/.test(prop) ? !turns : look && SLIDES.test(drive.move)) || src.drives?.some((d) => d.input === drive.input && d.move === drive.move)) continue;
       drives.push(prop === "x" || prop === "y" ? { ...drive, to: (drive.to as Vec).map((v) => v * size) as Vec } : drive);
     }
 

@@ -21,6 +21,7 @@ final class MatchesWebTests: XCTestCase {
     func testChart() throws { try replay("chart") }
     func testRewound() throws { try replay("rewound") }
     func testStages() throws { try replay("stages") }
+    func testTurned() throws { try replay("turned") }
 
     func testNewerFormatIsRefused() {
         let text = #"{"format":2,"name":"","size":[1,1],"parts":[],"order":[],"limbs":[],"slots":[],"motions":[],"inputs":[],"layers":[],"drives":[],"taps":[]}"#

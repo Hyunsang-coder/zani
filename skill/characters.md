@@ -26,10 +26,10 @@ root            pivot on the floor, between the feet
         armL armR     a hose each, or a part with its pivot at the shoulder
           handL handR
         head    pivot at the neck
-          face  eyes, nose, mouth, muzzle: what slides when it looks round
+          face  eyes, nose, mouth, muzzle
             irises, browL browR, cheeks
-          front, fringe     hair or a cap in front, slides sideways a little less than the face
-          ears, hairBack    behind, move against it
+          front, fringe     hair or a cap in front
+          ears, hairBack    behind
           earL earR         ears that can turn (pet)
       tail      a hose. It sways by itself, wags at a greeting and droops in tears
     footL footR   under spin, not body, so they stay planted
@@ -38,6 +38,26 @@ root            pivot on the floor, between the feet
 You need `root`, `body` and `head`. The rest is optional, and missing links can be skipped: with no `hips` and `chest`, put `head` straight into `body`. The torso drawing itself can be a part with `"bones": ["hips", "chest"]`, so that it bends at the waist.
 
 Effects are optional too, and start with `"opacity": 0`: `dustL/R` at the feet, `star1` to `star3`, `sweat1L/R` and `sweat2L/R`, and for pets `zee1` to `zee3`, `bubble`, `lick`.
+
+## Looking round
+
+A character seen from the front turns its head with `lookX` and `lookY`, from -1 to 1: to the right and down are above 0. The app sets them, to follow a finger or to look at the next card, and the borrowed moves use the same. `zani rig` writes what it takes:
+
+```jsonc
+{ "id": "head", "parent": "chest", "pivot": [400, 612], "turn": { "ball": [400, 398, 204, 212], "skull": "skull" } },
+{ "id": "nose", "parent": "face", "depth": 1.3, … },
+{ "id": "hairBack", "parent": "head", "depth": -0.2, … }
+```
+
+The face lies on a ball, [cx, cy, rx, ry]: from the chin to the crown, without ears that stand up. Its middle goes furthest and its edge stays, so the eye on the far side gets narrower, and the outline of the `skull` changes a little. How far each part goes is its `depth`:
+
+- 1, if you say nothing: it lies on the face. Eyes, mouth, cheeks, a fringe, glasses.
+- 1.2 to 1.5: it stands out. A nose, a muzzle, the peak of a cap.
+- -0.1 to -0.3: it is behind and goes the other way. Hair at the back, ears.
+
+What is inside a part has the same depth, unless it says so itself. In motions, `head.turnX` and `head.turnY` turn the head like any other property: `"pose": { "head.turnX": -0.6, "head.rotate": -4 }`. Turn the eyes a moment before the head if they have `irises`. `by`, in `turn`, is how far the middle of the face goes: a quarter of the ball if you leave it out.
+
+It is a glance, not a profile: past 1.5 the far eye gets too thin. Film it with `--inputs "lookX=1"`, `"lookX=-1,lookY=-1"` and so on. If something comes off the face, it is in the wrong group or needs a `depth`; if the ears go along with the face, theirs is not below 0. To give this to a character that was rigged before, add the `turn` and the depths. Its borrowed moves then turn the head instead of sliding the `face`.
 
 ## Faces that change: looks
 

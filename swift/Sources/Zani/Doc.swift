@@ -35,6 +35,7 @@ public struct ZaniDoc: Decodable, Sendable {
         let paths: [Contour]?
         let morphs: [[[Double]]]?
         let skin: Skin?
+        let turn: Turn?
         let limb: Int?
         let evenOdd: Bool?
         let fill: Paint?
@@ -65,6 +66,15 @@ public struct ZaniDoc: Decodable, Sendable {
         let max: Double?
         /// If false, an input at 0 goes on showing what it was before.
         let zero: Bool?
+    }
+
+    /// In a head that turns. The first two morphs of the part `of` say how far, and `by` is how far the middle of the face goes then.
+    struct Turn: Decodable, Sendable {
+        let of: Int
+        let by: [Double]
+        /// The share of that which the pivot takes, and what each point takes on top of it.
+        let pivot: Double
+        let points: [[Double]]?
     }
 
     struct Route: Decodable, Sendable {

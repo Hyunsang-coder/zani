@@ -853,6 +853,8 @@
     }
   },
   "drives": [
+    { "input": "lookX", "move": "head.turnX", "from": [-1, 1], "to": [-1, 1], "smooth": 0.12 },
+    { "input": "lookY", "move": "head.turnY", "from": [-1, 1], "to": [-1, 1], "smooth": 0.12 },
     { "input": "lookX", "move": "face.x", "from": [-1, 1], "to": [-26, 26], "smooth": 0.12 },
     { "input": "lookX", "move": "front.x", "from": [-1, 1], "to": [-17, 17], "smooth": 0.12 },
     { "input": "lookX", "move": "cheeks.x", "from": [-1, 1], "to": [-6, 6], "smooth": 0.12 },

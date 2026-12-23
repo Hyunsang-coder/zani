@@ -264,6 +264,30 @@ export const stages = built({
   ],
 });
 
+/** Heads that turn: one that is a group, and one that is a shape itself. */
+const turned = built({
+  format: 1, name: "Turned", size: [200, 200],
+  parts: [
+    { id: "body", pivot: [70, 180] },
+    { id: "head", parent: "body", pivot: [70, 150], turn: { ball: [70, 90, 50, 50], skull: "skull" } },
+    { id: "ear", parent: "head", depth: -0.2, pivot: [40, 60], shape: "M30 70L30 20L60 50Z", fill: "#aa5522", jiggle: true },
+    { id: "skull", parent: "head", shape: "M70 45C100 45 118 70 118 95C118 125 95 138 70 138C45 138 22 125 22 95C22 70 40 45 70 45Z", fill: "#ee8844" },
+    { id: "face", parent: "head", pivot: [70, 100] },
+    { id: "eyes", parent: "face", shape: "M46 90A6 9 0 1 0 58 90A6 9 0 1 0 46 90ZM82 90A6 9 0 1 0 94 90A6 9 0 1 0 82 90Z", fill: "#222222" },
+    { id: "nose", parent: "face", depth: 1.3, pivot: [70, 105], shape: { ellipse: [70, 108, 7, 5] }, fill: "#222222" },
+    { id: "lock", parent: "head", hose: { path: "M80 50C70 60 72 70 60 74", width: 6 }, fill: "#aa5522" },
+    { id: "ball", turn: { ball: [160, 100, 30, 30], by: [12, 10] }, shape: { ellipse: [160, 100, 30, 30] }, fill: "#3366cc", morphs: { flat: { ellipse: [160, 110, 32, 20] } } },
+    { id: "spot", parent: "ball", shape: { ellipse: [165, 95, 8, 8] }, fill: "#ffffff" },
+  ],
+  inputs: { lookX: 0, lookY: 0, blink: "trigger" },
+  motions: {
+    idle: { loop: true, alternate: true, beats: [{ pose: { "head.turnX": 0.4, "ball.turnY": 1, "ball.flat": 0.5 }, for: 0.5 }, { pose: { "head.turnX": 0, "ball.turnY": 0, "ball.flat": 0 }, for: 0.5 }] },
+    blink: { tracks: { "eyes.scaleY": [[0, 1], [0.1, 0.1], [0.3, 0.1], [0.4, 1]] } },
+  },
+  layers: { main: { start: "idle", states: { idle: { motion: "idle" } } }, eyes: { start: "open", states: { open: { on: { blink: "blink" } }, blink: { motion: "blink", then: "open" } } } },
+  drives: (["X", "Y"] as const).flatMap((axis) => ["head", "ball"].map((part) => ({ input: `look${axis}`, move: `${part}.turn${axis}`, from: [-1, 1] as [number, number], to: [-1, 1] as [number, number] }))),
+});
+
 const cases: { name: string; doc: Doc; inputs?: Record<string, number>; texts?: Record<string, string>; steps: Step[] }[] = [
   {
     name: "gami", doc: load(gamiText).doc!,
@@ -334,6 +358,10 @@ const cases: { name: string; doc: Doc; inputs?: Record<string, number>; texts?: 
   {
     name: "stages", doc: stages, inputs: { progress: 20 },
     steps: [[1, "look"], [5, "set", "progress", 100], [20, "look"], [60, "look"], [110, "look"], [200, "set", "progress", 0], [240, "look"], [600, "look"], [601, "reduce"], [602, "set", "progress", 100], [604, "look"]],
+  },
+  {
+    name: "turned", doc: turned,
+    steps: [[1, "look"], [5, "set", "lookX", 1], [30, "look"], [60, "look"], [61, "set", "lookY", -1], [90, "fire", "blink"], [110, "look"], [130, "set", "lookX", -0.5], [200, "look"]],
   },
 ];
 

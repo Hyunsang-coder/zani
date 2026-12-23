@@ -139,6 +139,15 @@ Each is a group with the eyes, brows and mouth of that expression. Blinking need
 
 Leave them all visible when you export from Figma, which drops hidden layers. Files that do keep hidden layers are fine: they are imported out of sight.
 
+### A head that turns
+
+The head [looks round](characters.md#looking-round) by itself if its pieces can move past each other:
+
+- The skull is complete under the hair, and the back of the hair complete behind the skull, as two pieces: `hairBack` first, then `earL` `earR`, `skull`, the face, and `fringe`.
+- Ears at the side of the head go in under the skull by about half, so that no gap opens when one comes out.
+- Eyes, nose, mouth and cheeks stay clear of the edge of the face, by a tenth of its width or more.
+- The name says how far something stands out: call it `nose`, `muzzle` or `beak`.
+
 ### The style
 
 - A big head and big, clear features, so that expressions read when it is small on a phone.

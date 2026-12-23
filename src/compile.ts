@@ -10,6 +10,8 @@ import { EASES, VERBS, numbered, resolveEase } from "./verbs.ts";
 import type { Stage } from "./verbs.ts";
 
 export const PROPS = ["x", "y", "rotate", "scaleX", "scaleY", "opacity", "start", "end", "travel", "number", "driven"];
+/** What turns a head, before its own morphs. */
+const TURNS = ["turnX", "turnY"];
 const DEFAULT_FADE = 0.14;
 const JOINTS = 4;
 /** How far the end of a hose trails behind its root, in seconds. */
@@ -18,13 +20,14 @@ const HOSE_JIGGLE = { stiffness: 150, damping: 9, amount: 0.1, limit: 10 };
 
 const FIELDS = {
   file: "format name size colors use axis parts looks rig motions inputs layers drives taps",
-  part: "id parent pivot tip offset rotate shape evenOdd fill stroke opacity clip morphs bones limb hose route mirror jiggle text repeat",
+  part: "id parent pivot tip offset rotate shape evenOdd fill stroke opacity clip morphs bones limb hose route mirror jiggle text repeat turn depth",
   text: "value at size weight font align width lines valign decimals max zero",
   stroke: "color width cap join dash",
   limb: "from to bend slack",
   hose: "path width joints bend soft",
   route: "path along turn",
   repeat: "times by",
+  turn: "ball skull by",
   along: "along span width ends open",
   look: "show pose",
   use: "from only scale",
@@ -128,6 +131,7 @@ class Compiler {
     this.collectLooks();
     this.placeParts();
     this.sources.forEach((_, i) => this.buildPart(i));
+    this.sources.forEach((part, i) => part.turn && this.turnHead(i, part.turn));
     this.clipParts();
     this.checkRig();
     if (src.use) {
@@ -524,7 +528,7 @@ class Compiler {
     if (part.rotate) out.rotate = part.rotate;
     if (part.rotate && (part.bones || part.limb)) this.error([...path, "rotate"], "turns a part that keeps its shape. This one bends, so turn what it hangs on");
     if (part.route) out.route = this.walk(i);
-    this.morphNames[i] = Object.keys(part.morphs ?? {});
+    this.morphNames[i] = [...(part.turn ? TURNS : []), ...Object.keys(part.morphs ?? {})];
 
     const bent = part.bones?.flatMap((id) => this.hoses.get(id)?.joints ?? [id]) ?? this.follows(part)?.joints;
     let bones = bent?.map((id) => this.part(id, [...path, "bones"]));
@@ -551,7 +555,7 @@ class Compiler {
       const place = (c: Contour) => ({ closed: c.closed, pts: c.pts.map((v, k) => round(v - origin[k % 2])) });
       const refine = (c: Contour) => (bones ? subdivide(c, 4) : c);
       out.paths = contours.map((c) => place(refine(c)));
-      out.morphs = part.morphs && this.morphNames[i].map((name) => this.morph(i, name, contours!, path).map((c, n) => {
+      out.morphs = part.morphs && Object.keys(part.morphs).map((name) => this.morph(i, name, contours!, path).map((c, n) => {
         const target = place(refine(c));
         return target.pts.map((v, k) => round(v - out.paths![n].pts[k]));
       }));
@@ -619,6 +623,77 @@ class Compiler {
     if (!lengths(1).some((v) => v > 0)) this.stop(path, "has no gaps. Leave it out for a solid line");
     if (cap !== "round" && lengths(0).includes(0)) this.stop(path, 'a dash of 0 only shows with "cap": "round", which makes it a dot');
     return dash;
+  }
+
+  /**
+   * Lets a head seen from the front turn. The face lies on a ball: its middle goes furthest and its edge
+   * stays where it is, so that what is on the far side gets narrower.
+   */
+  private turnHead(head: number, turn: NonNullable<SourcePart["turn"]>) {
+    const path: Path = [...this.paths[head], "turn"];
+    this.fields(turn, path, "turn");
+    const { ball, skull } = turn;
+    if (!Array.isArray(ball) || ball.length !== 4 || !ball.every(Number.isFinite) || !(ball[2] > 0 && ball[3] > 0)) this.stop([...path, "ball"], "must be [cx, cy, rx, ry]: the oval that the face fills");
+    if (turn.by !== undefined && !isVec(turn.by)) this.stop([...path, "by"], "must be [x, y]: how far the middle of the face goes");
+    const [cx, cy, rx, ry] = [ball[0] + this.shifts[head][0], ball[1] + this.shifts[head][1], ball[2], ball[3]];
+    const by = turn.by ?? [round(rx * 0.26, 1), round(ry * 0.23, 1)] as Vec;
+    const bone = skull === undefined ? -1 : this.part(skull, [...path, "skull"]);
+    if (bone >= 0 && !this.parts[bone].paths) this.stop([...path, "skull"], `"${skull}" has no shape`);
+    const edges = bone < 0 ? [] : this.parts[bone].paths!.map(({ pts }) => flatten(pts).map((v, k) => v + this.pivots[bone][k % 2]));
+    /** How far the face goes on in a direction: to the edge of the ball, or of the skull if that comes first. */
+    const reach = (dx: number, dy: number) => {
+      let far = 1 / Math.hypot(dx / rx, dy / ry);
+      for (const p of edges) for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+        const [ax, ay, ex, ey] = [p[j] - cx, p[j + 1] - cy, p[i] - p[j], p[i + 1] - p[j + 1]];
+        const cross = dx * ey - dy * ex;
+        const [t, u] = [(ax * ey - ay * ex) / cross, (ax * dy - ay * dx) / cross];
+        if (t > 0 && t < far && u >= 0 && u <= 1) far = t;
+      }
+      return far;
+    };
+    /** The outline barely changes: the chin goes along a little, and what is on top of the head goes the other way. */
+    const rim = (y: number) => { const v = (y - cy) / ry; return v > 0 ? 0.14 * Math.min(1, v) : 0.18 * Math.max(-1, v); };
+    const share = (x: number, y: number, depth: number) => {
+      if (depth < 0) return depth;
+      const away = Math.hypot(x - cx, y - cy);
+      const middle = away < 1e-6 ? 1 : Math.max(0, 1 - (away / reach((x - cx) / away, (y - cy) / away)) ** 2);
+      return depth * middle + rim(y) * (1 - middle);
+    };
+    const depths = new Map([[head, 1]]);
+    const gone = new Map([[head, 0]]);
+    this.parts[head].morphs = [[], [], ...(this.parts[head].morphs ?? [])];
+    for (const i of this.order) {
+      const { parent, paths, skin } = this.parts[i];
+      if (i !== head && !depths.has(parent)) continue;
+      const depth = this.sources[i].depth ?? depths.get(i === head ? i : parent)!;
+      const [px, py] = this.pivots[i];
+      // The joints of a hose stay in line, and what is bent by bones goes where they go.
+      const still = i === head || !!skin || this.follows(this.sources[i]) || /:(?!1$)/.test(this.parts[i].id);
+      const at = still ? gone.get(i === head ? i : parent)! : share(px, py, depth);
+      depths.set(i, depth);
+      gone.set(i, at);
+      const points = skin ? undefined : paths?.map(({ pts }) => {
+        const d = (k: number, x = 0, y = 0) => share(pts[k] + px + x, pts[k + 1] + py + y, depth) - at;
+        return Array.from({ length: pts.length / 2 }, (_, n) => {
+          const anchor = (n + [0, -1, 1][n % 3]) * 2;
+          const [hx, hy] = [pts[n * 2] - pts[anchor], pts[n * 2 + 1] - pts[anchor + 1]];
+          const long = Math.hypot(hx, hy);
+          // A handle takes what its anchor does and how that changes in its direction, so a smooth join stays smooth.
+          const step = rx * 0.01;
+          const slope = long < 1e-6 ? 0 : (d(anchor, (hx / long) * step, (hy / long) * step) - d(anchor, (-hx / long) * step, (-hy / long) * step)) / (2 * step);
+          return round(d(anchor) + slope * long);
+        });
+      });
+      if (i === head) {
+        // Its own shape turns by the morphs themselves.
+        const [own, morphs] = [points ?? paths?.map(({ pts }) => pts.filter((_, k) => k % 2).fill(0)) ?? [], this.parts[i].morphs!];
+        morphs[0] = own.map((c) => c.flatMap((v) => [round(v * by[0]), 0]));
+        morphs[1] = own.map((c) => c.flatMap((v) => [0, round(v * by[1])]));
+      } else {
+        const pivot = round(at - gone.get(parent)!);
+        if (pivot || points?.some((c) => c.some((v) => v))) this.parts[i].turn = { of: head, by, pivot, ...(points && { points }) };
+      }
+    }
   }
 
   /** A clip holds for everything below its part, along with any clip further down. */
@@ -1365,7 +1440,7 @@ function wrap(keys: Key[], duration: number, round: boolean): Key[] {
 const movers = (beat: Beat) => (isObject(beat) ? [...Object.keys(beat.pose ?? {}), ...(typeof beat.part === "string" ? [beat.part] : [])] : []);
 
 /** Properties that point the other way on the other side of a character. */
-const isSided = (prop: string) => prop === "x" || prop === "rotate" || prop === "curl";
+const isSided = (prop: string) => prop === "x" || prop === "rotate" || prop === "curl" || prop === "turnX";
 const defined = <T extends object>(value: T) => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isAlong = (shape: unknown): shape is Along => isObject(shape) && "along" in shape;

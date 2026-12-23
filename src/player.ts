@@ -1,5 +1,5 @@
 import { DRIVEN, END, isFactor, MORPH, NUMBER, OPACITY, ROTATE, SCALE_X, SCALE_Y, START, TRAVEL, X, Y } from "./doc.ts";
-import type { Doc, Key, Motion, State } from "./doc.ts";
+import type { Doc, Key, Motion, Part, State } from "./doc.ts";
 import { contains, follow, limbCurve, near, shut, trim } from "./path.ts";
 import type { Cut } from "./path.ts";
 
@@ -262,6 +262,10 @@ export class Player {
         const w = weights[MORPH + m];
         if (w) for (let k = 0; k < pts.length; k++) pts[k] += morph[c][k] * w;
       });
+      if (part.turn?.points) {
+        const by = this.turned(part.turn);
+        for (let k = 0; k < pts.length; k++) pts[k] += part.turn.points[c][k >> 1] * by[k % 2];
+      }
       for (let k = 0; k < pts.length; k += 2) {
         const [px, py] = [pts[k], pts[k + 1]];
         if (part.skin) {
@@ -282,6 +286,11 @@ export class Player {
       }
       return pts;
     });
+  }
+
+  /** How far the middle of a face has gone with its head. */
+  private turned({ of, by }: NonNullable<Part["turn"]>): [number, number] {
+    return [this.props[of][MORPH] * by[0], this.props[of][MORPH + 1] * by[1]];
   }
 
   /** What a text part says now. */
@@ -506,7 +515,8 @@ export class Player {
         fade = alpha[part.parent];
       }
       const [along, down, round] = part.route ? follow(part.route, p[TRAVEL]) : [0, 0, 0];
-      const [lx, ly] = [part.x + p[X] + along, part.y + p[Y] + down];
+      const [aside, below] = part.turn ? this.turned(part.turn).map((v) => v * part.turn!.pivot) : [0, 0];
+      const [lx, ly] = [part.x + p[X] + along + aside, part.y + p[Y] + down + below];
       const [px, py] = [a * lx + c * ly + tx, b * lx + d * ly + ty];
       let turn = (((part.rotate ?? 0) + p[ROTATE] + round) * Math.PI) / 180;
       if (part.jiggle) turn += this.swing(this.jiggles[jiggle++], px, py, Math.atan2(b, a), turn);

@@ -110,6 +110,10 @@ export interface SourcePart {
   /** Holds for its children too. */
   clip?: string;
   morphs?: Record<string, Shape>;
+  /** On a head seen from the front: how round its face is, as [cx, cy, rx, ry]. Its "turnX" and "turnY", from -1 to 1, then turn it, and everything inside goes along by its depth. `skull` is the part whose outline ends the face, and `by` how far the middle of the face goes. */
+  turn?: { ball: [number, number, number, number]; skull?: string; by?: Vec };
+  /** In a head that turns: 1 lies on the face, more stands out from it, and below 0 is behind the head and goes the other way. Default: that of its parent. */
+  depth?: number;
   /** Bends the shape along these parts instead of moving it rigidly. */
   bones?: string[];
   /** A two-bone arm or leg from a point on the parent to a hand or foot part. */

@@ -15,6 +15,7 @@ const FACES = ["calm", "happy", "laugh", "shocked", "scared", "sad", "content", 
 /** What stands in for a face that wasn't drawn. */
 const LIKE = { laugh: "happy", scared: "shocked", content: "happy" };
 const FEATURE = /eye|iris|pupil|glint|lid|brow|nose|muzzle|snout|beak|mouth|smile|cheek|blush|whisker|freckle|face/i;
+const NOSE = /nose|muzzle|snout|beak/i;
 const HAIR = /hair|fringe|bangs|cap|hat|hood/i;
 
 interface Area {
@@ -201,7 +202,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   const tall = face.maxY - face.minY;
   const rest = faces.includes("calm") ? box("calm") : undefined;
   group("face", rest ? (rest.minY + rest.maxY) / 2 : face.minY + tall * 0.58);
-  own.set("head", { parent: "chest", pivot: at(middle, neck) });
+  own.set("head", { parent: "chest", pivot: at(middle, neck), ...(!side && { turn: ball() }) });
   for (const id of ["face", "front", "fringe", "ears", "hairBack"]) if (byId.has(id)) own.set(id, { parent: "head" });
   let past = false;
   for (const part of parts.filter((p) => p.parent === "head" && !own.has(p.id))) {
@@ -211,7 +212,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     }
     if (/^ear[LR]$/.test(part.id)) {
       const [root, tip] = ends(mask(part.id), maskOf("skull", inside(skull)), columns, scale, [middle, (face.minY + face.maxY) / 2]);
-      own.set(part.id, { parent: kind === "pet" ? "head" : group("ears", face.minY + tall * 0.4), pivot: at(...root), tip: at(...tip), jiggle: { stiffness: 240, damping: 11, amount: 0.35, limit: 16 } });
+      own.set(part.id, { parent: kind === "pet" ? "head" : group("ears", face.minY + tall * 0.4), ...(!side && { depth: -0.18 }), pivot: at(...root), tip: at(...tip), jiggle: { stiffness: 240, damping: 11, amount: 0.35, limit: 16 } });
       continue;
     }
     const a = box(part.id);
@@ -222,6 +223,8 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
     else if (HAIR.test(part.id)) own.set(part.id, { parent: past ? group("front", face.minY + tall * 0.2) : group("hairBack", face.minY + tall * 0.4) });
     else if (past && small && low && contained) own.set(part.id, { parent: "face" });
     else if (past && !low && a.minY < face.minY + tall * 0.12) own.set(part.id, { parent: group("front", face.minY + tall * 0.2) });
+    if (!side && !past) own.set(part.id, { ...own.get(part.id), depth: -0.2 });
+    else if (!side && NOSE.test(part.id)) own.set(part.id, { ...own.get(part.id), depth: 1.3 });
   }
 
   // A blink closes the eyes of the resting face, so the lids belong to it.
@@ -286,10 +289,22 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene): { s
   const room = [-far.minX, -far.minY, far.maxX - width, far.maxY - height].map((over) => Math.max(0, Math.ceil((over + spare) / 10) * 10));
   return { source: file(room), notes: notes.map(named) };
 
+  /** The oval that the face fills. What stands up beside the middle of the skull, such as ears drawn in one piece with it, isn't part of it. */
+  function ball(): NonNullable<SourcePart["turn"]> {
+    const bone = maskOf("skull", inside(skull));
+    const center = (face.minX + face.maxX) / 2;
+    const crown = area(bone.map((v, k) => (Math.abs((k % columns) / scale - center) < (face.maxX - face.minX) * 0.05 ? v : 0))).minY;
+    const [largest] = inside(skull).filter((id) => byId.get(id)!.fill).sort((a, b) => size(b) - size(a));
+    return { ball: [center, (crown + face.maxY) / 2, (face.maxX - face.minX) / 2, (face.maxY - crown) / 2].map(round) as [number, number, number, number], ...(largest && { skull: largest }) };
+  }
+
+  function size(id: string): number {
+    return maskOf(`only ${id}`, inside(id)).reduce((sum, v) => sum + v, 0);
+  }
+
   /** The largest thing in the head that isn't hair or a whole expression. */
   function skullOf(): string {
     const inHead = parts.filter((p) => p.parent === "head" && !FACES.includes(p.id) && !/^ear[LR]$/.test(p.id) && !HAIR.test(p.id) && inside(p.id).length);
-    const size = (id: string) => maskOf(`only ${id}`, inside(id)).reduce((sum, v) => sum + v, 0);
     return inHead.find((p) => p.id === "skull")?.id ?? inHead.reduce<string>((best, p) => (best === "head" || size(p.id) > size(best) ? p.id : best), "head");
   }
 
