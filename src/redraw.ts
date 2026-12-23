@@ -31,7 +31,13 @@ export function redraw(text: string, source: Source, drawing: SourcePart[]): { t
       // The middle of a group is where import put its pivot. Anywhere else is somebody's choice.
       const [was, is] = [middle(source.parts, part.id), part.pivot!];
       if (own.pivot && was && far(own.pivot, was) < 0.1 && far(is, was) >= 0.1) put([...at, "pivot"], is);
-    } else if (own.limb || own.hose || own.text || typeof own.shape === "object") bent.push(part.id);
+    } else if (own.limb || own.hose || own.text || typeof own.shape === "object") {
+      bent.push(part.id);
+      // A leg that was drawn as a filled shape can be a wide stroke here.
+      const [fill, line] = own.fill || !part.fill ? [part.fill, part.stroke?.color] : [undefined, typeof part.fill === "string" ? part.fill : undefined];
+      if (own.fill && fill && painted(own.fill) !== painted(fill)) put([...at, "fill"], fill);
+      if (own.stroke && line && color(own.stroke.color) !== color(line)) put([...at, "stroke", "color"], line);
+    }
     else {
       if (own.shape !== part.shape) put([...at, "shape"], part.shape);
       if (painted(own.fill) !== painted(part.fill)) put([...at, "fill"], part.fill);
@@ -69,7 +75,7 @@ export function redraw(text: string, source: Source, drawing: SourcePart[]): { t
   const row = ascending(order.map((id) => place.get(id)!));
   const moved = order.filter((id) => !row.has(place.get(id)!));
   if (moved.length) notes.push(`drawn further back or front than in the file, which keeps its own order: ${moved.join(", ")}. Move their lines if you want the same`);
-  if (bent.length) notes.push(`left as they are, because the file draws them its own way: ${bent.join(", ")}`);
+  if (bent.length) notes.push(`took no more than the new colors, because the file draws them its own way: ${bent.join(", ")}`);
   if (missing.length) notes.push(`not in the drawing: ${missing.join(", ")}. Delete those that are gone, and give those that only changed their name the old one in the SVG`);
   return { text, notes };
 }

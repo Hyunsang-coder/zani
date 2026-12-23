@@ -96,6 +96,16 @@ test("a new version of the drawing goes into a file that is rigged already", () 
   assert.equal(again.text, text);
 });
 
+test("a part that the file draws its own way takes the new colors", () => {
+  const svg = (sleeve: string, leg: string) => importSvg(`<svg viewBox="0 0 100 100"><path id="sleeve" d="M10 10H20V40H10Z" fill="${sleeve}"/><path id="leg" d="M40 50H50V90H40Z" fill="${leg}"/></svg>`, "art").parts;
+  const file = `{ "format": 1, "name": "Kid", "size": [100, 100], "colors": { "red": "#aa0000" }, "parts": [{ "id": "arm", "hose": { "path": "M15 10V60" } }, { "id": "sleeve", "shape": { "along": "arm", "span": [0, 0.6], "width": 10 }, "fill": "$red" }, { "id": "foot", "pivot": [45, 90] }, { "id": "leg", "limb": { "from": [45, 50], "to": "foot" }, "stroke": { "color": "#0000aa", "width": 10 } }], "motions": {} }`;
+  assert.equal(redraw(file, load(file).source!, svg("#aa0000", "#0000aa")).text, file);
+  const { text, notes } = redraw(file, load(file).source!, svg("#00aa00", "#333333"));
+  const [, sleeve, , leg] = load(text).source!.parts;
+  assert.deepEqual([sleeve.fill, leg.stroke!.color, leg.fill], ["#00aa00", "#333333", undefined]);
+  assert.match(notes.join("\n"), /took no more than the new colors, .*: sleeve, leg/);
+});
+
 test("a drawing finds its part again after that was made to repeat", () => {
   const file = `{ "format": 1, "name": "Row", "size": [100, 100], "parts": [{ "id": "house#", "repeat": { "times": 3, "by": [30, 0] } }, { "id": "wall#", "parent": "house#", "shape": "M0 0L20 0L20 20Z", "fill": "#000000" }], "motions": {} }`;
   const { text, notes } = redraw(file, load(file).source!, importSvg(`<svg viewBox="0 0 100 100"><g id="house"><path id="wall" d="M0 0L20 0L20 20Z" fill="#ff0000"/><path id="door" d="M5 5H9V9Z"/></g></svg>`, "art").parts);
