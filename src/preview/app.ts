@@ -365,7 +365,10 @@ function select(id: string) {
 function carrier(id: string): string | undefined {
   const { bones = [] } = source.parts[origin(id)];
   const limbs = new Set((Array.isArray(bones) ? bones : Object.keys(bones)).map(owner).filter((b) => source.parts.some((p) => p.id === b && (p.hose || p.limb))));
-  return limbs.size === 1 ? [...limbs][0] : undefined;
+  if (limbs.size === 1) return [...limbs][0];
+  // The pieces of a drawing that came as a group, such as "footL-1" in "footL", turn as one.
+  const { parent } = source.parts[origin(id)];
+  return parent && new RegExp(`^${parent}-\\d+$`).test(id) ? parent : undefined;
 }
 
 bench.addEventListener("pointerdown", (event) => {

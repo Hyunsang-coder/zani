@@ -96,6 +96,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
   const lacking = ["torso", "head", ...(four ? LEGS.flatMap((leg) => [`${leg}Leg`, `${leg}Paw`]) : [])].filter((name) => !shapes(name).length);
   if (lacking.length) throw new Error(`the drawing has no part called ${lacking.join(lacking.length > 2 ? ", " : " or ")}. Name the pieces first: \`zani art\` lists them`);
 
+  const swings: string[] = [];
   // What has no usual name goes with the piece it covers most.
   const pieces = [...new Set(parts.map(pieceOf))].filter((p): p is string => !!p && p !== "shadow" && shapes(p).length > 0);
   for (const part of parts.filter((p) => !p.parent && !pieceOf(p))) {
@@ -111,7 +112,9 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
     // What a character carries keeps its shape. What it wears bends with it.
     const carried = home === "torso" && !part.shape && shared(home) < own.reduce((n, v) => n + v, 0) / 2;
     part.parent = carried ? "chest" : home;
-    notes.push(`"${part.id}" has no usual name. It moves with ${home}, which it covers most${carried ? ', as something it carries. Give it a "jiggle", or a pivot at the strap to swing from' : ""}`);
+    const hangs = carried && parts.indexOf(part) > parts.findIndex((p) => pieceOf(p) === "torso");
+    if (hangs) swings.push(part.id);
+    notes.push(`"${part.id}" has no usual name. It moves with ${home}, which it covers most${carried ? `, as something it carries${hangs ? ', and swings from its top. Put its "pivot" at the strap if that is somewhere else' : ""}` : ""}`);
   }
 
   const skull = skullOf();
@@ -123,6 +126,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
   const chin = box(skull).maxY;
   for (const { id } of side ? [] : behind) {
     const own = maskOf(`only ${id}`, inside(id));
+    if (area(own).maxY > chin) swings.push(id);
     if (area(own).maxY <= chin || parts.findIndex((p) => p.id === id) < body() || !["torso", "neck"].some((piece) => has(piece) && mask(piece).some((v, k) => v & own[k]))) continue;
     const all = parts.filter((p) => within(p, id));
     for (const p of all) parts.splice(parts.indexOf(p), 1);
@@ -312,6 +316,16 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
     if (!side && !past) own.set(part.id, { ...own.get(part.id), depth: BEHIND });
     else if (!side && NOSE.test(part.id)) own.set(part.id, { ...own.get(part.id), depth: 1.3 });
     else if (!side && GLASSES.test(part.id)) own.set(part.id, { ...own.get(part.id), stiff: true });
+  }
+
+  for (const id of swings) {
+    const a = box(id);
+    const x = (a.minX + a.maxX) / 2;
+    const hair = byId.get(id)!.parent === "head";
+    own.set(id, {
+      ...own.get(id), parent: own.get(id)?.parent ?? byId.get(id)!.parent, pivot: at(x, hair ? (face.minY + face.maxY) / 2 : a.minY), tip: at(x, a.maxY),
+      jiggle: hair ? { stiffness: 130, damping: 9, amount: 0.15, limit: 6 } : { stiffness: 120, damping: 7, amount: 0.4, limit: 18 },
+    });
   }
 
   // A blink closes the eyes of the resting face, so the lids belong to it.

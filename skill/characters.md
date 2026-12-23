@@ -135,7 +135,7 @@ It walks in its place, and something has to go past it:
 - **It crosses the app's screen**: the app moves the whole view by that much, and sets `walking` to `false` a little before it gets there.
 - **The scenery goes past**: give the ground `{"do": "drift", "part": "ground", "angle": 180, "distance": 352, "for": 0.96}`. The ground has to repeat after that distance, or after a half or a third of it. You can also choose the distance, and tell both: `{"do": "walk", "distance": 360}`. Hills further away go more slowly, in layers of their own. When the character stops, [so does the ground](#setting-off-and-coming-to-a-stand).
 - A longer `distance` makes longer steps, a longer `for` slower ones. For a gait of your own, copy the motion with `zani moves side walk --fit courier.motion.json`: the arms are poses beside the verb, `chest.rotate` leans into it, and `head.rotate` keeps the eyes level.
-- A bag or a tail that should swing needs `jiggle`, or a pivot at the strap and a track that goes back and forth once in each step.
+- `zani rig` lets a bag drawn in front of the body swing from its top. Anything else that should swing needs `jiggle`, or a pivot at the strap and a track that goes back and forth once in each step.
 - Raised arms lie over a face seen from the side. Send them forwards and up in front of it, not straight up.
 
 ### Setting off and coming to a stand

@@ -330,11 +330,19 @@ test("what it carries keeps its shape, and hangs on the chest in one piece", () 
   const { source } = rig(bear.replace(/(<svg[^>]*>\s*<g[^>]*>)/, `$1<g id="pack"><rect id="flap" x="50" y="362" width="98" height="40"/><rect id="pocket" x="60" y="370" width="30" height="20"/></g>`));
   const part = (id: string) => source!.parts.find((p) => p.id === id)!;
   assert.deepEqual([part("pack").parent, part("flap").parent, part("flap").bones], ["chest", "pack", undefined]);
+  assert.equal(part("pack").jiggle, undefined, "a pack on the back is held still");
+});
+
+test("long hair swings after the head", () => {
+  const { pivot, tip, jiggle } = rig(mia).source!.parts.find((p) => p.id === "hairBack")!;
+  assert.ok(jiggle && tip![1] > pivot![1]);
 });
 
 test("a bag at the hip hangs on the body, though more of it lies over the leg behind", () => {
   const { source } = rig(wide.replace('<g id="head">', '<g id="bag"><path d="M540 1000H640V1150H540Z" fill="#fff"/><path d="M540 1040H640" stroke="#000"/></g><g id="head">'));
-  assert.equal(source!.parts.find((p) => p.id === "bag")!.parent, "chest");
+  const { parent, pivot, tip, jiggle } = source!.parts.find((p) => p.id === "bag")!;
+  assert.equal(parent, "chest");
+  assert.ok(jiggle && pivot![1] < tip![1]);
 });
 
 test("in trousers with a wide hem the ankle stays over the foot", () => {
