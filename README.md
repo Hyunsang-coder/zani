@@ -10,7 +10,7 @@ Agents are good at writing files and bad at feeling motion. Zani gives them:
 - **Moves to borrow.** Name a character's parts the usual way, say `"use": ["biped"]` or `["pet"]`, and it can idle, wave, cheer, somersault, dance, talk and cry, and turn its head to look around. Seen from the side, `["side"]`, it walks and runs, and an animal on four legs, `["quadruped"]`, sits down and wags its tail as well. Characters share moves through a file of your own in the same way.
 - **Eyes.** `zani film` draws any moment as a strip of frames that an agent can look at.
 - **A critic.** `zani check` plays every motion and every interruption, and reports sudden jumps, sliding feet, overstretched limbs, joints that come apart, loops that don't meet, leaps without a wind-up and arms that move as one, each with the time and part.
-- **A person in the loop.** `zani preview` opens a page to play, scrub, tweak and leave notes on a frame. Changes save to the same file, one value at a time, and agents read the notes with `zani notes`.
+- **A person in the loop.** `zani preview` opens a page to play, scrub, tweak and leave notes on a frame. "Joints" shows the drawing at rest beside the motion, to drag a shoulder, hip or pivot that `zani rig` guessed wrong. Changes save to the same file, one value at a time, and agents read the notes with `zani notes`.
 
 It's early: version 0.0.1, not published to npm yet, and the format may still change.
 

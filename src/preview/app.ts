@@ -6,6 +6,8 @@ import { bounds, contains } from "../path.ts";
 import { Player, TICK, solo } from "../player.ts";
 import type { Beat, Path, Problem, Source } from "../source.ts";
 import { EASES, VERBS, numbered } from "../verbs.ts";
+import { flipped, joints, moved, owner, steers, still, together } from "./joints.ts";
+import type { Edit, Joint } from "./joints.ts";
 
 interface Remote {
   file: string;
@@ -21,7 +23,8 @@ const BLUE = "#2747c9";
 const RED = "#c62536";
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
-const canvas = $<HTMLCanvasElement>("#stage canvas");
+const canvas = $<HTMLCanvasElement>("#motion");
+const bench = $<HTMLCanvasElement>("#bench");
 const spacing = $<HTMLCanvasElement>("#spacing");
 
 let remote: Remote;
@@ -39,6 +42,13 @@ let noting = false;
 let draft: { at: [number, number]; part?: string } | null = null;
 let message = "";
 let dragging = false;
+/** Whether the drawing at rest is shown beside the motion, with its joints. */
+let rigging = false;
+let rest: Player;
+let dots: Joint[] = [];
+let under: Joint | undefined;
+/** The joint being dragged. `from` and `to` are places of the pointer, and `to` waits for the next frame. */
+let drag: { group: Joint[]; from: [number, number]; to?: [number, number]; edits: Edit[] } | null = null;
 
 const motionIndex = () => doc.motions.findIndex((m) => m.id === view);
 const motion = () => doc.motions[motionIndex()];
@@ -86,6 +96,8 @@ function recompile(next = source) {
   message = "";
   source = next;
   doc = result.doc;
+  rest = new Player(still(doc));
+  dots = joints(source, rest, chosen());
   if (view !== LIVE && motionIndex() < 0) view = LIVE;
   if (view === LIVE) live();
   else seek(Math.min(time, motion().duration));
@@ -104,6 +116,8 @@ function live() {
 async function send(path: string, body: object) {
   const response = await fetch(path, { method: "POST", body: JSON.stringify(body) });
   const problem = response.ok ? "" : await response.text();
+  // What was refused is still on show, so go back to what the file says.
+  if (problem) loaded = "";
   await refresh();
   if (!problem) return;
   message = problem;
@@ -119,7 +133,7 @@ function seek(to: number) {
 function show(next: string, at = 0) {
   view = next;
   beat = -1;
-  part = "";
+  if (!rigging) part = "";
   noting = false;
   draft = null;
   if (view === LIVE) live();
@@ -129,8 +143,8 @@ function show(next: string, at = 0) {
 
 // Stage
 
-function placement() {
-  const { width, height } = canvas.getBoundingClientRect();
+function placement(on = canvas) {
+  const { width, height } = on.getBoundingClientRect();
   const room = height - (view === LIVE ? $("#inputs").offsetHeight + 20 : 0);
   const scale = Math.min(width / doc.size[0], room / doc.size[1]);
   return { width, height, scale, x: (width - doc.size[0] * scale) / 2, y: (room - doc.size[1] * scale) / 2 };
@@ -142,6 +156,14 @@ function frame(now: number) {
   last = now;
   requestAnimationFrame(frame);
   if (!doc) return;
+  if (drag?.to) {
+    const { group, from, to } = drag;
+    drag.edits = moved(group, to[0] - from[0], to[1] - from[1]);
+    drag.to = undefined;
+    preview(drag.edits);
+    under = dots.find((d) => d.part === under?.part && d.kind === under.kind && d.point === under.point);
+    renderPanel();
+  }
   if (view === LIVE) player.advance(elapsed);
   else if (playing) {
     const { duration, loop } = motion();
@@ -154,20 +176,85 @@ function frame(now: number) {
     else player.advance(step);
   }
   paint();
+  if (rigging) paintJoints();
 }
 
-function paint() {
-  const ctx = canvas.getContext("2d")!;
-  const { width, height, scale, x, y } = placement();
+/** Clears a canvas and draws the character on it. */
+function sheet(on: HTMLCanvasElement, shown: Player) {
+  const ctx = on.getContext("2d")!;
+  const { width, height, scale, x, y } = placement(on);
   const ratio = devicePixelRatio;
-  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) [canvas.width, canvas.height] = [Math.round(width * ratio), Math.round(height * ratio)];
+  if (on.width !== Math.round(width * ratio) || on.height !== Math.round(height * ratio)) [on.width, on.height] = [Math.round(width * ratio), Math.round(height * ratio)];
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, width, height);
   ctx.translate(x, y);
   ctx.scale(scale, scale);
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, ...doc.size);
-  draw(ctx, player);
+  draw(ctx, shown);
+  return { ctx, scale };
+}
+
+/** The drawing at rest under its joints. Lines run along the bones, and squares steer the curve of the selected arm. */
+function paintJoints() {
+  const { ctx, scale } = sheet(bench, rest);
+  const own = chosen();
+  const steady = dots.filter((d) => !steers(d) || d.part === own);
+  ctx.fillStyle = "#ffffff8c";
+  ctx.fillRect(0, 0, ...doc.size);
+  const stroke = (pts: number[][], color: string, width: number, curve = false) => {
+    for (const [ink, extra] of [["#ffffff", 2], [color, 0]] as const) {
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      if (curve) for (let k = 1; k < pts.length; k += 3) ctx.bezierCurveTo(pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1], pts[k + 2][0], pts[k + 2][1]);
+      else for (const [px, py] of pts.slice(1)) ctx.lineTo(px, py);
+      [ctx.strokeStyle, ctx.lineWidth] = [ink, (width + extra) / scale];
+      ctx.stroke();
+    }
+  };
+  const world = (id: string) => {
+    const i = doc.parts.findIndex((p) => p.id === id);
+    return [rest.world[i * 6 + 4], rest.world[i * 6 + 5]];
+  };
+  for (const p of source.parts) {
+    const mine = dots.filter((d) => d.part === p.id);
+    const ink = p.id === own ? BLUE : "#5b6573";
+    const [pivot, tip] = ["pivot", "tip"].map((kind) => mine.find((d) => d.kind === kind)?.at);
+    if (pivot && tip) stroke([pivot, tip], ink, 2);
+    if (p.limb) stroke([mine[0].at, world(`${p.id.replace("#", "1")}:lower`), world(p.limb.to.replace("#", "1"))], ink, 2);
+    if (p.hose) {
+      const line = mine.filter((d) => d.kind === "hose").map((d) => d.at);
+      stroke(line, ink, 2, true);
+      if (p.id === own) line.forEach((at, k) => k % 3 && stroke([at, line[k % 3 === 1 ? k - 1 : k + 1]], ink, 1));
+    }
+  }
+  const lit = under ? together(under, dots) : [];
+  for (const d of steady) {
+    const size = (lit.includes(d) ? 7 : 5) / scale;
+    ctx.beginPath();
+    if (steers(d)) ctx.rect(d.at[0] - size * 0.8, d.at[1] - size * 0.8, size * 1.6, size * 1.6);
+    else ctx.arc(...d.at, size, 0, 7);
+    ctx.fillStyle = d.part === own || lit.includes(d) ? BLUE : "#ffffff";
+    ctx.strokeStyle = d.part === own || lit.includes(d) ? "#ffffff" : "#262b33";
+    ctx.lineWidth = 1.5 / scale;
+    ctx.fill();
+    ctx.stroke();
+  }
+  if (!under) return;
+  const names = [...new Set(lit.map((d) => d.part))].join(", ");
+  ctx.font = `600 ${13 / scale}px system-ui, sans-serif`;
+  const wide = ctx.measureText(names).width;
+  const left = Math.max(0, Math.min(under.at[0] + 14 / scale, doc.size[0] - wide));
+  ctx.lineWidth = 4 / scale;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#ffffff";
+  ctx.strokeText(names, left, under.at[1] - 10 / scale);
+  ctx.fillStyle = BLUE;
+  ctx.fillText(names, left, under.at[1] - 10 / scale);
+}
+
+function paint() {
+  const { ctx, scale } = sheet(canvas, player);
   ctx.lineWidth = 1.5 / scale;
   const selected = doc.parts.findIndex((p) => p.id === part);
   if (selected >= 0) {
@@ -202,11 +289,69 @@ function paint() {
   }
 }
 
+/** Where the pointer is on the character. */
+function pointed(event: PointerEvent, on = canvas): [number, number] {
+  const box = on.getBoundingClientRect();
+  const { scale, x, y } = placement(on);
+  return [(event.clientX - box.left - x) / scale, (event.clientY - box.top - y) / scale];
+}
+
+/** The joint nearest to a point, if one is in reach. Those of the selected part come first. */
+function jointAt([x, y]: [number, number]): Joint | undefined {
+  const own = chosen();
+  const reach = 12 / placement(bench).scale;
+  const far = (d: Joint) => Math.hypot(d.at[0] - x, d.at[1] - y) - (d.part === own ? reach / 2 : 0);
+  const [best] = dots.filter((d) => (!steers(d) || d.part === own) && Math.hypot(d.at[0] - x, d.at[1] - y) < reach).sort((a, b) => far(a) - far(b));
+  return best;
+}
+
+/** The entry in the file that the selected part comes from. */
+const chosen = () => (part && source.parts[origin(part)]?.id) || "";
+
+function select(id: string) {
+  part = id;
+  beat = -1;
+  dots = joints(source, rest, chosen());
+  render();
+}
+
+bench.addEventListener("pointerdown", (event) => {
+  if (!doc || drag) return;
+  const at = pointed(event, bench);
+  under = jointAt(at);
+  if (!under) return select(doc.parts[rest.partAt(...at)]?.id ?? "");
+  drag = { group: together(under, dots), from: at, edits: [] };
+  dragging = true;
+  bench.setPointerCapture(event.pointerId);
+  // Of several parts that share the joint, the one that was selected stays so.
+  const own = chosen();
+  if (!drag.group.some((d) => d.part === own)) select(under.part);
+});
+bench.addEventListener("pointermove", (event) => {
+  if (!doc) return;
+  const at = pointed(event, bench);
+  if (!drag) under = jointAt(at);
+  // A click is not a move.
+  else if (drag.edits.length || Math.hypot(at[0] - drag.from[0], at[1] - drag.from[1]) * placement(bench).scale > 3) drag.to = at;
+  bench.style.cursor = under ? "move" : "";
+});
+bench.addEventListener("pointerleave", () => {
+  if (!drag) under = undefined;
+});
+bench.addEventListener("lostpointercapture", () => {
+  if (!drag) return;
+  const { group, from, to, edits } = drag;
+  drag = null;
+  dragging = false;
+  const last = to ? moved(group, to[0] - from[0], to[1] - from[1]) : edits;
+  if (last.length) void send("/edit", last);
+  else void refresh();
+});
+
 canvas.addEventListener("pointerdown", (event) => {
   if (!doc) return;
   const box = canvas.getBoundingClientRect();
-  const { scale, x, y } = placement();
-  const at: [number, number] = [(event.clientX - box.left - x) / scale, (event.clientY - box.top - y) / scale];
+  const at = pointed(event);
   if (view === LIVE) {
     player.tap(...at);
     return;
@@ -218,14 +363,12 @@ canvas.addEventListener("pointerdown", (event) => {
     draft = { at, part: hit || undefined };
     const form = $("#write");
     render();
-    form.style.left = `${Math.min(event.clientX - box.left + 24, box.width - 250)}px`;
+    form.style.left = `${Math.min(canvas.offsetLeft + event.clientX - box.left + 24, $("#stage").clientWidth - 250)}px`;
     form.style.top = `${Math.min(event.clientY - box.top, box.height - 130)}px`;
     form.querySelector("textarea")!.focus();
     return;
   }
-  part = hit;
-  beat = -1;
-  render();
+  select(hit);
 });
 
 $<HTMLFormElement>("#write").addEventListener("submit", (event) => {
@@ -343,6 +486,10 @@ function togglePlay() {
   $("#play").textContent = playing ? "Pause" : "Play";
 }
 $("#play").addEventListener("click", togglePlay);
+$("#rig").addEventListener("click", () => {
+  rigging = !rigging;
+  select("");
+});
 $("#undo").addEventListener("click", () => send("/undo", {}));
 addEventListener("keydown", (event) => {
   if ((event.target as HTMLElement).closest("input, textarea, select, button") || view === LIVE) return;
@@ -359,10 +506,12 @@ addEventListener("resize", () => renderTimeline());
 // Panel
 
 /** Shows a change straight away. It is saved when the control is let go. */
-function preview(path: Path, value: unknown) {
-  let target = source as unknown as Record<string | number, unknown>;
-  for (const key of path.slice(0, -1)) target = target[key] as Record<string | number, unknown>;
-  target[path.at(-1)!] = value;
+function preview(edits: Edit[]) {
+  for (const { path, value } of edits) {
+    let target = source as unknown as Record<string | number, unknown>;
+    for (const key of path.slice(0, -1)) target = target[key] as Record<string | number, unknown>;
+    target[path.at(-1)!] = value;
+  }
   recompile();
   renderTimeline();
 }
@@ -376,11 +525,11 @@ function slider(label: string, path: Path, value: number, min: number, max: numb
       if (input.value === "") return;
       dragging = true;
       other.value = input.value;
-      preview(path, wrap(Number(input.value)));
+      preview([{ path, value: wrap(Number(input.value)) }]);
     });
     input.addEventListener("change", () => {
       dragging = false;
-      if (input.value !== "") void send("/edit", { path, value: wrap(Number(input.value)) });
+      if (input.value !== "") void send("/edit", [{ path, value: wrap(Number(input.value)) }]);
     });
   }
   return el("div", { class: "row" }, el("span", { title: label }, label), range, exact);
@@ -392,11 +541,11 @@ function swatch(label: string, path: Path, value: string) {
   const full = () => input.value + value.slice(7);
   input.addEventListener("input", () => {
     dragging = true;
-    preview(path, full());
+    preview([{ path, value: full() }]);
   });
   input.addEventListener("change", () => {
     dragging = false;
-    void send("/edit", { path, value: full() });
+    void send("/edit", [{ path, value: full() }]);
   });
   return input;
 }
@@ -430,7 +579,7 @@ function beatPanel(): HTMLElement {
   if (b.pose) {
     const names = Object.keys(EASES);
     const current = typeof b.ease === "string" ? b.ease : b.ease ? "custom" : "inOut";
-    const select = el("select", { ariaLabel: "Ease", onchange: () => send("/edit", { path: [...path, "ease"], value: select.value }) },
+    const select = el("select", { ariaLabel: "Ease", onchange: () => send("/edit", [{ path: [...path, "ease"], value: select.value }]) },
       ...(current === "custom" ? ["custom", ...names] : names).map((n) => el("option", { value: n, disabled: n === "custom" }, n)));
     select.value = current;
     section.append(el("div", { class: "row" }, el("span", {}, "Ease"), select));
@@ -457,7 +606,7 @@ function partPanel(): HTMLElement {
   if (p.id.endsWith("#")) section.append(el("p", { class: "hint" }, "This changes all of them."));
   if (parents.length) {
     const line = el("p", { class: "hint" }, "Attached to ");
-    parents.forEach((id, n) => line.append(n ? ", then " : "", el("button", { class: "link", onclick: () => { part = id; render(); } }, id)));
+    parents.forEach((id, n) => line.append(n ? ", then " : "", el("button", { class: "link", onclick: () => select(id) }, id)));
     section.append(line);
   }
   section.append(
@@ -468,9 +617,61 @@ function partPanel(): HTMLElement {
   return section;
 }
 
+const JOINTS = { pivot: "Turns around", tip: "Far end", from: "Starts at", hose: "Curve" };
+
+/** The joints of the selected part in numbers, and how its shape bends. */
+function rigPanel(): HTMLElement {
+  const i = origin(part);
+  const p = source.parts[i];
+  const section = el("section", {}, el("h2", {}, "Joints"));
+  const own = dots.filter((d) => d.part === p.id);
+  for (const d of own) {
+    const name = d.kind !== "hose" ? JOINTS[d.kind] : d.point === 0 ? "Starts at" : d.point === d.line.length / 2 - 1 ? "Ends at" : steers(d) ? "Curve" : "Passes";
+    const field = (axis: 0 | 1) => {
+      const input = el("input", { type: "number", step: "1", value: String(Math.round(d.own[axis] * 10) / 10), ariaLabel: `${name} ${d.point || ""} ${axis ? "down" : "across"}` });
+      input.addEventListener("change", () => {
+        if (input.value === "") return;
+        const by = [0, 0];
+        by[axis] = Number(input.value) - d.own[axis];
+        const [a, b, c, e] = d.turn;
+        void send("/edit", moved(together(d, dots), a * by[0] + c * by[1], b * by[0] + e * by[1]));
+      });
+      return input;
+    };
+    section.append(el("div", { class: "row point" }, el("span", {}, name), field(0), field(1)));
+  }
+  const along = [...new Set(own.flatMap((d) => together(d, dots)).map((d) => d.part))].filter((id) => id !== p.id);
+  const links = (words: string, ids: string[]) => {
+    const line = el("p", { class: "hint" }, words);
+    ids.forEach((id, n) => line.append(n ? ", " : "", el("button", { class: "link", onclick: () => select(id) }, id)));
+    return line;
+  };
+  if (along.length) section.append(links("Shares a joint with ", along));
+  if (p.limb?.bend !== 0 && p.limb) section.append(el("button", { class: "copy", onclick: () => send("/edit", flipped(source, p.id)) }, "Bend the other way"));
+  if (p.bones) {
+    const shares: Record<string, number> = Array.isArray(p.bones) ? Object.fromEntries(p.bones.map((id) => [id, 1])) : p.bones;
+    const full = Object.values(shares).filter((v) => v === 1).length;
+    section.append(links("Its shape bends with ", [...new Set(Object.keys(shares).map(owner))].filter((id) => source.parts.some((q) => q.id === id))));
+    for (const [id, share] of Object.entries(shares)) {
+      const row = Array.isArray(p.bones)
+        ? slider(id, ["parts", i, "bones"], share, 0, 1, 0.05, (v) => ({ ...shares, [id]: v }))
+        : slider(id, ["parts", i, "bones", id], share, 0, 1, 0.05);
+      // One bone has to hold what the others leave.
+      if (share === 1 && full === 1) row.querySelectorAll("input").forEach((input) => { input.disabled = true; });
+      section.append(row);
+    }
+  }
+  if (section.childElementCount === 1) section.append(el("p", { class: "hint" }, "It has none of its own and moves with what it is attached to."));
+  return section;
+}
+
 function renderPanel() {
   const sections: HTMLElement[] = [];
   if (message) sections.push(el("p", { class: "error", role: "alert" } as never, message));
+  if (rigging) {
+    if (part) sections.push(partPanel(), rigPanel());
+    else sections.push(el("p", { class: "hint" }, "Drag a joint on the left and see on the right how it moves. Click a part to see its joints in numbers."));
+  }
   if (view !== LIVE) {
     const borrowed = !source.motions?.[view];
     if (borrowed) {
@@ -482,8 +683,8 @@ function renderPanel() {
         } }, "Adjust for this character")));
     }
     if (!borrowed && beat >= 0 && source.motions![view].beats?.[beat]) sections.push(beatPanel());
-    else if (part) sections.push(partPanel());
-    else if (!borrowed) sections.push(el("p", { class: "hint" }, "Select a beat in the timeline or a part of the character to adjust it."));
+    else if (part && !rigging) sections.push(partPanel());
+    else if (!borrowed && !rigging) sections.push(el("p", { class: "hint" }, "Select a beat in the timeline or a part of the character to adjust it."));
   }
   if (source.colors) {
     sections.push(el("section", {}, el("h2", {}, "Colors"), el("div", { class: "colors" }, ...Object.entries(source.colors).map(([name, value]) => {
@@ -517,6 +718,8 @@ function render() {
   const shared = Object.values(remote.libraries).flatMap((l) => Object.keys(l.motions ?? {}));
   const ids = doc.motions.map((m) => m.id).sort((a, b) => shared.indexOf(a) - shared.indexOf(b));
   $("#views").replaceChildren(...[LIVE, ...ids].map((id) => el("button", { pressed: view === id, onclick: () => show(id) }, id === LIVE ? "Live" : id)));
+  $("#rig").setAttribute("aria-pressed", String(rigging));
+  $("#stage").classList.toggle("rigging", rigging);
   $("#stage").classList.toggle("picking", noting);
   $("#write").hidden = !draft;
   $("#inputs").hidden = view !== LIVE;

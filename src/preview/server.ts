@@ -30,7 +30,7 @@ export function serve(file: string, port: number) {
   };
 
   const post: Record<string, (body: never) => string | void> = {
-    "/edit": ({ path, value }: { path: Path; value: unknown }) => change((before) => edit(before, path, value)),
+    "/edit": (edits: { path: Path; value: unknown }[]) => change((before) => edits.reduce((text, { path, value }) => edit(text, path, value), before)),
     "/adopt": ({ motion }: { motion: string }) => change((before) => adopt(load(before, false, file), motion)),
     "/undo"() {
       const last = undo.pop();
