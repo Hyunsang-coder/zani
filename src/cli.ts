@@ -107,7 +107,7 @@ if (values.help || !command) {
     const used = new Set(Object.values(motions).flatMap((m) => [...(m.beats ?? []).flatMap((b) => [...Object.keys(b.pose ?? {}), ...(b.part ? [b.part] : [])]), ...Object.keys(m.tracks ?? {})]).map((p) => p.split(".")[0]));
     console.log(`  parts    ${[...used].sort().join(", ")}`);
     if (!file) continue;
-    const pairs = (of: Record<string, unknown>) => Object.entries(of).map(([a, b]) => `${a} -> ${b}`).join(", ");
+    const pairs = (of: Record<string, unknown>) => Object.entries(of).map(([a, b]) => `${a} -> ${typeof b === "string" ? b : JSON.stringify(b)}`).join(", ");
     console.log(`  layers   ${Object.entries(layers).map(([id, l]) => `${id} (${Object.keys(l.states!).join(", ")})`).join("; ")}`);
     console.log(`  taps     ${pairs(taps)}`);
     console.log(`  drives   ${drives.map((d) => `${d.input} -> ${d.move}`).join(", ")}`);

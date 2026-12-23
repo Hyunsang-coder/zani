@@ -15,6 +15,8 @@ public final class LimberPlayer {
     public let doc: LimberDoc
     /// Hears the names that motions send as they play.
     public var onEvent: ((String) -> Void)?
+    /// Hears which inputs taps have changed, and what to. A switch is 1 or 0.
+    public var onChange: ((String, Double) -> Void)?
     /// Holds still what would move, for people who ask for less motion. Fades, colors and faces still change.
     /// `LimberView` sets it from the system's Reduce Motion setting.
     public var reduced = false
@@ -215,18 +217,26 @@ public final class LimberPlayer {
             .contains(point)
     }
 
-    /// Fires the trigger for the part under a point, or for its nearest ancestor that has one.
+    /// Does what a tap on the part under a point is for, or on its nearest ancestor that is for something.
     @discardableResult
     public func tap(at point: CGPoint) -> Bool {
         var i = doc.parts.indices.last { isDrawn($0, at: point) } ?? -1
         while i >= 0 {
-            if let tap = doc.taps.first(where: { $0.part == i }) {
-                fire(tap.trigger)
-                return true
-            }
+            let hits = doc.taps.filter { $0.part == i }
+            for hit in hits { touch(hit.input, hit.value) }
+            if !hits.isEmpty { return true }
             i = doc.parts[i].parent
         }
         return false
+    }
+
+    private func touch(_ input: String, _ value: Double?) {
+        if value == nil, doc.inputs.first(where: { $0.id == input })?.type == "trigger" { return fire(input) }
+        let before = inputs[input] ?? 0
+        let now = value ?? (before == 0 ? 1 : 0)
+        guard now != before else { return }
+        inputs[input] = now
+        onChange?(input, now)
     }
 
     private func driveTarget(_ drive: Doc.Drive) -> Double {

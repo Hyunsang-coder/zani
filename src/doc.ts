@@ -17,8 +17,8 @@ export interface Doc {
   inputs: Input[];
   layers: Layer[];
   drives: Drive[];
-  /** [part index, trigger name] */
-  taps: [number, string][];
+  /** [part index, input, value to set it to]. Without a value, a trigger is fired and a boolean flipped. */
+  taps: [number, string, number?][];
 }
 
 export interface Part {

@@ -57,6 +57,30 @@ test("a line can be tapped, and a clipped part only where it shows", () => {
   assert.deepEqual([at(50, 50), at(150, 50), at(100, 165), at(100, 170)], ["patch", "page", "cord", "page"]);
 });
 
+test("a tap flips a switch or sets a value, and the app hears about it once", () => {
+  const source = box({
+    parts: [
+      { id: "lamp", shape: { ellipse: [20, 20, 10, 10] }, fill: "#c5cad6" },
+      { id: "star", shape: { rect: [40, 10, 20, 20] }, fill: "#c5cad6" },
+    ],
+    rig: {},
+    inputs: { on: false, stars: 0, poke: "trigger" },
+    taps: { lamp: "on", star: { stars: 3, on: true } },
+  });
+  const player = new Player(built(source));
+  const heard: string[] = [];
+  player.onChange = (input, value) => heard.push(`${input} ${value}`);
+  assert.ok(player.tap(20, 20));
+  assert.ok(player.tap(20, 20));
+  assert.ok(player.tap(50, 20));
+  assert.ok(player.tap(50, 20), "a tap that changes nothing still landed");
+  player.set("stars", 1);
+  assert.deepEqual(heard, ["on 1", "on 0", "stars 3", "on 1"]);
+  assert.throws(() => built({ ...source, taps: { star: "stars" } }), /"stars" is a number, so say which one: \{"stars": 1\}/);
+  assert.throws(() => built({ ...source, taps: { star: { stars: true } } }), /must be a number/);
+  assert.throws(() => built({ ...source, taps: { star: { poke: 1 } } }), /is a trigger and has no value/);
+});
+
 test("feet stay planted while the body crouches", () => {
   const player = new Player(gami());
   const foot = index("footL") * 6;

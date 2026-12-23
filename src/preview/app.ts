@@ -87,8 +87,18 @@ function recompile(next = source) {
   source = next;
   doc = result.doc;
   if (view !== LIVE && motionIndex() < 0) view = LIVE;
-  if (view === LIVE) player = new Player(doc);
+  if (view === LIVE) live();
   else seek(Math.min(time, motion().duration));
+}
+
+/** Starts the character from the beginning, with its controls following what taps change. */
+function live() {
+  player = new Player(doc);
+  player.onChange = (input, value) => {
+    const control = document.getElementById(`input-${input}`) as HTMLInputElement;
+    if (control.type === "checkbox") control.checked = !!value;
+    else control.value = String(value);
+  };
 }
 
 async function send(path: string, body: object) {
@@ -112,7 +122,7 @@ function show(next: string, at = 0) {
   part = "";
   noting = false;
   draft = null;
-  if (view === LIVE) player = new Player(doc);
+  if (view === LIVE) live();
   else seek(at);
   render();
 }
@@ -507,10 +517,11 @@ function renderInputs() {
   if (!doc) return;
   $("#inputs").replaceChildren(...doc.inputs.map((input) => {
     if (input.type === "trigger") return el("button", { onclick: () => player.fire(input.id) }, input.id);
-    const drive = doc.drives.find((d) => d.input === input.id);
+    // As far as anything in the file asks for.
+    const told = [input.value, ...doc.drives.filter((d) => d.input === input.id).flatMap((d) => d.from), ...doc.taps.flatMap(([, id, value]) => (id === input.id ? value ?? [] : []))];
     const control = input.type === "boolean"
-      ? el("input", { type: "checkbox", checked: input.value === 1 })
-      : el("input", { type: "range", min: String(drive?.from[0] ?? 0), max: String(drive?.from[1] ?? 1), step: "0.01", value: String(input.value) });
+      ? el("input", { type: "checkbox", id: `input-${input.id}`, checked: input.value === 1 })
+      : el("input", { type: "range", id: `input-${input.id}`, min: String(Math.min(0, ...told)), max: String(Math.max(...told) || 1), step: "0.01", value: String(input.value) });
     control.addEventListener("input", () => player.set(input.id, input.type === "boolean" ? control.checked : Number(control.value)));
     return el("label", {}, input.id, control);
   }));

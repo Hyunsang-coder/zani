@@ -92,6 +92,21 @@ const taps = built({
   taps: { page: "page", window: "patch", cord: "cord" },
 });
 
+/** Taps that flip a switch and set a number, which the app has to hear about. */
+const controls = built({
+  limber: 1, name: "Controls", size: [120, 60],
+  parts: [
+    { id: "lamp", shape: { ellipse: [20, 30, 14, 14] }, fill: "#c5cad6" },
+    { id: "low", shape: { rect: [44, 16, 28, 28] }, fill: "#7a8cff" },
+    { id: "high", shape: { rect: [80, 16, 28, 28] }, fill: "#2747c9" },
+  ],
+  motions: { off: { tracks: { "lamp.scale": [[0, 1]] } }, on: { tracks: { "lamp.fill": [[0, "#ffb300"]] } } },
+  inputs: { on: false, level: 0.5 },
+  layers: { lamp: { start: "off", states: { off: { motion: "off", when: [{ input: "on", is: true, to: "on" }] }, on: { motion: "on", when: [{ input: "on", is: false, to: "off" }] } } } },
+  drives: [{ input: "level", move: "lamp.scale", from: [0, 1], to: [0.4, 1.3] }],
+  taps: { lamp: "on", low: { level: 0 }, high: { level: 1, on: true } },
+});
+
 const cases: { name: string; doc: Doc; steps: Step[] }[] = [
   {
     name: "gami", doc: load(gamiText).doc!,
@@ -127,6 +142,10 @@ const cases: { name: string; doc: Doc; steps: Step[] }[] = [
     name: "taps", doc: taps,
     steps: [[2, "tap", [30, 30]], [4, "look"], [10, "tap", [75, 45]], [12, "look"], [20, "tap", [50, 78]], [22, "look"], [30, "tap", [70, 84]], [32, "look"]],
   },
+  {
+    name: "controls", doc: controls,
+    steps: [[2, "tap", [20, 30]], [10, "look"], [12, "tap", [60, 30]], [40, "look"], [42, "tap", [20, 30]], [60, "tap", [90, 30]], [61, "tap", [90, 30]], [90, "look"]],
+  },
 ];
 
 const round = (v: number) => Number(v.toFixed(4)) + 0;
@@ -138,6 +157,7 @@ export function makeFixtures(): Map<string, string | Buffer> {
     const looks: object[] = [];
     const events: string[] = [];
     player.onEvent = (event) => events.push(`${event} ${player.ticks}`);
+    player.onChange = (input, now) => events.push(`${input}=${now.toFixed(1)} ${player.ticks}`);
     for (const [tick, action, argument, value] of steps) {
       while (player.ticks < tick) player.step();
       if (action === "fire") player.fire(argument as string);

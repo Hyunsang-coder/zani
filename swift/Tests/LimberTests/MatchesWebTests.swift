@@ -12,6 +12,7 @@ final class MatchesWebTests: XCTestCase {
     func testStatus() throws { try replay("status") }
     func testFigure() throws { try replay("figure") }
     func testTaps() throws { try replay("taps") }
+    func testControls() throws { try replay("controls") }
 
     func testNewerFormatIsRefused() {
         let text = #"{"limber":2,"name":"","size":[1,1],"parts":[],"order":[],"limbs":[],"slots":[],"motions":[],"inputs":[],"layers":[],"drives":[],"taps":[]}"#
@@ -43,6 +44,7 @@ final class MatchesWebTests: XCTestCase {
         let player = LimberPlayer(doc)
         var events: [String] = []
         player.onEvent = { [unowned player] in events.append("\($0) \(player.ticks)") }
+        player.onChange = { [unowned player] in events.append("\($0)=\(String(format: "%.1f", $1)) \(player.ticks)") }
         var looks = expected.looks.makeIterator()
         for step in expected.steps {
             while player.ticks < step.tick { player.step() }

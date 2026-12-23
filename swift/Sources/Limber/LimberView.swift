@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Plays an animation at the display's frame rate, scaled to fit, and sends
-/// touches on its parts to the triggers named in the file.
+/// Plays an animation at the display's frame rate, scaled to fit, and lets
+/// touches on its parts do what the file says.
 public struct LimberView: View {
     private let player: LimberPlayer
     @State private var clock = Clock()

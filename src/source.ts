@@ -19,7 +19,7 @@ export interface Source {
   layers?: Record<string, SourceLayer>;
   drives?: SourceDrive[];
   /** null takes a borrowed tap away. */
-  taps?: Record<string, string | null>;
+  taps?: Record<string, SourceTap | null>;
 }
 
 export type Vec = [number, number];
@@ -160,6 +160,9 @@ export interface SourceDrive {
   to: Vec | [string, string];
   smooth?: number;
 }
+
+/** A trigger to fire or a true/false input to flip, or the values to give to inputs: {"open": true}. */
+export type SourceTap = string | Record<string, number | boolean>;
 
 export type Path = (string | number)[];
 

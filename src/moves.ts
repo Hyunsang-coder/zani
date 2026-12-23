@@ -133,7 +133,8 @@ export function borrow(
     for (const layer of Object.values(layers))
       for (const { on, when } of [layer, ...Object.values(layer.states!)] as SourceState[]) for (const name of [...Object.keys(on ?? {}), ...(when ?? []).map((w) => w.input)]) used.add(name);
     for (const [name, value] of Object.entries(lib.inputs ?? {})) if (used.has(name)) inputs[name] ??= value;
-    for (const [part, input] of Object.entries(lib.taps ?? {})) if (has(part) && input! in inputs && taps[part] === undefined) taps[part] = input;
+    for (const [part, does] of Object.entries(lib.taps ?? {}))
+      if (has(part) && (typeof does === "string" ? [does] : Object.keys(does!)).every((name) => name in inputs) && taps[part] === undefined) taps[part] = does;
   });
   return { source, loans };
 }

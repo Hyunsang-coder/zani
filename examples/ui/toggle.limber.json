@@ -12,21 +12,21 @@
   ],
   // Each motion is only the place to be. The fade does the travelling, so a second tap can turn it round halfway.
   "motions": {
-    "off": { "beats": [{ "do": "hold", "send": "off" }], "tracks": { "tick.end": [[0, 0]] } },
+    "off": { "tracks": { "tick.end": [[0, 0]] } },
     "on": {
-      "beats": [{ "do": "hold", "for": 0.1, "send": "on" }, { "do": "draw", "part": "tick", "for": 0.2 }],
+      "beats": [{ "do": "draw", "part": "tick", "for": 0.2, "at": 0.1 }],
       "tracks": { "knob.x": [[0, 48]], "track.fill": [[0, "$on"]] }
     }
   },
-  "inputs": { "tap": "trigger" },
+  "inputs": { "on": false },
   "layers": {
     "switch": {
       "start": "off",
       "states": {
-        "off": { "motion": "off", "fade": 0.22, "on": { "tap": "on" } },
-        "on": { "motion": "on", "fade": 0.22, "on": { "tap": "off" } }
+        "off": { "motion": "off", "fade": 0.22, "when": [{ "input": "on", "is": true, "to": "on" }] },
+        "on": { "motion": "on", "fade": 0.22, "when": [{ "input": "on", "is": false, "to": "off" }] }
       }
     }
   },
-  "taps": { "track": "tap" }
+  "taps": { "track": "on" }
 }

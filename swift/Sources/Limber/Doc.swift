@@ -118,7 +118,7 @@ public struct LimberDoc: Decodable, Sendable {
     }
 
     struct Input: Decodable, Sendable {
-        let id: String
+        let id, type: String
         let value: Double
     }
 
@@ -157,11 +157,14 @@ public struct LimberDoc: Decodable, Sendable {
 
     struct Tap: Decodable, Sendable {
         let part: Int
-        let trigger: String
+        let input: String
+        /// Without one, a trigger is fired and a boolean flipped.
+        let value: Double?
         init(from decoder: Decoder) throws {
             var pair = try decoder.unkeyedContainer()
             part = try pair.decode(Int.self)
-            trigger = try pair.decode(String.self)
+            input = try pair.decode(String.self)
+            value = pair.isAtEnd ? nil : try pair.decode(Double.self)
         }
     }
 

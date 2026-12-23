@@ -5,7 +5,7 @@ import type { Line, Loan } from "./moves.ts";
 import { along, bounds, contains, ellipse, join, limbCurve, measure, parsePath, rect, reflect, subdivide } from "./path.ts";
 import type { Contour } from "./path.ts";
 import { TICK, sample } from "./player.ts";
-import type { Along, Beat, Path, Pose, Problem, Rig, Shape, Source, SourceEase, SourcePaint, SourcePart, Vec } from "./source.ts";
+import type { Along, Beat, Path, Pose, Problem, Rig, Shape, Source, SourceEase, SourcePaint, SourcePart, SourceTap, Vec } from "./source.ts";
 import { EASES, VERBS, resolveEase } from "./verbs.ts";
 import type { Stage } from "./verbs.ts";
 
@@ -147,11 +147,11 @@ class Compiler {
       const [from, to] = d.to;
       return this.expand(move, [...path, "move"]).map(({ prop, by }) => drive(prop, [from * by, to * by]));
     });
-    const taps = Object.entries(src.taps ?? {}).flatMap(([part, input]) => {
-      if (input === null) return [];
-      this.input(input, ["taps", part], "trigger");
+    const taps = Object.entries(src.taps ?? {}).flatMap(([name, does]) => {
+      if (does === null) return [];
+      const path = ["taps", name];
       // Everything drawn along a hose or hanging on it belongs to its first joint.
-      return this.sides(part, ["taps", part]).map(({ id }): [number, string] => [this.part(this.hoses.get(id)?.joints[0] ?? id, ["taps", part]), input]);
+      return this.sides(name, path).flatMap(({ id }) => this.tap(this.part(this.hoses.get(id)?.joints[0] ?? id, path), does, path));
     });
     this.snapLooks(motions);
     return {
@@ -968,6 +968,23 @@ class Compiler {
         };
       }),
     };
+  }
+
+  private tap(part: number, does: SourceTap, path: Path): Doc["taps"] {
+    const { inputs = {} } = this.src;
+    if (typeof does === "string") {
+      this.input(does, path);
+      if (typeof inputs[does] === "number") this.stop(path, `"${does}" is a number, so say which one: {"${does}": 1}`);
+      return [[part, does]];
+    }
+    if (!isObject(does) || !Object.keys(does).length) this.stop(path, 'must be the name of a trigger or a true/false input, or values to set, such as {"open": true}');
+    return Object.entries(does).map(([name, value]) => {
+      const at = [...path, name];
+      this.input(name, at);
+      if (inputs[name] === "trigger") this.stop(at, `"${name}" is a trigger and has no value. Write only its name: "${path[1]}": "${name}"`);
+      if (typeof value !== typeof inputs[name]) this.stop(at, `must be ${typeof inputs[name] === "number" ? "a number" : "true or false"}, like "${name}" itself`);
+      return [part, name, Number(value)];
+    });
   }
 
   private input(name: string, path: Path, type?: string) {

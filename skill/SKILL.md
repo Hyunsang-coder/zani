@@ -130,18 +130,20 @@ Every verb except `jump`, `settle` and `hold` takes `"part": "name"` to act on s
 - A motion that has ended holds its last pose until the state changes. A state without a `motion` does nothing but wait.
 - `fade`: seconds to blend into a state, 0.14 by default. Interruptions keep their speed, so nothing pops, and a steady growth that is left at full speed overshoots by itself. But a short fade yanks a character out of the air. Use about 0.3 for reactions that can interrupt a jump or a raised arm. It costs nothing when starting from rest.
 - `drives` is a list beside `layers`. Each lets a number move a property or morph directly: `{"input": "lookX", "move": "face.x", "from": [-1, 1], "to": [-10, 10], "smooth": 0.2}`. Use it for gazes, moods, progress and gauges. The input is held within `from`. Drives on the same property add up, so when the two halves of a -1 to 1 input differ, write one drive from `[-1, 0]` and one from `[0, 1]`.
-- `taps`: which trigger a tap on a part fires. Children count as their parent unless they have their own. The hollow inside a line can't be tapped, nor a part with opacity 0: for a larger target, add a shape filled with `#ffffff00`. Try it with `--play "0.3:@60/40"`, which taps that point.
+- `taps`: what a tap on a part does. `"body": "poke"` fires a trigger, or flips the input if it is `true` or `false`. `"plus": { "level": 3 }` sets inputs to values. The app hears about every input a tap has changed (`onChange`), and can set the same input itself. Children count as their parent unless they have their own. The hollow inside a line can't be tapped, nor a part with opacity 0: for a larger target, add a shape filled with `#ffffff00`. Try it with `--play "0.3:@60/40"`, which taps that point.
 
 A switch with two resting states, which can be flipped back at any moment, lets `fade` do the travelling. Each motion is just the place to be:
 
 ```jsonc
+"inputs": { "on": false },
+"taps": { "track": "on" },
 "motions": {
   "on":  { "tracks": { "knob.x": [[0, 50]], "track.fill": [[0, "$on"]] } },
   "off": { "tracks": { "knob.x": [[0, 0]] } }
 },
 "layers": { "switch": { "start": "off", "states": {
-  "off": { "motion": "off", "fade": 0.22, "on": { "tap": "on" } },
-  "on":  { "motion": "on", "fade": 0.22, "on": { "tap": "off" } }
+  "off": { "motion": "off", "fade": 0.22, "when": [{ "input": "on", "is": true, "to": "on" }] },
+  "on":  { "motion": "on", "fade": 0.22, "when": [{ "input": "on", "is": false, "to": "off" }] }
 } } }
 ```
 
@@ -169,6 +171,7 @@ Web:
 import { mount } from "limber";
 const dot = mount(canvas, await (await fetch("dot.compiled.json")).json(), {
   onEvent: (name) => { if (name === "land") playThud(); },      // whatever beats `send`
+  onChange: (input, value) => { if (input === "on") save(value === 1); },      // inputs that taps change
 });
 dot.fire("poke");
 dot.set("lookX", 0.5);
@@ -183,6 +186,7 @@ import Limber
 LimberView(dot)
 dot.fire("poke")
 dot.onEvent = { name in if name == "land" { playThud() } }
+dot.onChange = { input, value in if input == "on" { save(value == 1) } }
 ```
 
 Both handle taps from `taps` and reduced motion by themselves. There is no text or bitmap inside an animation: let the app put its own text over or beside it, so that it stays readable, translated and accessible.

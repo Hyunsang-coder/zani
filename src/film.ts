@@ -32,13 +32,16 @@ export function film(doc: Doc, options: FilmOptions): Buffer {
   // Named on the first frame after they were sent.
   let sent = [...(options.opening ?? [])];
   player.onEvent = (name) => sent.push(`sends ${name} at ${(player.ticks * TICK).toFixed(2)}s`);
+  player.onChange = (input, value) => sent.push(`sets ${input} to ${value}`);
   const run = (until: number, visit?: () => void) => {
     while (player.ticks * TICK < until - TICK / 2) {
       while (events.length && events[0][0] <= player.ticks * TICK + 1e-9) {
         const [, name, value] = events.shift()!;
         if (typeof name !== "string") {
           const hit = player.partAt(...name);
-          sent.push(`tap on ${hit < 0 ? "nothing" : `"${doc.parts[hit].id}"${player.tap(...name) ? "" : ", which has no tap"}`}`);
+          const said = sent.length;
+          const landed = player.tap(...name);
+          sent.splice(said, 0, `tap on ${hit < 0 ? "nothing" : `"${doc.parts[hit].id}"${landed ? "" : ", which has no tap"}`}`);
         } else if (value === undefined) player.fire(name);
         else player.set(name, value);
       }

@@ -84,6 +84,8 @@ export class Player {
   ticks = 0;
   /** Hears the names that motions send as they play. */
   onEvent?: (name: string) => void;
+  /** Hears which inputs taps have changed, and what to. A switch is 1 or 0. */
+  onChange?: (input: string, value: number) => void;
   /** Holds still what would move, for people who ask for less motion. Loops stop, the rest skips to its end. Fades, colors and faces still change. */
   reduced = false;
 
@@ -262,16 +264,23 @@ export class Player {
     });
   }
 
-  /** Fires the trigger for the part under a point, or for its nearest ancestor that has one. */
+  /** Does what a tap on the part under a point is for, or on its nearest ancestor that is for something. */
   tap(x: number, y: number): boolean {
     for (let i = this.partAt(x, y); i >= 0; i = this.doc.parts[i].parent) {
-      const hit = this.doc.taps.find(([part]) => part === i);
-      if (hit) {
-        this.fire(hit[1]);
-        return true;
-      }
+      const hits = this.doc.taps.filter(([part]) => part === i);
+      for (const [, input, value] of hits) this.touch(input, value);
+      if (hits.length) return true;
     }
     return false;
+  }
+
+  private touch(input: string, value?: number) {
+    if (value === undefined && this.doc.inputs.find((i) => i.id === input)?.type === "trigger") return this.fire(input);
+    const before = this.get(input);
+    const now = value ?? (before ? 0 : 1);
+    if (now === before) return;
+    this.set(input, now);
+    this.onChange?.(input, now);
   }
 
   private driveTarget(drive: Doc["drives"][number]): number {

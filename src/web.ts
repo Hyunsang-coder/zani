@@ -15,16 +15,19 @@ export interface Mounted {
 export interface MountOptions {
   /** Hears the names that motions send as they play. */
   onEvent?: (name: string) => void;
+  /** Hears which inputs taps have changed, and what to. A switch is 1 or 0. */
+  onChange?: (input: string, value: number) => void;
 }
 
 /**
- * Plays a compiled document in a canvas, centred and scaled to fit, and sends
- * taps on its parts to the triggers named in the file.
+ * Plays a compiled document in a canvas, centred and scaled to fit, and lets
+ * taps on its parts do what the file says.
  */
 export function mount(canvas: HTMLCanvasElement, doc: Doc, options: MountOptions = {}): Mounted {
   const ctx = canvas.getContext("2d")!;
   const player = new Player(doc);
   player.onEvent = options.onEvent;
+  player.onChange = options.onChange;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   let last = performance.now();
   let frame = 0;
