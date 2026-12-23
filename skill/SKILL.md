@@ -303,6 +303,12 @@ dot.set("lookX", 0.5);
 dot.unmount();
 ```
 
+Without a bundler, copy `web.js`, `canvas.js`, `wrap.js`, `player.js`, `doc.js` and `path.js` from Zani's `dist` into one folder of the site, and `import { mount } from "./zani/web.js"` in a `<script type="module">`. The page has to come from a server: `file://` loads neither.
+
+The canvas holds the room for the highest jump, so a character fills only part of it: about 60% of the height. Plan the layout around the character, and let the empty part lie over what is next to it. For people who use the keyboard, give a canvas that can be tapped `tabindex="0"` and `role="button"`, and call `fire` on Enter.
+
+Look at it on the color of every screen it is for, with `--back "#14161c"`. Dark hair with a dark outline is gone on a dark one: put a light rim behind it, or a light shape behind the character.
+
 SwiftUI:
 
 ```swift

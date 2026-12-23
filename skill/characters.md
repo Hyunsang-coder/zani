@@ -11,7 +11,7 @@ A character that uses the usual part names gets a full set of moves for free. Yo
 
 `zani moves biped` lists what a set brings: motions, inputs, the part names it moves, layers, taps, and what it sends to the app. Look at it before adding your own, or you may end up with two layers that blink. `zani moves biped body` shows a layer with its states and their fades, and `zani moves biped drives` what the inputs move, with the numbers. The motions, `inputs`, `layers`, `drives` and `taps` all come along. Anything your character doesn't have is skipped, so start with few parts and add more as you need them. Distances scale to your character's height.
 
-Write a motion, input, tap or state with the same name in your own file to replace the borrowed one, or a drive with the same `input` and `move`. `"taps": { "head": null }` takes a tap away. To adjust a motion, write it out in your character's own sizes with `zani moves biped cheer --fit fox.motion.json`, copy it in, and change what you need. To borrow less, or make the distances smaller than usual: `{ "from": "biped", "only": ["idle", "wave", "blink"], "scale": 0.8 }`. Your own characters can share moves in the same way through a file: `"use": ["./moves.json"]`.
+Write a motion, input, tap or state with the same name in your own file to replace the borrowed one, or a drive with the same `input` and `move`. `"taps": { "head": null }` takes a tap away. People and pets cheer when they are tapped; to have them wave instead, wherever the tap lands: `"taps": { "root": "hello", "head": null, "handL": null }`. To adjust a motion, write it out in your character's own sizes with `zani moves biped cheer --fit fox.motion.json`, copy it in, and change what you need. To borrow less, or make the distances smaller than usual: `{ "from": "biped", "only": ["idle", "wave", "blink"], "scale": 0.8 }`. Your own characters can share moves in the same way through a file: `"use": ["./moves.json"]`.
 
 ## The usual names
 
@@ -56,11 +56,11 @@ The face lies on a ball, [cx, cy, rx, ry]: from the chin to the crown, without e
 
 - 1, if you say nothing: it lies on the face. Eyes, mouth, cheeks, a fringe.
 - 1.2 to 1.5: it stands out. A nose, a muzzle, the peak of a cap.
-- -0.1 to -0.3: it is behind and goes the other way. Hair at the back, ears. A bun or a topknot takes -0.4, so that it sinks behind the crown as the head looks up.
+- -0.1 to -0.3: it is behind and goes the other way. Hair at the back, ears. Give `hairBack` 0 if the outline of the hair shows a step where it meets the fringe. A bun or a topknot takes -0.4, so that it sinks behind the crown as the head looks up.
 
-`"stiff": true` keeps the shape of something that isn't soft, such as glasses: the rims stay round, and only what goes on to the ears bends.
+`"stiff": true` keeps the shape of something that isn't soft, such as glasses: the rims stay round, and only what goes on to the ears bends. A small thing on the hair, such as a clip, keeps straight with a `depth` of about 0.4 on its group.
 
-What is inside a part has the same depth, unless it says so itself. In motions, `head.turnX` and `head.turnY` turn the head like any other property: `"pose": { "head.turnX": -0.6, "head.rotate": -4 }`. If the pupils are a part called `irises`, they run ahead of the head, which makes a look convincing. `by`, in `turn`, is how far the middle of the face goes: a quarter of the ball if you leave it out.
+What is inside a part has the same depth, unless it says so itself. In motions, `head.turnX` and `head.turnY` turn the head like any other property: `"pose": { "head.turnX": -0.6, "head.rotate": -4 }`. If the pupils are a part called `irises`, they run ahead of the head, which makes a look convincing. `by`, in `turn`, is how far the middle of the face goes, `[x, y]` in the units of the canvas, such as `[30, 28]`: a quarter of the ball if you leave it out. If the far eye slides off the face, make `by` smaller, and with it what the `irises` add: `{ "input": "lookX", "move": "irises.x", "from": [-1, 1], "to": [-5, 5], "smooth": 0.06 }` among your own `drives`.
 
 It is a glance, not a profile: past 1.5 the far eye gets too thin. See all nine directions in one picture, with `--crop` on the head:
 

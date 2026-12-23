@@ -40,15 +40,15 @@ Drawings made with this page: [gift.svg](../examples/gift/gift.svg), [harbor.svg
 
 ## A picture that was traced
 
-Many tools paint a picture and turn it into an SVG afterwards. It has hundreds of shapes without names, cut up by color: the shine of a window lies in one shape with the shine of the wing, and nothing is drawn behind anything. Naming the shapes doesn't help. The same goes for a PNG. Take it as the example for the look, and draw the thing again:
+Many tools paint a picture and turn it into an SVG afterwards. It has hundreds of shapes without names, cut up by color: the shine of a window lies in one shape with the shine of the wing, and nothing is drawn behind anything. Naming the shapes doesn't help. The same goes for a picture from an image model. Take it as the example for the look, and draw the thing again:
 
 1. List the pieces that have to move, and what each one looks like where it is covered.
-2. Measure. `zani film old.svg --crop "200,120,300,300" --width 900` shows one piece large, and since you chose the crop, you know the coordinates of its edges. If the thing leans, measure along its own axis and draw it upright.
+2. Measure. `zani film picture.png -o grid.png` lays a grid over a PNG, JPEG or WebP with the picture's own coordinates on it, and `--crop "200,120,300,300"` shows one piece large with a finer grid. Draw in the same coordinates, and give the drawing room with a larger `viewBox`, such as `-400 -900 2200 2700`. An SVG has no grid, but you know the edges of the crop you chose. There `--crop` counts from the upper left corner of the `viewBox`, also if that isn't 0 0. If the thing leans, measure along its own axis and draw it upright.
 3. Draw each piece as one outline of a few curves. Don't copy the traced points.
 4. Take the colors from the middle of their areas, light, main and dark, and use only those.
 5. For a glossy look, give the piece a gradient, and lay the same outline over it once more with a gradient from see-through to dark on one side. That is shade that follows the form without cutting it up. Shine is one white shape at 30 to 50%. Such a drawing may take 60 shapes.
 6. Leave out the picture's background, and glows and shadows that belong to it.
-7. Look at both at the same size, side by side. Compare the silhouettes first, then where the large pieces meet, then details.
+7. Look at both at the same size: `zani film art.svg --beside picture.png -o both.png`. Compare the silhouettes first, then where the large pieces meet, then details.
 
 ## Objects and icons
 
@@ -128,6 +128,8 @@ right   body (  arm         the arm's round end lies on or under the body
 
 When the character has an outline, each piece has its own. For a shoulder without a line across it, draw the top of the sleeve twice: the arm whole, with its outline, and over it the torso as a fill without one that covers the arm's round end. Then add the torso's own lines as open strokes: along the shoulders, and down each side from the armpit.
 
+With a hood or a wide collar, leave the line along the shoulder away, because a loose end of it would stay behind when the arm goes up. Let the sleeve go on well under the hood instead, and close the lower edge of the hood with its own outline. Film a wave before you call a shoulder done.
+
 A skirt, a dress or a long coat belongs to `torso`. The legs go on under it up to the hip, straight: a third of the way from the ground to the neck at least, or the hem tilts in a crouch.
 
 ### The faces
@@ -152,7 +154,7 @@ The head [looks round](characters.md#looking-round) by itself if its pieces can 
 - Ears at the side of the head go in under the skull by about half, so that no gap opens when one comes out.
 - Eyes, nose, mouth and cheeks stay clear of the edge of the face, by a tenth of its width or more.
 - The name says how far something stands out: call it `nose`, `muzzle` or `beak`. `glasses` and `lenses` keep their shape.
-- In `calm`, put the pupils, or eyes that are only dots, in a group called `irises`. They look a moment before the head does.
+- In `calm`, put the pupils, or eyes that are only dots, in a group called `irises`. They look a moment before the head does. Lashes go in there as well, as lines that touch the eye: they are out of sight while it is shut.
 
 ### The style
 
@@ -217,7 +219,7 @@ An image model paints better than anyone writes SVG, and a language model cuts u
 2. Have the picture painted, with [a prompt for pictures](#prompts-for-a-picture). Two or three of the same, at the shape of your canvas.
 3. [Choose one](#choosing-the-picture). If none will do, change the prompt and try once more. If you work for somebody, show them the pictures: they see at once what you may miss.
 4. [Draw it again](#a-picture-that-was-traced) as an SVG with exactly the pieces on your list. The picture says what it looks like, this page says how it is cut up. Where they disagree about a proportion, the picture is right. Where they disagree about a joint or an overlap, this page is.
-5. `zani film art.svg --width 800 -o art.png`, and look at it beside the picture until the silhouettes agree. Then `zani art`, and `zani rig` or `zani import`.
+5. `zani film art.svg --beside picture.png -o both.png` puts the two next to each other. Go on until the silhouettes agree. Then `zani art`, and `zani rig` or `zani import`.
 
 **Calling the model.** Any will do that paints flat illustrations. Look up the call in the documentation of the one you can reach. Read the key from the environment, and never write it into a file of the project. Pictures cost money: say what it will cost and have that agreed, make one, compare the bill, and only then make the others. Keep each picture together with the prompt it came from.
 
@@ -228,10 +230,12 @@ They say what it looks like, in plain sentences. No ids, coordinates, layers or 
 For a person or anything on two legs, from the front:
 
 ```
-[A cheerful young woman], full body, strict front view, standing straight and symmetrical, looking at the viewer. Big head, about one third of the whole height. [Long auburn hair that falls behind her shoulders, with a side-swept fringe]; the neck is clearly visible. Simple dot-like eyes, small nose, gentle smile. [Mustard yellow sweater, teal knee-length skirt, white sneakers.] Both arms hang down a little away from the body, with a gap between arm and body, empty hands. The legs stand apart.
+[A cheerful young woman], full body, strict front view, standing straight and symmetrical, looking at the viewer. Big head, about one third of the whole height. [Long auburn hair that falls behind her shoulders, with a side-swept fringe]; the neck is clearly visible. [Simple dot-like eyes, small nose, gentle smile.] [Mustard yellow sweater, teal knee-length skirt, white sneakers.] Both arms hang down a little away from the body, with a gap between arm and body, empty hands. The legs stand apart.
 Flat 2D vector illustration for a mobile app, solid flat colors with no gradients and no texture, [one even dark brown outline], large simple rounded shapes, few details.
 Plain white background, no ground, no shadow, no text, nothing else in the picture.
 ```
+
+Say how old the character is and what it is like, or you get a small child without a character: "a confident teenage girl of about sixteen, big oval eyes with lashes, soft raised eyebrows, a lopsided grin". Say "hood down" if there is one.
 
 From the side, the first lines become:
 
@@ -266,11 +270,12 @@ Look at each at full size, and answer all of these:
 - Do you still recognize it at 60 pixels, and do you like it? Charm can't be added later.
 - Is the view exact? In a front view both ears, shoulders and feet are at the same height. In a side view one eye shows, and no chest.
 - Is all of it there, with nothing cut off at the edge?
+- Is it the age and the character that were asked for?
 - Can you see where each arm and leg begins and ends? White between arm and body, between the legs, and nothing in the hands.
 - Are the proportions those of a character that can move: a big head, short even limbs, a neck that shows if the head has to turn?
 - Is every area one color? If not, can you say which one it should be?
 
-A no to the first three is a reason for another picture. The rest can be put right as you draw: move the arm off the body, leave out a detail.
+A no to the first four is a reason for another picture. The rest can be put right as you draw: move the arm off the body, leave out a detail.
 
 | What went wrong | Put into the prompt |
 |---|---|
@@ -279,6 +284,9 @@ A no to the first three is a reason for another picture. The rest can be put rig
 | Hair covers the neck and the shoulders | "the hair falls behind her shoulders, the slim neck is clearly visible" |
 | Half turned instead of from the side | "exact side view in profile, only one eye visible, both feet pointing right" |
 | Arms lie on the body, hands in pockets | "both arms a little away from the body, empty open hands" |
+| It looks like a small child | The age in years, "slim, with longer legs", and a head of about a quarter of the height |
+| It looks bland | The eyes, the eyebrows and the mouth one by one, and what sort of person it is |
+| It looks angry, or like a boy instead of a girl | "soft raised eyebrows, friendly", or "clearly a girl, long lashes" |
 | Shine, fur, gradients | "solid flat colors with no gradients and no texture, few details" |
 | A ground, a frame, letters, a second figure | "nothing else in the picture", and name the thing: "no ground, no text" |
 

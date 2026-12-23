@@ -25,6 +25,8 @@ npm link                                    # puts `zani` on your path
 zani preview examples/gami/gami.motion.json
 ```
 
+Without `npm link`, write `node dist/cli.js` instead of `zani`.
+
 Installed in another project, it is `npx zani`, and brings only the examples that the skill points to: `node_modules/zani/examples/fox` and its neighbors.
 
 Then give your agent the skill in [skill/SKILL.md](skill/SKILL.md). It holds the workflow, the whole format and what good motion looks like. [skill/characters.md](skill/characters.md) covers people and animals, and [skill/art.md](skill/art.md) how to draw things that can move. For Claude Code:
@@ -41,7 +43,8 @@ mkdir -p ~/.claude/skills && ln -s "$PWD/skill" ~/.claude/skills/zani
 | `zani import art.svg` | Turns an SVG into named parts. `--into file` puts a new version of a drawing into a file that is rigged already |
 | `zani rig art.svg --for biped` | Gives a drawing whose pieces are named its joints, so that it can move at once. `--part child` rigs one group of a larger scene |
 | `zani check file` | Validates, then plays everything looking for mistakes |
-| `zani film file --motion hop` | Draws frames into one PNG. Shows what an SVG looks like, too |
+| `zani film file --motion hop` | Draws frames into one PNG. Shows what an SVG looks like, too. `--beside picture.png` puts it next to the picture it was drawn after |
+| `zani film picture.png` | Lays a grid with coordinates over a picture, to measure by |
 | `zani film file --play "0.3:poke,1:lookX=0.8"` | The same, live, with triggers and inputs. `--inputs "unread=5"` opens it with values |
 | `zani export file --motion walk -o walk.png` | Packs one motion into a transparent sprite sheet and writes a JSON atlas |
 | `zani preview file` | Opens the page for people |
