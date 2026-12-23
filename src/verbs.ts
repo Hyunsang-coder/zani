@@ -233,7 +233,8 @@ export const VERBS: Record<string, Verb> = {
     eased: true,
     run(stage, { ease }, start, end, [part]) {
       stage.from([`${part}.driven`], start, 0);
-      stage.to(`${part}.driven`, start, end, 1, ease ?? "out");
+      // Slowing down more than this, a small number stands still at the end while a ring creeps on.
+      stage.to(`${part}.driven`, start, end, 1, ease ?? "sineOut");
     },
   },
   spin: {
