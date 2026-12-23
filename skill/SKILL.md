@@ -11,7 +11,7 @@ You can't feel motion from numbers. Never call an animation finished until you h
 
 ## The loop
 
-1. **Bring in the art**: `zani art art.svg` says what in a drawing will get in the way, with `--for biped`, `pet`, `side` (a character from the side) or `scene` where one of them fits. If the art is still to be made, or is a picture that was traced, [art.md](art.md) says how to cut up objects, scenes and characters, with prompts for image tools: read it before drawing anything yourself, or hand it to whoever draws. `zani film art.svg --width 800` shows what an SVG looks like. For a person or an animal whose pieces have the usual names, `zani rig art.svg --for biped` (or `pet` or `side`) does steps 1 to 3 at once: go on with 4. For anything else `zani import art.svg` turns it into parts. Build plain graphics such as buttons and rings from basic shapes yourself. Look with `zani film a.motion.json --rest --width 500`, which shows the bare drawing, without motions, states or drives: a ring is full and a badge is there, whatever they show later. When the drawing changes later, `zani import art.svg --into a.motion.json` puts the new shapes and colors in and leaves the rest alone.
+1. **Bring in the art**: `zani art art.svg` says what in a drawing will get in the way, with `--for biped`, `pet`, `side` (a character from the side) or `scene` where one of them fits. If the art is still to be made, or is a picture that was traced, [art.md](art.md) says how to cut up objects, scenes and characters, with prompts for image tools: read it before drawing anything yourself, or hand it to whoever draws. It also says how to go from an idea to an animation with [an image model](art.md#with-an-image-model). `zani film art.svg --width 800` shows what an SVG looks like. For a person or an animal whose pieces have the usual names, `zani rig art.svg --for biped` (or `pet` or `side`) does steps 1 to 3 at once: go on with 4. If the character stands in a scene, put it in a group and name that: `zani rig art.svg --for side --part child` rigs the child and leaves the rest as it is. For anything else `zani import art.svg` turns it into parts. Build plain graphics such as buttons and rings from basic shapes yourself. Look with `zani film a.motion.json --rest --width 500`, which shows the bare drawing, without motions, states or drives: a ring is full and a badge is there, whatever they show later. When the drawing changes later, `zani import art.svg --into a.motion.json` puts the new shapes and colors in and leaves the rest alone.
 2. **Rig** it: parents, pivots, limbs, names. `zani rig` also takes an imported file, once you have named its pieces.
 3. **Animate**. A character with the usual part names can borrow its moves, so for people and pets **read [characters.md](characters.md) now**. For everything else use verbs first, then poses, and raw `tracks` only when neither fits.
 4. **Check**: `zani check a.motion.json`. Errors stop the build. Warnings name a motion, a time and a part: go and look at that moment. Hints are a matter of taste, so look and decide.
@@ -72,7 +72,7 @@ Comments are allowed. All coordinates are canvas coordinates in the rest pose, y
 | `opacity` | 0 to 1. A parent's passes on to its children, each by itself, so parts that lie over each other show through while a group fades: keep such a fade under 0.2s, and let it move or grow as well. To hide a part, use the same property at rest and at the end of its motions: one that starts at opacity 0 and ends at scale 0 flashes up when both fade back |
 | `evenOdd` | `true` cuts holes where a path overlaps itself |
 | `text` | One line of words instead of a `shape`: see [Words and numbers](#words-and-numbers) |
-| `repeat` | `{"times": 7, "by": [46, 0]}` on a part called `bar#` makes `bar1` to `bar7`, each 46 to the right of the one before. Draw the first. Parts with a `#` name inside it need no `repeat` of their own: `{"id": "label#", "parent": "bar#", "text": {"value": "{day#}", …}}` shows `day1` in the first and so on |
+| `repeat` | `{"times": 7, "by": [46, 0]}` on a part called `bar#` makes `bar1` to `bar7`, each 46 to the right of the one before. Draw the first. Parts with a `#` name inside it need no `repeat` of their own: `{"id": "label#", "parent": "bar#", "text": {"value": "{day#}", …}}` shows `day1` in the first and so on. For a part that came from an SVG, add the `#` to its name here: `zani import --into` still finds it as `bar` |
 | `clip` | Shows only what falls inside another part's shape, such as a tongue in a mouth. The other part needs no `fill` if it is only there for this. It holds for children too: to keep a whole scene inside a rounded panel, give the group its parts hang on a `clip` |
 | `mirror` | For symmetrical drawings, draw only the left half. `"twin"` adds a second part on the other side: `armL` gets an `armR`. `"join"` adds the other half to the same part, for things that always move together. The mirror stands at `axis`, a field beside `size`; default: the middle |
 | `morphs` | Named alternative shapes. They need the same path commands in the same order as `shape`. For a smooth change, keep the handles on both sides of each smooth point equally long in both. `"morphs": {"lick": "M54 196C…Z"}` on a part called `flame` is moved by `"flame.lick": 1` |
@@ -151,13 +151,15 @@ Every verb except `jump`, `settle` and `hold` takes `"part": "name"` to act on s
 
 ### Reacting
 
-- `inputs`: `"trigger"`, or a starting value (`false`, `0`, or words for a [text](#words-and-numbers)).
+- `inputs`: `"trigger"`, or a starting value (`false`, `0`, or words for a [text](#words-and-numbers)). `{"value": 0, "smooth": 1.2}` is a number that takes about that many seconds to get to what the app sets. See [Stages](#stages).
 - `layers` run at the same time and add up, so keep blinking in its own layer and it carries on through a jump. Each has a `start` state and `states`.
 - A state plays a `motion`, moves on to `then` when it ends, and leaves early by `on: {"trigger": "state"}` or `when: [{"input": "happy", "is": true, "to": "smile"}]` . For numbers there are `above` and `below`, which make a range together, and `rises` and `falls`, for the moment the app changes it: `{"input": "unread", "rises": true, "to": "ring"}`. Values given at the start don't count as a rise.
 - `on` and `when` beside `states` work from any state. Of the conditions in a list the first that holds decides, so put the strict ones first: above 99, then above 9, then above 0. A state's own come before those beside `states`.
+- `speed` on a state plays its motion faster (2), slower (0.5), backwards (-1) or not at all (0). Between states with the same motion it goes on from where it is, and `fade` is how long it takes to change its pace: see [There and back](#there-and-back). Backwards, `then` comes when it is back at the start, and nothing is sent to the app.
+- A state may name itself in `on`, to start over on every tap.
 - A motion that has ended holds its last pose until the state changes. A state without a `motion` does nothing but wait.
 - `fade`: seconds to blend into a state, 0.14 by default. Interruptions keep their speed, so nothing pops, and a steady growth that is left at full speed overshoots by itself. It belongs to the state that is entered, whichever it comes from. But a short fade yanks a character out of the air. Use about 0.3 for reactions that can interrupt a jump or a raised arm. It costs nothing when starting from rest.
-- `drives` is a list beside `layers`. Each lets an input move a property, a morph or a color directly: `{"input": "lookX", "move": "face.x", "from": [-1, 1], "to": [-10, 10], "smooth": 0.2}`. `smooth` is roughly the seconds it takes to catch up: 0.2 if you leave it out, and 0 for at once. Use drives for what can be anywhere in between: gazes, moods, progress and gauges. For a choice between places, such as tabs, use states with a `fade`. The input is held within `from` first and smoothed after that, so something that shows from 0 to 1 takes all of `smooth` to appear, however far the input goes. Something that waits for a smoothed drive to arrive has to wait too: `above: 0.99` holds as soon as the app sets 1, long before the boat is there, so give that motion a pause at its start. Drives on the same property add up, for `opacity` and `scale` by how far each is from 1. So when the two halves of a -1 to 1 input differ, write one drive from `[-1, 0]` and one from `[0, 1]`. With `#` in `move`, `stagger` is how much further the input has to be for each next part: `{"input": "stars", "move": "full#.scale", "from": [0, 1], "to": [0, 1], "stagger": 1}` fills star 3 between 2 and 3. With `#` in `input` too, each part has its own: `{"input": "day#", "move": "bar#.scaleY", …}` lets `day1` move `bar1`. With `#` in `input` alone, `day1`, `day2` and so on add up in one property: `{"input": "day#", "move": "total.number", …}`.
+- `drives` is a list beside `layers`. Each lets an input move a property, a morph or a color directly: `{"input": "lookX", "move": "face.x", "from": [-1, 1], "to": [-10, 10], "smooth": 0.2}`. `smooth` is roughly the seconds it takes to catch up: 0.2 if you leave it out, and 0 for at once. Use drives for what can be anywhere in between: gazes, moods, progress and gauges. For a choice between places, such as tabs, use states with a `fade`. The input is held within `from` first and smoothed after that, so something that shows from 0 to 1 takes all of `smooth` to appear, however far the input goes. A condition doesn't wait for a smoothed drive: `above: 0.99` holds as soon as the app sets 1, long before the boat is there. Put the `smooth` on the input instead. Drives on the same property add up, for `opacity` and `scale` by how far each is from 1. So when the two halves of a -1 to 1 input differ, write one drive from `[-1, 0]` and one from `[0, 1]`. With `#` in `move`, `stagger` is how much further the input has to be for each next part: `{"input": "stars", "move": "full#.scale", "from": [0, 1], "to": [0, 1], "stagger": 1}` fills star 3 between 2 and 3. With `#` in `input` too, each part has its own: `{"input": "day#", "move": "bar#.scaleY", …}` lets `day1` move `bar1`. With `#` in `input` alone, `day1`, `day2` and so on add up in one property: `{"input": "day#", "move": "total.number", …}`.
 - A drive with `is` instead of `from` is for one value: with it the property is at the second of `to`, with any other at the first. `{"input": "today", "is": "#", "move": "bar#.fill", "to": ["$quiet", "$strong"]}` colors the bar whose number is `today`, and moves the color along when that changes. It works for true and false too.
 - `taps`: what a tap on a part does. `"body": "poke"` fires a trigger, or flips the input if it is `true` or `false`. `"plus": { "level": 3 }` sets inputs to values, and in `"star#": { "stars": "#" }` every star sets its own number. A trigger can go with the values: `"tab#": { "tab": "#", "tapped": true }`. The app hears what each tap sets (`onChange`), even if it was that already, so a tap on the open tab can scroll to the top. It can set the same input itself. Children count as their parent unless they have their own. The hollow inside a line can't be tapped, nor a part with opacity 0: for a larger target, add a shape filled with `#ffffff00`. Try it with `--play "0.3:@60/40"`, which taps that point.
 
@@ -178,15 +180,55 @@ A switch with two resting states, which can be flipped back at any moment, lets 
 
 A choice between more than two, such as tabs, puts the conditions beside the states: `"when": [{ "input": "tab", "is": 1, "to": "at1" }, { "input": "tab", "is": 2, "to": "at2" }, …]`, with `"at2": { "motion": "at2", "fade": 0.3 }` and so on. A tap halfway turns the mark round smoothly.
 
+### There and back
+
+What opens in several steps, such as an envelope whose flap turns and whose letter rises after it, shuts by the same steps backwards. One motion is enough, and it can turn round at any moment:
+
+```jsonc
+"envelope": { "start": "shut", "states": {
+  "shut": { "when": [{ "input": "open", "is": true, "to": "open" }] },
+  "open": { "motion": "open", "when": [{ "input": "open", "is": false, "to": "closing" }] },
+  "closing": { "motion": "open", "speed": -1.5, "then": "shut", "when": [{ "input": "open", "is": true, "to": "open" }] }
+} }
+```
+
+Sparks and confetti look wrong backwards. Give them a layer of their own, which only plays on the way out.
+
+With `"speed": 0` a loop stops where it is and goes on from there. This is a street that goes past only while somebody walks:
+
+```jsonc
+"street": { "start": "still", "states": {
+  "still": { "motion": "street", "speed": 0, "fade": 0.25, "when": [{ "input": "walking", "is": true, "to": "going" }] },
+  "going": { "motion": "street", "fade": 0.25, "when": [{ "input": "walking", "is": false, "to": "still" }] }
+} }
+```
+
+### Stages
+
+A plant that grows with a number has stages: first the stem, then the leaves, then the flower. The app may set 100 at once, and everything would come at the same time. An input with a `smooth` passes through all the numbers in between, for drives, `above` and `below`, and texts alike, so the order stays:
+
+```jsonc
+"inputs": { "progress": { "value": 0, "smooth": 1.2 } },
+"drives": [{ "input": "progress", "move": "stem.scaleY", "from": [0, 70], "to": [0, 1] }],
+"layers": { "flower": { "start": "bud", "states": {
+  "bud": { "motion": "bud", "when": [{ "input": "progress", "above": 70, "to": "bloom" }] },
+  "bloom": { "motion": "bloom", "when": [{ "input": "progress", "below": 70, "to": "bud" }] }
+} } }
+```
+
+Its drives follow it closely, without a `smooth` of their own. `is`, `rises` and `falls` go by what the app has set. What the app opens it with is there from the first moment. A trigger can't add to a number: the app counts and sets it.
+
 ### Effects
 
 Draw everything where it ends up, and let it come from where it starts. `opacity` at 0 or `scale` at 0 in the state before keeps it out of sight.
 
 - **A burst**: hang the stars on a group whose `pivot` is the opening they fly out of. `"stars.scale": [[0, 0.05], [0.35, 1.1, "out"], [0.6, 1]]` sends them all outwards, each on its own line. Let them fall afterwards with `"star#.y"` and a small `stagger`.
 - **Smoke, bubbles, sparks that keep coming**: a few parts with a `#` name on top of each other at the source, in a loop with a `stagger`. Clear at both ends, so nobody sees them go back: `"puff#.y": [[0, 0], [1.5, -120, "sineOut"]], "puff#.opacity": [[0, 0], [0.2, 1], [1.5, 0, "in"]]`.
-- **A gleam that crosses something**: a slanted white shape at 50% beside it, with `clip` set to what it crosses. Move its `x` across.
-- **Endless scenery**: `drift`, each speed in a layer of its own. Slower is further away. A layer that leaves its `drift` slides back to the start, so let the scenery run for as long as it shows.
+- **A gleam that crosses something**: a slanted white shape at 50% beside it, with `clip` set to what it crosses. Move its `x` across, in a layer of its own whose states have `"fade": 0`, or it crosses once more on its way back.
+- **Endless scenery**: `drift`, each speed in a layer of its own. Slower is further away. Houses drawn once go on for ever as `houses#` with `"repeat": {"times": 3, "by": [960, 0]}` and a `drift` of `"houses#"` by the same `distance`. To stop it, set its [`speed` to 0](#there-and-back): a state without the `drift` sends it rushing back to the start.
+- **A stem that grows, a flame that flickers**: one shape with `bones`, a chain of handles from the root to the tip, each the `parent` of the next. Scale them from 0 to 1 one after another and it grows along its curve. A `sway` with more `lag` on each lets it lick. Bones are for one chain: where it forks, the branch is a shape of its own, or the outline tears.
 - **Flying things that leave** have to go right off the canvas, or through a `clip`.
+- **Hidden for now**: every state of the layer in which it doesn't show has to keep it hidden, those on the way as well. Hide the group rather than each piece in it.
 - **Hidden behind something**: what waits inside a box is dragged across the picture by the `fade` when the next state puts it elsewhere. Let it go back while it can't be seen, at the end of the motion that hides it: a key with the ease `hold` jumps.
 - **Something growing stronger**, such as a rocket that shakes more and more: keys that swing further each time, `[[0, 0], [0.05, 1], [0.1, -1], [0.15, 2], [0.2, -2]]`, or two `shake` beats, the second with a larger `angle`.
 
@@ -219,7 +261,7 @@ Scores, percentages and charts end where the app says, so a motion can't name th
 
 ### Light and dark
 
-`zani build` writes the `colors` into the file. Either build two files from two sets of `colors`, or let the app set `"dark": false` and give each part that changes a drive: `{"input": "dark", "is": true, "move": "card.fill", "to": ["$paper", "$paperDark"], "smooth": 0}`. Only one drive at a time can change a color, so where another does already, such as a leading bar's, choose colors that suit both. See-through ones often do.
+`zani build` writes the `colors` into the file. Either build two files from two sets of `colors`, or let the app set `"dark": false` and give each color that changes a drive: `{"input": "dark", "is": true, "move": "$paper", "to": ["$paper", "$paperDark"], "smooth": 0}` changes every fill and stroke that is written as `$paper`. `"move": "#ffffff"` does the same for a color without a name, and `"card.fill"` changes one part. A `smooth` of 0.6 turns day into evening. For a gradient, such as a sky, lay the same shape over it in the other colors and drive its `opacity`. Only one drive at a time can change a color, so where another does already, such as a leading bar's, choose colors that suit both. See-through ones often do.
 
 ### Reduced motion
 

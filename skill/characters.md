@@ -95,7 +95,7 @@ It walks in its place, and something has to go past it:
 
 - `zani check` says how far the ground goes back in each round, and the feet stay on it at exactly that speed. 352 units every 0.96s is 367 a second, in the units of the canvas.
 - **It crosses the app's screen**: the app moves the whole view by that much, and sets `walking` to `false` when it gets there.
-- **The scenery goes past**: give the ground `{"do": "drift", "part": "ground", "angle": 180, "distance": 352, "for": 0.96}`. The ground has to repeat after that distance, or after a half or a third of it. You can also choose the distance, and tell both: `{"do": "walk", "distance": 360}`. Hills further away go more slowly, in layers of their own.
+- **The scenery goes past**: give the ground `{"do": "drift", "part": "ground", "angle": 180, "distance": 352, "for": 0.96}`. The ground has to repeat after that distance, or after a half or a third of it. You can also choose the distance, and tell both: `{"do": "walk", "distance": 360}`. Hills further away go more slowly, in layers of their own. When the character stops, [so does the ground](SKILL.md#there-and-back): the same motion with `"speed": 0`, on the same input `walking`.
 - A longer `distance` makes longer steps, a longer `for` slower ones. For a gait of your own, copy the motion with `zani moves side walk --fit courier.motion.json`: the arms are poses beside the verb, `chest.rotate` leans into it, and `head.rotate` keeps the eyes level.
 - A bag or a tail that should swing needs `jiggle`, or a pivot at the strap and a track that goes back and forth once in each step.
 - Raised arms lie over a face seen from the side. Send them forwards and up in front of it, not straight up.

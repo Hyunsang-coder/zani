@@ -4,7 +4,7 @@ For whoever draws the art: a designer, an agent that writes SVG, or an image too
 
 1. Write down what has to move: "the lid flies open, the bow bounces, stars come out".
 2. Read [Every drawing](#every-drawing) and the section for what it is: [an object or icon](#objects-and-icons), [a scene](#scenes), [a character from the front](#characters-from-the-front) or [from the side](#characters-from-the-side). If you were given a picture that looks right but is one flat image, or an SVG with hundreds of nameless shapes, read [A picture that was traced](#a-picture-that-was-traced) first.
-3. Draw it, or give an image tool one of [the prompts](#to-give-to-an-image-tool).
+3. Draw it, give an image tool one of [the prompts](#to-give-to-an-image-tool), or do [both in turn](#with-an-image-model).
 4. Look at it: `zani film gift.svg --width 800 -o gift.png`, and closer with `--crop "x,y,w,h"`. Most first drawings have a proportion that is off. Put that right now.
 5. Check it: `zani art gift.svg` says what is missing and why it matters. Add `--for biped` (people and anything on two legs, from the front), `pet` (animals that sit on four), `side` (a character from the side) or `scene`.
 
@@ -57,13 +57,15 @@ Think of how the real thing is built, and draw its parts from back to front:
 | Thing | Pieces, back to front |
 |---|---|
 | Gift box | `shadow`, `lidShadow` (where the lid lands), `inside`, what comes out, `star1` to `star5`, `box` (with its ribbon), `lid` (a little wider than the box, with its own bit of ribbon, reaching down over the rim), `bow` in the lid: `tailL`, `tailR`, `loopL`, `loopR`, and the `knot` over their ends |
-| Envelope | `back`, `letter`, `front` (the pocket that hides the letter's foot), `flapOpen` behind the letter and `flap` in front |
+| Envelope | `back`, `flapOpen`, `letter` (drawn raised, as it ends up), `front` (the pocket that hides the letter's foot), `flap` |
 | Bell | `clapper` (its rod goes up into the bell), `bell`, `loop`, `badge` |
-| Flame | `flame`, `flameInner`, `flameCore`, each standing on the same point |
+| Flame | `flame`, `flameInner`, `flameCore`, each standing on the same point, tall enough to bend |
+| Plant | `stem` (one curved line from the ground up), `leaf1`, `leaf2` and `flower` as pieces of their own that end on the stem, `pot` in front of its foot |
 | Trophy | `handleL`, `handleR` (ends hidden behind the cup), `cup`, `shine`, `stem`, `base` |
 | Rocket | `flame` (goes up into the nozzle), `nozzle`, `finL`, `finR`, `body`, `window` |
 
 - **An open box seen from the front** needs its rim all round, or it looks like a box with a dark stripe: `inside` is a light shape, narrower at the top, with a dark one set into it, and the front wall covers its foot. What comes out lies between `inside` and `box`, so that it rises from behind the front wall.
+- **What slides into something flat**, such as a letter, is usually longer than that is deep, and its foot would stick out below. Draw it in a group of its own, and say where the envelope ends: Zani cuts the group off there with `clip`.
 - Straight from the front is easiest to move. In a view from an angle, a lid can't turn over without a second drawing of it.
 - Icons made of lines: give all of them one stroke width, and round ends. Break a line where one half moves without the other.
 
@@ -77,6 +79,8 @@ Draw it in layers that can slide past each other, from far to near, each a group
 - Draw the way it goes as one open line called `route`, from start to end, where the wheels or the keel touch.
 - **Clouds** and other things that drift past are separate pieces, `cloud1`, `cloud2`, each narrower than the canvas and drawn where it is at the start. Zani lets each leave on one side and come back on the other.
 - **Waves** are a band with a whole number of equal waves, one more than fits the canvas, sticking out on the side they come from. Everything on the band, such as foam, repeats at the same step. Then it can move on by one wave for ever. The same goes for a road with stripes, or a fence.
+- **Houses and trees that go past for ever**, behind somebody who walks, are a pattern as well. Draw one round of it, at least as wide as the canvas, that starts as it ends. Zani repeats it.
+- **A character in a scene** is drawn like any other, [from the front](#characters-from-the-front) or [from the side](#characters-from-the-side), and all of it lies in one group, such as `child`, between what is behind it and what is in front. `zani art` and `zani rig` then take `--part child`.
 - **What stands in water** needs its reflection, and a strip in the color of the water over its foot, as pieces that travel along but don't rock with it.
 
 What makes it a picture rather than a pile of things:
@@ -171,6 +175,16 @@ Give the first drawing that turned out well along with it: "in exactly the style
 - SVG, with layer names as ids. In Figma, tick **Include "id" attribute** in the export settings.
 - Presentation attributes rather than CSS classes. In Illustrator, set Styling to **Presentation Attributes** and Object IDs to **Layer Names**.
 - Text turned into outlines, if there must be any.
+
+## With an image model
+
+An image model paints better than anyone writes SVG, and a language model cuts up better than anyone traces. If you can reach both, let each do its part:
+
+1. Write down the [style](#a-set-that-belongs-together) and the list of pieces first. They go into every order.
+2. Have a picture painted, with the prompt below for what it is, without the lines about ids, paths and attributes. Add: "Plain white background. All of it in the picture, with arms and legs apart from the body." Ask for two or three and take the one that you still recognize at 60 pixels.
+3. Look at the picture and [draw it again](#a-picture-that-was-traced) as an SVG with exactly the pieces on your list. The picture says what it looks like, this page says how it is cut up.
+4. `zani art`, then `zani rig` or `zani import`, and film it beside the picture.
+5. For the next thing in the set, or another expression, send the first picture along: "the same character, laughing".
 
 ## To give to an image tool
 
