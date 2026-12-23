@@ -174,10 +174,12 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
     // An arm turns in the middle of its round shoulder. A tail that did would push the end it hides under the body into view.
     const line = trim(long.points, id === "tail" ? 0 : long.thick / 2, long.thick * 0.2);
     own.set(id, {
-      parent, hose: { path: curve(line, round), ...(id === "tail" && { joints: 8 }) },
+      parent, hose: { path: curve(line, round), joints: 8 },
       ...(id === "tail" && { jiggle: { stiffness: 110, damping: 7, amount: 0.12, limit: 10 } }),
     });
-    flat.set(id, { parent, bones: id === "tail" ? [id] : { chest: GIVE, [id]: 1, [`${id}:end`]: 1 } });
+    // One that lies over the body turns round its shoulder like a wheel, so that its outline goes on from that of the shoulder at any height.
+    const over = !side && parts.findIndex((p) => pieceOf(p) === id) > parts.findIndex((p) => pieceOf(p) === "torso");
+    flat.set(id, { parent, bones: id === "tail" ? [id] : over ? [id, `${id}:end`] : { chest: GIVE, [id]: 1, [`${id}:end`]: 1 } });
     const hand = `hand${id.at(-1)}`;
     if (has(hand)) own.set(hand, { parent: id, pivot: at(...line.at(-1)!) });
   }

@@ -213,6 +213,15 @@ test("long hair hangs behind the body, wherever it was drawn, and goes with the 
   }
 });
 
+test("an arm over the body turns round its shoulder, and one behind it bends out from under it", () => {
+  const bones = (svg: string) => {
+    const { source, doc } = load(importSvg(svg, "art").source);
+    return load(rigArt(source!, doc!, "biped").source, false).source!.parts.find((p) => p.id === "armL-1")!.bones;
+  };
+  assert.deepEqual(bones(mia), ["armL", "armL:end"]);
+  assert.deepEqual({ ...(bones(fox) as object) }, { chest: 0.5, armL: 1, "armL:end": 1 });
+});
+
 test("a neck stays with the chest, and the head turns in the middle of it", () => {
   for (const svg of [mia, mia.replace(/(<path id="neck"[^>]*>\n)([^]*<g id="head">\n)/, "$2$1")]) {
     const { source, notes } = rig(svg);

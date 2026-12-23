@@ -17,7 +17,7 @@
 
     // The drawing, from back to front.
     { "id": "shadow", "shape": "M456 929C522.27 929 576 934.82 576 942C576 949.18 522.27 955 456 955C389.73 955 336 949.18 336 942C336 934.82 389.73 929 456 929Z", "fill": "#1f2a4d24" },
-    { "id": "farArm", "parent": "chest", "hose": { "path": "M470 586C470 628.4 470 670.8 470 713.2" } },
+    { "id": "farArm", "parent": "chest", "hose": { "path": "M470 586C470 628.4 470 670.8 470 713.2", "joints": 8 } },
     { "id": "farSleeve", "parent": "chest", "shape": "M470 586L470 700", "stroke": { "color": "#86aae0", "width": 44, "cap": "round", "join": "miter" }, "bones": ["farArm"] },
     { "id": "farHand", "parent": "farArm", "shape": "M449 708C447 696 493 696 493 708C495 714 507 717 507 729C507 739 497 740 493 735C492 750 483 757 471 757C455 757 448 744 449 708Z", "fill": "#dd9f78", "pivot": [470, 713.2] },
     { "id": "farLeg", "parent": "hips", "limb": { "from": [462, 706], "to": "farFoot", "bend": 1, "slack": 0.006 }, "stroke": { "color": "#2a3767", "width": 54 } },
@@ -63,7 +63,7 @@
     { "id": "badge", "parent": "cap", "pivot": [536, 273.24] },
     { "id": "badgeCard", "parent": "badge", "shape": "M512.24 250.56L559.76 250.56C565.52 250.56 568.4 253.44 568.4 259.2L568.4 287.28C568.4 293.04 565.52 295.92 559.76 295.92L512.24 295.92C506.48 295.92 503.6 293.04 503.6 287.28L503.6 259.2C503.6 253.44 506.48 250.56 512.24 250.56Z", "fill": "#ffd257" },
     { "id": "badgeFold", "parent": "badge", "shape": "M510.08 260.28L536 279.72L561.92 260.28", "stroke": { "color": "#c98a1b", "width": 6.48, "cap": "round", "join": "round" } },
-    { "id": "nearArm", "parent": "chest", "hose": { "path": "M452 588C452 630.1 452 672.3 452 714.4" } },
+    { "id": "nearArm", "parent": "chest", "hose": { "path": "M452 588C452 630.1 452 672.3 452 714.4", "joints": 8 } },
     { "id": "nearSleeve", "parent": "chest", "shape": "M452 588L452 700", "stroke": { "color": "#c9defc", "width": 48, "cap": "round", "join": "miter" }, "bones": ["nearArm"] },
     { "id": "nearHand", "parent": "nearArm", "shape": "M429 708C427 695 477 695 477 708C479 714 492 717 492 730C492 741 481 742 477 736C476 752 466 760 453 760C436 760 428 746 429 708Z", "fill": "#fbc9a3", "pivot": [452, 714.4] }
   ]

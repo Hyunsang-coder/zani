@@ -104,9 +104,13 @@ export function checkArt(given: Doc, source: Source, kind?: Kind | "scene", view
   }
 
   const torso = drawn.filter((i) => within(doc, i, ["torso", "body"]) && !within(doc, i, ["head", "armL", "armR", "legL", "legR", "tail"]));
-  const before = source.parts.filter((p) => /^arm[LR]$/.test(p.id) && !p.hose).flatMap(({ id }) => drawn.filter((i) => within(doc, i, [id]))).filter((i) => torso.some((t) => t < i));
+  const before = source.parts.filter((p) => /^arm[LR]$/.test(p.id) && !p.hose).flatMap(({ id }) => {
+    const arm = drawn.filter((i) => within(doc, i, [id])).map((i) => ({ i, box: bounds(player.outline(i)) }));
+    const [top, foot] = [Math.min(...arm.map(({ box }) => box.minY)), Math.max(...arm.map(({ box }) => box.maxY))];
+    return arm.filter(({ i, box }) => parts[i].stroke && parts[i].paths!.some((c) => c.closed) && box.minY < top + (foot - top) * 0.1).map(({ i }) => i);
+  }).filter((i) => torso.some((t) => t < i));
   if (kind === "biped" && before.length)
-    out.push("The arms are drawn over the body, so a shoulder line crosses the chest when they move. In a front view, put them behind it in the order of the layers, unless one has to cross the body");
+    out.push("The arms are drawn over the body with a line all round, which crosses the shoulder. Draw each as a fill without a line, and over it the same outline as an open stroke that leaves the round end at the shoulder free");
 
   // Drawn small, a pixel is about 1/300 of the character.
   const scale = 300 / Math.max(box.maxX - box.minX, box.maxY - box.minY);

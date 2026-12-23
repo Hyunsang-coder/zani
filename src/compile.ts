@@ -600,13 +600,16 @@ class Compiler {
       // The last side of an edge has to bend as that of the shape over it does.
       const edge = part.edge !== undefined || part.id.endsWith(":edge");
       const across = contours.map((c) => (bones ? this.crossings(bones, (edge ? shut(c) : c).pts, shift, path) : []));
-      const refine = (c: Contour, n: number) => (bones ? subdivide(edge ? shut(c) : c, 4, (k) => across[n][k]) : c);
+      const spine = !!bones && !part.fill && contours.every((c) => this.spine(bones, c.pts, shift, part.stroke!.width, path));
+      // The two sides of an arm bend tighter than two bones do.
+      const pieces = !spine && bones?.some((b) => [...this.hoses.values()].some(({ joints }) => joints.includes(this.sources[b].id))) ? 8 : 4;
+      const refine = (c: Contour, n: number) => (bones ? subdivide(edge ? shut(c) : c, pieces, (k) => across[n][k]) : c);
       out.paths = contours.map((c, n) => place(refine(c, n)));
       out.morphs = part.morphs && Object.keys(part.morphs).map((name) => this.morph(i, name, contours!, path).map((c, n) => {
         const target = place(refine(c, n));
         return target.pts.map((v, k) => round(v - out.paths![n].pts[k]));
       }));
-      if (bones) out.skin = { bones, weights: this.weights(bones, out.paths, path, shares.flatMap(([id, share]) => joints(id).map(() => share))) };
+      if (bones) out.skin = { bones, weights: this.weights(bones, out.paths, path, shares.flatMap(([id, share]) => joints(id).map(() => share)), spine) };
       if (part.evenOdd) out.evenOdd = true;
     }
     if (part.fill) out.fill = this.paint(part.fill, i, [...path, "fill"]);
@@ -828,28 +831,46 @@ class Compiler {
     });
   }
 
-  private weights(bones: number[], contours: Contour[], path: Path, shares: number[]): number[][] {
+  /** Whether a line runs down the middle of its bones and is as wide as the limb itself. Its weights change too suddenly there for its handles to follow. */
+  private spine(bones: number[], pts: number[], [dx, dy]: Vec, width: number, path: Path): boolean {
     const segments = this.segments(bones, path);
+    return pts.every((_, k) => k % 6 || segments.some(([ax, ay, bx, by]) => {
+      const [x, y] = [pts[k] + dx - ax, pts[k + 1] + dy - ay];
+      const u = Math.min(1, Math.max(0, (x * (bx - ax) + y * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)));
+      return Math.hypot(x - u * (bx - ax), y - u * (by - ay)) < width / 2;
+    }));
+  }
+
+  private weights(bones: number[], contours: Contour[], path: Path, shares: number[], spine: boolean): number[][] {
+    const segments = this.segments(bones, path);
+    const at = (x: number, y: number): number[] => {
+      const near = segments.map(([ax, ay, bx, by]) => {
+        const length = (bx - ax) ** 2 + (by - ay) ** 2;
+        const u = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length));
+        const gap = (x - ax - u * (bx - ax)) ** 2 + (y - ay - u * (by - ay)) ** 2;
+        return 1 / (gap + 0.02 * length) ** 2;
+      });
+      const total = near.reduce((a, b) => a + b, 0);
+      if (!shares.length) return near.map((w) => w / total);
+      const holding = near.reduce((sum, w, b) => sum + (shares[b] === 1 ? w : 0), 0);
+      const left = near.reduce((sum, w, b) => sum + (w / total) * (1 - shares[b]), 0);
+      return near.map((w, b) => (w / total) * shares[b] + (shares[b] === 1 ? (left * w) / holding : 0));
+    };
     return contours.map(({ pts }) => {
+      const straight = this.crossings(bones, pts, [0, 0], path);
       const out: number[] = [];
       for (let k = 0; k < pts.length; k += 2) {
-        // Handles take their anchor's weights, so a smooth join stays smooth when it bends.
         const anchor = k + [0, -2, 2][(k / 2) % 3];
         const [x, y] = [pts[anchor], pts[anchor + 1]];
-        const near = segments.map(([ax, ay, bx, by]) => {
-          const length = (bx - ax) ** 2 + (by - ay) ** 2;
-          const u = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length));
-          const gap = (x - ax - u * (bx - ax)) ** 2 + (y - ay - u * (by - ay)) ** 2;
-          return 1 / (gap + 0.02 * length) ** 2;
-        });
-        const total = near.reduce((a, b) => a + b, 0);
-        if (!shares.length) {
-          out.push(...near.map((w) => round(w / total, 5)));
-          continue;
-        }
-        const holding = near.reduce((sum, w, b) => sum + (shares[b] === 1 ? w : 0), 0);
-        const left = near.reduce((sum, w, b) => sum + (w / total) * (1 - shares[b]), 0);
-        out.push(...near.map((w, b) => round((w / total) * shares[b] + (shares[b] === 1 ? (left * w) / holding : 0), 5)));
+        const [hx, hy] = [pts[k] - x, pts[k + 1] - y];
+        const long = Math.hypot(hx, hy);
+        const own = at(x, y);
+        // A handle takes what its anchor does and how that changes in its direction, so a smooth join stays smooth and the line between two bends evenly.
+        if (!spine && long > 1e-6 && !straight[Math.floor((k / 2 - 1) / 3)]) {
+          const step = Math.min(1, long / 4);
+          const [ahead, behind] = [1, -1].map((way) => at(x + (hx / long) * step * way, y + (hy / long) * step * way));
+          out.push(...own.map((w, b) => round(w + ((ahead[b] - behind[b]) / (2 * step)) * long, 5)));
+        } else out.push(...own.map((w) => round(w, 5)));
       }
       return out;
     });

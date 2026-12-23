@@ -45,7 +45,7 @@ root            pivot on the floor, between the feet
 
 You need `root`, `body` and `head`. The rest is optional, and missing links can be skipped: with no `hips` and `chest`, put `head` straight into `body`. The torso drawing itself can be a part with `"bones": ["hips", "chest"]`, so that it bends at the waist.
 
-**Shoulders and hips give.** `zani rig` lets the top of each arm stay with the chest by half, `"bones": {"chest": 0.5, "armL": 1, "armL:end": 1}`, so that it bends out of the shoulder instead of turning like a stick, and lets a skirt or a coat go along with the legs under it by a third, `{"hips": 1, "chest": 1, "legL:upper": 0.3, "legR:upper": 0.3}`. Without numbers a shape follows whichever bone is nearest. Change a number if a shoulder tears (more `chest`), a coat is dragged about (less `legL:upper`) or a leg comes out of a skirt that doesn't move (more). Legs too short for a knee, or in a skirt, hang on `thighL` instead: `thighL:upper`. `armL:1` to `armL:4` are the joints of an arm from the shoulder down, and `armL:end` is the wrist, which holds a sleeve on the hand when the arm stretches.
+**Shoulders and hips give.** An arm drawn over the body turns round its shoulder like a wheel, with `"bones": ["armL", "armL:end"]`. The top of one behind the body stays with the chest by half, `{"chest": 0.5, "armL": 1, "armL:end": 1}`, so that it bends out from under it. `zani rig` sees which it is. It also lets a skirt or a coat go along with the legs under it by a third, `{"hips": 1, "chest": 1, "legL:upper": 0.3, "legR:upper": 0.3}`. Without numbers a shape follows whichever bone is nearest. Change a number if a shoulder tears (more `chest`), a coat is dragged about (less `legL:upper`) or a leg comes out of a skirt that doesn't move (more). Legs too short for a knee, or in a skirt, hang on `thighL` instead: `thighL:upper`. `armL:1`, `armL:2` and so on are the joints of an arm from the shoulder down, and `armL:end` is the wrist, which holds a sleeve on the hand when the arm stretches.
 
 Effects are optional too, and start with `"opacity": 0`: `dustL/R` at the feet, `star1` to `star3`, `sweat1L/R` and `sweat2L/R`, and for pets `zee1` to `zee3`, `bubble`, `lick`.
 
@@ -121,7 +121,7 @@ A look you leave out falls back to the one at rest. `calm`, `happy`, `shocked` a
 
 - Move it with `armL.rotate` (the whole arm, from the shoulder), `armL.curl` (degrees it bends along its length) and `armL.stretch` (0.2 is 20% longer).
 - Whatever sits on it uses `{"along": "armL"}` as its shape, with `span` for the stretch it covers and `width` for a tube, or without `width` for a line. `ends` rounds each end (0 straight, 1 half circle), and `"open": true` leaves the outline open at the root so that no line cuts the shoulder.
-- A child of a hose, such as a hand, hangs on its end. To hang something further up, name the joint: `"parent": "armL:2"`. There are 4, counted from the root, or as many as `joints` says. A cuff, a bracelet or a sleeve is best bound to the arm instead, with `"bones": ["armL"]` or as a tube with `"ends": [0, 0]`: its straight edges stay straight, and it goes along when the arm gets longer.
+- A child of a hose, such as a hand, hangs on its end. To hang something further up, name the joint: `"parent": "armL:2"`. There are 4, counted from the root, or as many as `joints` says: `zani rig` gives arms and tails 8, so that an elbow bends round. A cuff, a bracelet or a sleeve is best bound to the arm instead, with `"bones": ["armL"]` or as a tube with `"ends": [0, 0]`: its straight edges stay straight, and it goes along when the arm gets longer.
 - `soft` and `bend` in `hose` gather the curl into an elbow: `"soft": 0.4, "bend": 0.5`.
 - With `twin`, a positive value does the mirrored thing on the other side only if you write `arm*`. `armR.rotate` alone is plain degrees, clockwise.
 
@@ -214,7 +214,7 @@ The joints depend on the drawing. A short, thick leg has none: it swings from th
 ## What makes it good
 
 - **Room to move.** A jump needs about half the character's height above its head. `zani art` says how to change the `viewBox` before importing.
-- **Arms go behind the body** in a front view: earlier in the list than the torso. Then no shoulder line crosses the chest when they move. Only an arm that crosses the body, to clap or hold something, belongs in front.
+- **Arms go over the body** in a front view, between the torso and the head, with [no line across the shoulder](art.md#the-shoulder).
 - **Raised arms disappear behind a big head.** Borrowed moves allow for how far your arms stand out and how wide the head is. In moves of your own, or if a hand hides all the same, lower the arm's `rotate` and `curl`, and add some `stretch`.
 - **Head and body share one point of view.** A front view shows expressions best. For walking across the screen, draw it [from the side](#from-the-side).
 - **Simple drawings move better.** Fewer parts, big head, clear outline. Leave out folds and props that tie the arms down.

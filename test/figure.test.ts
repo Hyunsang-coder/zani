@@ -314,6 +314,21 @@ test("verbs for an app's own graphics", () => {
   assert.equal(keys({ beats: [{ do: "pop", for: 0.3 }] }, "body.opacity", unseen)!.at(-1)![1], 1, "what starts hidden pops into view");
 });
 
+test("the sides of a bent arm curve one way, without waves or corners", () => {
+  for (const part of [{ shape: "M35 100L35 280", stroke: { color: "#000000", width: 4 } }, { shape: "M65 100L65 280", stroke: { color: "#000000", width: 4 } }, { shape: "M50 100L50 280", stroke: { color: "#000000", width: 34 } }]) {
+    const player = new Player(solo(make({
+      parts: [...figure().parts!, { id: "arm", hose: { path: "M50 100L50 280", joints: 8, soft: 0.3 } }, { id: "side", bones: ["arm"], ...part }],
+      motions: { bend: { tracks: { "arm.curl": [[0, 80]] } } }, layers: undefined,
+    }), 0));
+    const [pts] = player.outline(player.doc.parts.findIndex((p) => p.id === "side"));
+    const line = flatten(pts).reduce<number[][]>((out, _, k, all) => (k % 2 ? out : [...out, [all[k], all[k + 1]]]), []);
+    const ways = line.slice(1).map(([x, y], k) => Math.atan2(y - line[k][1], x - line[k][0]));
+    const turns = ways.slice(1).map((way, k) => Math.round((Math.atan2(Math.sin(way - ways[k]), Math.cos(way - ways[k])) * 180) / Math.PI));
+    const main = Math.sign(turns.reduce((a, b) => a + b, 0));
+    assert.ok(turns.every((t) => t * main >= -3 && t * main <= 20), `${part.shape} turns by ${turns}`);
+  }
+});
+
 test("a hem straight across an arm stays straight while the arm stretches", () => {
   const doc = make({
     parts: [...figure().parts!, { id: "cuff", parent: "body", bones: ["armL"], shape: "M62 100H78V112H62Z", fill: "#ffffff" }, { id: "band", shape: { along: "armL", span: [0.6, 0.8], width: 14, ends: [0, 0] }, fill: "#ffffff" }],
