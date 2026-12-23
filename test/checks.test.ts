@@ -25,6 +25,12 @@ test("leaving the canvas", () => {
   assert.match(moving({ beats: [{ do: "jump", height: 150 }] }), /"body" goes \d+ units past the top edge/);
 });
 
+test("scenery that starts over may leave the canvas", () => {
+  const hills = (motion: SourceMotion) => moving(motion, { rig: {}, parts: [{ id: "hill#", repeat: { times: 2, by: [200, 0] }, shape: { rect: [0, 150, 200.5, 50] }, fill: "#00aa00" }] });
+  assert.equal(hills({ loop: true, beats: [{ do: "drift", part: "hill#", distance: 200, angle: 180, for: 8 }] }), "");
+  assert.match(hills({ beats: [{ pose: { "hill1.x": -190 }, for: 4 }] }), /"hill1" goes 190 units past the left edge/);
+});
+
 test("a loop that doesn't close", () => {
   assert.match(moving({ loop: true, tracks: { "body.rotate": [[0, 0], [0.3, 20]] } }), /doesn't loop cleanly/);
   const faded = { "body.opacity": [[0, 0], [0.1, 1], [0.2, 1], [0.3, 0]] } satisfies SourceMotion["tracks"];
@@ -36,6 +42,8 @@ test("sliding and sinking feet", () => {
   assert.match(moving({ beats: [{ pose: { "foot.x": 30 } }] }, extra), /"foot" slides 30 units/);
   assert.match(moving({ beats: [{ pose: { "foot.y": 8 } }] }, extra), /"foot" sinks 8 units/);
   assert.equal(moving({ beats: [{ pose: { "foot.x": 30, "foot.y": -12 } }] }, extra), "");
+  const toe: Partial<Source> = { rig: { feet: ["foot"] }, parts: [{ id: "foot", pivot: [92, 178], shape: { rect: [90, 170, 20, 10] }, fill: "#000000" }] };
+  assert.equal(moving({ beats: [{ pose: { "foot.rotate": -2, "foot.x": 2 } }] }, toe), "", "it hardly shows how far the toes go as a heel comes up");
 });
 
 test("a foot is measured by its sole, and the ground of a walk in place moves with it", () => {

@@ -26,7 +26,7 @@ export function checkMotion(doc: Doc, rig: Rig = {}, slows: Slows = new Map()): 
   doc.motions.forEach((motion, m) => {
     const report = (message: string) => problems.push({ level: "warning", path: ["motions", motion.id], message });
     const run = watch(new Player(solo(doc, m)), motion.duration);
-    offCanvas(doc, run, report);
+    offCanvas(doc, motion, run, report);
     jumps(doc, run, report);
     stretches(doc, run, report);
     gaps(doc, run, report);
@@ -145,7 +145,11 @@ function fastest(run: Watched, part: number, seen = false): { speed: number; tim
 type Report = (message: string) => void;
 const at = (t: number) => `${t.toFixed(2)}s`;
 
-function offCanvas(doc: Doc, run: Watched, report: Report) {
+/** What a key moves that holds and then switches. It is how a wave starts over, and how a cloud gets back to the other side. */
+const startOver = (doc: Doc, motions: Doc["motions"]) =>
+  new Set(motions.flatMap((m) => m.tracks.filter(({ slot, keys }) => doc.slots[slot].prop <= 1 && keys.some((k, n) => n && k.e?.length === 0 && k.v !== keys[n - 1].v)).map(({ slot }) => doc.slots[slot].part)));
+
+function offCanvas(doc: Doc, motion: Doc["motions"][number], run: Watched, report: Report) {
   const [w, h] = doc.size;
   const worst = new Map<string, { by: number; part: string; time: number; text: boolean }>();
   const past = (outline: number[][]) => {
@@ -160,9 +164,10 @@ function offCanvas(doc: Doc, run: Watched, report: Report) {
     const { left, top, right, bottom } = past(parts[i]);
     return Math.min(left, right) < -w || Math.min(top, bottom) < -h;
   }));
+  const passing = [...startOver(doc, motion.loop ? [motion] : [])];
   run.outlines.forEach((parts, f) =>
     parts.forEach((outline, i) => {
-      if (!outline.length || doc.parts[i].clip || gone[i]) return;
+      if (!outline.length || doc.parts[i].clip || gone[i] || passing.some((p) => p === i || isUnder(doc, i, p))) return;
       for (const [side, by] of Object.entries(past(outline)) as [keyof NonNullable<(typeof drawn)[number]>, number][])
         if (by > 1 && !((drawn[i]?.[side] ?? 0) > 1) && by > (worst.get(side)?.by ?? 0)) worst.set(side, { by, part: doc.parts[i].id, time: run.times[f], text: !!doc.parts[i].text });
     }),
@@ -189,8 +194,8 @@ function jumps(doc: Doc, run: Watched, report: Report) {
     const [a, b] = [run.world[f - 1], run.world[f]];
     return Math.hypot(b[o + 4] - a[o + 4], b[o + 5] - a[o + 5]) + 40 * Math.hypot(b[o] - a[o], b[o + 1] - a[o + 1]);
   };
-  // A key that holds and then switches says so. It is how a wave starts over, and how a cloud gets back to the other side.
-  const seen = new Set(doc.motions.flatMap((m) => m.tracks.filter(({ slot, keys }) => doc.slots[slot].prop <= 1 && keys.some((k, n) => n && k.e?.length === 0 && k.v !== keys[n - 1].v)).map(({ slot }) => doc.slots[slot].part)));
+  // A key that switches says that this is meant.
+  const seen = startOver(doc, doc.motions);
   for (let f = 2; f < run.world.length - 1; f++) {
     for (const i of doc.order) {
       if (seen.has(i) || [...seen].some((s) => isUnder(doc, i, s))) continue;
@@ -225,7 +230,7 @@ function slides(doc: Doc, m: number, run: Watched, planted: number[], slowing: R
     const lowest = (world: Float64Array) => sole.reduce((low, p) => (point(world, p)[1] > point(world, low)[1] ? p : low));
     const ground = point(rest.world, lowest(rest.world))[1];
     let sunk = 0;
-    const slips: { time: number; by: number }[] = [];
+    const slips: { time: number; by: number; turning: boolean }[] = [];
     for (let f = 1; f < run.world.length; f++) {
       const low = lowest(run.world[f]);
       const [x, y] = point(run.world[f], low);
@@ -233,7 +238,7 @@ function slides(doc: Doc, m: number, run: Watched, planted: number[], slowing: R
       const whole = run.world[f][i * 6 + 5] - rest.world[i * 6 + 5];
       sunk = Math.max(sunk, y - ground > Math.max(...doc.size) * 0.012 ? y - ground : whole);
       const [px, py] = point(run.world[f - 1], low);
-      if (Math.abs(y - ground) < 1 && Math.abs(py - ground) < 1) slips.push({ time: run.times[f - 1], by: x - px });
+      if (Math.abs(y - ground) < 1 && Math.abs(py - ground) < 1) slips.push({ time: run.times[f - 1], by: x - px, turning: Math.abs(run.world[f][i * 6 + 1] - run.world[f - 1][i * 6 + 1]) > 1e-4 });
     }
     return { id: doc.parts[i].id, sunk, slips };
   });
@@ -248,7 +253,9 @@ function slides(doc: Doc, m: number, run: Watched, planted: number[], slowing: R
   for (const { id, sunk, slips } of feet) {
     const off = slips.filter(({ time, by }) => Math.abs(by - pacing(time)) > Math.max(0.2, Math.abs(pacing(time)) * 0.2));
     const slide = off.reduce((sum, { time, by }) => sum + Math.abs(by - pacing(time)), 0);
-    if (slide > Math.max(3, Math.max(...doc.size) * 0.004, distance * 0.06)) report(`"${id}" slides ${Math.round(slide)} units along the ground from ${at(off[0].time)}. Lift it to move it, or keep it still`);
+    // Nor does it show how far the toes go while the heel comes up, which depends on how high the ankle is.
+    const least = Math.max(...doc.size) * (off.every(({ turning }) => turning) ? 0.012 : 0.004);
+    if (slide > Math.max(3, least, distance * 0.06)) report(`"${id}" slides ${Math.round(slide)} units along the ground from ${at(off[0].time)}. Lift it to move it, or keep it still`);
     if (sunk > 2) report(`"${id}" sinks ${Math.round(sunk)} units below the ground`);
   }
   if (walks) hint(`walks in its place. The ground should go ${speed < 0 ? "left" : "right"} by ${distance} units every ${duration}s, or the whole picture the other way`);
