@@ -60,6 +60,21 @@ test("a reaction that yanks the character out of the air", () => {
   assert.equal(hopping(0.3), "");
 });
 
+test("what happens while a part is out of sight is not a yank", () => {
+  const card = (hidden: number) => found({
+    format: 1, name: "Card", size: [320, 434], parts: [{ id: "card", shape: { rect: [16, 26, 288, 378, 28] }, fill: "#ffffff" }],
+    inputs: { show: "trigger", hide: "trigger" },
+    motions: {
+      away: { tracks: { "card.opacity": [[0, hidden]], "card.y": [[0, 22]] } },
+      in: { tracks: { "card.opacity": [[0, hidden], [0.16, 1, "out"]], "card.y": [[0, 22], [0.36, 0, "out"]] } },
+      out: { tracks: { "card.opacity": [[0, hidden]], "card.y": [[0, 12]] }, duration: 0.31 },
+    },
+    layers: { card: { start: "away", on: { show: "in" }, states: { away: { motion: "away", fade: 0 }, in: { motion: "in", fade: 0.12, on: { hide: "out" } }, out: { motion: "out", fade: 0.24, then: "away" } } } },
+  });
+  assert.equal(card(0), "");
+  assert.match(card(1), /"card" is yanked back/);
+});
+
 test("a leap out of nowhere is a hint, and a crouch answers it", () => {
   const rig = { root: "root", body: "body" };
   const leap = { do: "jump", height: 40 };

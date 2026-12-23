@@ -23,10 +23,12 @@ const HELP = `zani: character animation that agents can write, see and fix
   zani film <file> [options] [-o film.png]      Draw frames of the motion into one image
       --motion <name>        Play one motion alone. Default: the live state machine
       --play "0.3:poke,1:lookX=0.8"   Fire triggers and set inputs at given times. "0.3:@60/40" taps that point
+      --inputs "stars=3,title=Well done, Mia"   What the app opens it with: nothing plays to get there
       --from, --to <seconds>    Default: the whole motion, or 2 seconds
       --frames <n>           Default 12
       --trail <part,part>    Dot the path of these parts. Spacing shows speed
       --width <px>           Width of one frame. Default 240
+      --back <#rrggbb>       What to draw it on, such as the color of a dark screen. Default: white
       --reduced              Show what people who ask for reduced motion get
       --rest                 Show the drawing at rest, without any motion
   zani preview <file> [--port 4810]             Open a page to play, tweak and comment
@@ -45,7 +47,7 @@ process.on("uncaughtException", (error: NodeJS.ErrnoException) => {
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    out: { type: "string", short: "o" }, json: { type: "boolean" }, motion: { type: "string" }, play: { type: "string" },
+    out: { type: "string", short: "o" }, json: { type: "boolean" }, motion: { type: "string" }, play: { type: "string" }, inputs: { type: "string" }, back: { type: "string" },
     from: { type: "string" }, to: { type: "string" }, frames: { type: "string" }, trail: { type: "string" },
     width: { type: "string" }, port: { type: "string" }, done: { type: "string" }, for: { type: "string" }, reduced: { type: "boolean" }, rest: { type: "boolean" }, fit: { type: "string" }, help: { type: "boolean", short: "h" },
   },
@@ -174,22 +176,34 @@ if (values.help || !command) {
   if (motion >= 0 && values.play) fail("--motion plays one motion alone, so --play has nothing to act on. Use one or the other");
   const trail = values.trail?.split(",") ?? [];
   for (const id of trail) if (!doc.parts.some((p) => p.id === id)) fail(`No part called "${id}"`);
-  const events = (values.play?.split(",") ?? []).map((item): FilmOptions["events"][number] => {
+  const known = (name: string) => doc.inputs.find((i) => i.id === name) ?? fail(`No input called "${name}". It has: ${doc.inputs.map((i) => i.id).join(", ")}`);
+  const valueOf = ({ id, type }: { id: string; type: string }, text: string) => {
+    if (type === "text") return text;
+    const value = text === "true" ? 1 : text === "false" ? 0 : text.trim() === "" ? NaN : Number(text);
+    return Number.isFinite(value) ? value : fail(`"${id}" is a ${type}, and "${text}" is not`);
+  };
+  // Words can have commas in them, so only one with the next entry after it separates.
+  const inputs = Object.fromEntries((values.inputs?.split(/,(?=\s*[\w-]+=)/) ?? []).map((item) => {
+    const [, name, text] = /^\s*([\w-]+)=(.*)$/s.exec(item) ?? fail(`Can't read "${item}" in --inputs. Use input=value`);
+    const input = known(name);
+    return [name, input.type === "trigger" ? fail(`"${name}" is a trigger. Fire it with --play "0.3:${name}"`) : valueOf(input, text)];
+  }));
+  if (values.back !== undefined && !/^#[\da-f]{6}$/i.test(values.back)) fail('--back must be a color such as "#1d2433"');
+  const events = (values.play?.split(/,(?=\s*[\d.]+:)/) ?? []).map((item): FilmOptions["events"][number] => {
     const tap = /^([\d.]+):@([\d.]+)\/([\d.]+)$/.exec(item.trim());
     if (tap) return [Number(tap[1]), [Number(tap[2]), Number(tap[3])]];
-    const match = /^([\d.]+):([\w-]+)(?:=(.+))?$/.exec(item.trim());
+    const match = /^([\d.]+):([\w-]+)(?:=(.*))?$/s.exec(item.trimStart());
     if (!match) return fail(`Can't read "${item}" in --play. Use time:trigger, time:input=value or time:@x/y for a tap`);
-    const input = doc.inputs.find((i) => i.id === match[2]);
-    if (!input) return fail(`No input called "${match[2]}". It has: ${doc.inputs.map((i) => i.id).join(", ")}`);
+    const input = known(match[2]);
     if ((input.type === "trigger") !== (match[3] === undefined)) return fail(`"${input.id}" is a ${input.type}, so write ${input.type === "trigger" ? `time:${input.id}` : `time:${input.id}=value`}`);
-    return match[3] === undefined ? [Number(match[1]), input.id] : [Number(match[1]), input.id, input.type === "text" ? match[3] : Number(match[3] === "true" ? 1 : match[3] === "false" ? 0 : match[3])];
+    return match[3] === undefined ? [Number(match[1]), input.id] : [Number(match[1]), input.id, valueOf(input, match[3])];
   });
   const from = number("from", 0);
   const out = values.out ?? "film.png";
   const still = values.rest ? { ...doc, layers: [], drives: [] } : doc;
   const image = film(motion >= 0 ? solo(doc, motion) : still, {
     from, to: number("to", motion >= 0 ? doc.motions[motion].duration : from + 2), frames: Math.max(1, Math.round(number("frames", values.rest ? 1 : 12))),
-    events: events.sort((a, b) => a[0] - b[0]), trail, width: number("width", 240), reduced: values.reduced,
+    events: events.sort((a, b) => a[0] - b[0]), trail, width: number("width", 240), reduced: values.reduced, inputs, back: values.back,
     opening: motion < 0 ? [] : doc.motions[motion].events?.filter((e) => e.t === 0).map((e) => `sends ${e.name} at 0.00s`),
   });
   writeFileSync(out, image);

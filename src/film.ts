@@ -14,6 +14,10 @@ export interface FilmOptions {
   trail: string[];
   /** Width of one frame in pixels. */
   width: number;
+  /** What the app gives it to open with. */
+  inputs?: Record<string, number | string>;
+  /** What to draw it on. Default: white. */
+  back?: string;
   /** Shows what people who ask for reduced motion get. */
   reduced?: boolean;
   /** What to say on the first frame. */
@@ -26,7 +30,7 @@ const TRAILS = ["#e0245e", "#1a6dff", "#0b8f57", "#b35c00"];
 /** Renders evenly spaced frames into one labelled sheet, so that motion can be judged from a single image. */
 export function film(doc: Doc, options: FilmOptions): Buffer {
   const { from, to, frames, trail, width } = options;
-  const player = new Player(doc);
+  const player = new Player(doc, options.inputs);
   player.reduced = options.reduced ?? false;
   const events = [...options.events];
   // Named on the first frame after they were sent.
@@ -87,6 +91,10 @@ export function film(doc: Doc, options: FilmOptions): Buffer {
       sent = [];
     }
     ctx.translate(x, y + head);
+    if (options.back) {
+      ctx.fillStyle = options.back;
+      ctx.fillRect(0, 0, cellW, cellH - head);
+    }
     ctx.scale(scale, scale);
     draw(ctx, player);
     dots.forEach((path, t) => {

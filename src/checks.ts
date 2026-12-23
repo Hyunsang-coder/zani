@@ -62,7 +62,7 @@ export function checkMotion(doc: Doc, rig: Rig = {}): Problem[] {
         const run = watch(new Player(doc), 1.8, [[0.3, first], [0.3 + wait, trigger]]);
         if (problems.length === before) jumps(doc, run, report(when));
         for (const i of doc.order) {
-          const { speed, time } = fastest(run, i);
+          const { speed, time } = fastest(run, i, true);
           const own = apart[i] ? fastest(firsts.get(first)!, i).speed : 0;
           const ratio = speed / Math.max(usual[i] + own, Math.max(...doc.size) * 0.01);
           if (ratio > worst.ratio * 1.01) worst = { ratio, part: i, time, when };
@@ -82,6 +82,8 @@ interface Watched {
   stretch: number[][];
   /** [frame][part] = whether the part itself is drawn. */
   shown: boolean[][];
+  /** [frame][part] = whether it or anything in it is drawn. */
+  seen: boolean[][];
   /** [frame][part] = outline, for visible parts. Slow to work out, so only for a motion on its own. */
   outlines: number[][][][];
 }
@@ -89,7 +91,7 @@ interface Watched {
 export type Event = [time: number, trigger: string, value?: number | string];
 
 function watch(player: Player, seconds: number, events: Event[] = []): Watched {
-  const run: Watched = { times: [], world: [], stretch: [], shown: [], outlines: [] };
+  const run: Watched = { times: [], world: [], stretch: [], shown: [], seen: [], outlines: [] };
   const queue = [...events];
   const count = Math.round(seconds / FRAME);
   for (let f = 0; f <= count; f++) {
@@ -99,6 +101,9 @@ function watch(player: Player, seconds: number, events: Event[] = []): Watched {
     run.stretch.push([...player.stretch]);
     const shown = player.doc.parts.map((_, i) => isShown(player, i));
     run.shown.push(shown);
+    const seen = [...shown];
+    for (const i of player.doc.order.toReversed()) if (seen[i] && player.doc.parts[i].parent >= 0) seen[player.doc.parts[i].parent] = true;
+    run.seen.push(seen);
     if (!events.length) run.outlines.push(shown.map((s, i) => (s ? outlineOf(player, i) : [])));
     while (queue.length && queue[0][0] <= time + 1e-9) player.fire(queue.shift()![1]);
     for (let k = 0; k < STEP; k++) player.step();
@@ -122,9 +127,11 @@ function isShown(player: Player, i: number): boolean {
   });
 }
 
-function fastest(run: Watched, part: number): { speed: number; time: number } {
+/** With `seen`, leaves out what happens while nobody can see it. */
+function fastest(run: Watched, part: number, seen = false): { speed: number; time: number } {
   let best = { speed: 0, time: 0 };
   for (let f = 1; f < run.world.length; f++) {
+    if (seen && (!run.seen[f - 1][part] || !run.seen[f][part])) continue;
     const [a, b] = [run.world[f - 1], run.world[f]];
     const speed = Math.hypot(b[part * 6 + 4] - a[part * 6 + 4], b[part * 6 + 5] - a[part * 6 + 5]);
     if (speed > best.speed) best = { speed, time: run.times[f] };
@@ -166,14 +173,13 @@ function jumps(doc: Doc, run: Watched, report: Report) {
     const [a, b] = [run.world[f - 1], run.world[f]];
     return Math.hypot(b[o + 4] - a[o + 4], b[o + 5] - a[o + 5]) + 40 * Math.hypot(b[o] - a[o], b[o + 1] - a[o + 1]);
   };
-  const visible = (f: number, i: number) => run.shown[f].some((shown, k) => shown && (k === i || isUnder(doc, k, i)));
   const seen = new Set<number>();
   for (let f = 2; f < run.world.length - 1; f++) {
     for (const i of doc.order) {
       if (seen.has(i)) continue;
       const step = moved(f, i * 6);
       if (step < limit || moved(f - 1, i * 6) > step / 4 || moved(f + 1, i * 6) > step / 4) continue;
-      if (!visible(f - 1, i) || !visible(f, i)) continue;
+      if (!run.seen[f - 1][i] || !run.seen[f][i]) continue;
       // A child carried by a jumping parent is not a second problem.
       if (![...seen].some((s) => isUnder(doc, i, s))) report(`"${doc.parts[i].id}" jumps in a single frame at ${at(run.times[f])}. Give it time to get there, or add an ease`);
       seen.add(i);
