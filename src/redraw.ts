@@ -60,10 +60,22 @@ export function redraw(text: string, source: Source, drawing: SourcePart[]): { t
   const drawn = new Set(drawing.map((p) => p.id));
   const missing = source.parts.filter((p) => typeof p.shape === "string" && !drawn.has(p.id)).map((p) => p.id);
   notes.push(changed.length ? `redrawn: ${changed.join(", ")}` : "no part looks different");
-  if (added.length) notes.push(`new: ${added.join(", ")}. Set their parents and pivots`);
+  if (added.length) notes.push(`new: ${added.join(", ")}. Give each what the pieces beside it have: a parent, a pivot, bones`);
+  // Pieces that are out of order are those that aren't in the longest row that kept its order.
+  const order = drawing.filter((p) => p.shape && old.has(p.id)).map((p) => p.id);
+  const row = ascending(order.map((id) => place.get(id)!));
+  const moved = order.filter((id) => !row.has(place.get(id)!));
+  if (moved.length) notes.push(`drawn further back or front than in the file, which keeps its own order: ${moved.join(", ")}. Move their lines if you want the same`);
   if (bent.length) notes.push(`left as they are, because the file draws them its own way: ${bent.join(", ")}`);
   if (missing.length) notes.push(`not in the drawing: ${missing.join(", ")}. Delete those that are gone, and give those that only changed their name the old one in the SVG`);
   return { text, notes };
+}
+
+/** The most numbers of a list that can be kept, in the order they are in, so that they only go up. */
+function ascending(list: number[]): Set<number> {
+  const rows: number[][] = [];
+  for (const [i, v] of list.entries()) rows.push([...list.slice(0, i).reduce<number[]>((best, w, k) => (w < v && rows[k].length > best.length ? rows[k] : best), []), v]);
+  return new Set(rows.reduce((a, b) => (b.length > a.length ? b : a), []));
 }
 
 const far = ([ax, ay]: Vec, [bx, by]: Vec) => Math.hypot(ax - bx, ay - by);

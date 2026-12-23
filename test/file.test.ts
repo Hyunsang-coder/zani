@@ -90,6 +90,8 @@ test("a new version of the drawing goes into a file that is rigged already", () 
   assert.deepEqual([source!.parts[0].pivot, source!.parts[1].fill, source!.parts[2].parent], [[30, 60], "#aa0000", "cup"]);
   assert.ok(text.includes("// Turns at the foot.") && source!.motions!.tip);
   assert.match(notes.join("\n"), /redrawn: bowl\nnew: tea\..*\nnot in the drawing: old\./);
+  const turned = redraw(text, source!, importSvg(second.replace(/(<path id="tea".*?\/>)(<path id="rim".*?\/>)/, "$2$1"), "art").parts);
+  assert.match(turned.notes.join("\n"), /keeps its own order: (tea|rim)\. Move/);
   const again = redraw(text, source!, importSvg(second, "art").parts);
   assert.equal(again.text, text);
 });

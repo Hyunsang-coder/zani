@@ -14,7 +14,7 @@ export const fromSides = (text: string) => text.replace(/\b(arm|hand|leg|foot|th
 const renamed = <T extends { parts: { id: string }[] }>(all: T): T => ({ ...all, parts: all.parts.map((p) => ({ ...p, id: toSides(p.id) })) });
 
 /** Names that drawing tools make up. */
-const UNNAMED = /^(path|g|group|rect|rectangle|circle|ellipse|line|polygon|polyline|vector|layer|frame|union|subtract|intersect|exclude|clip-path-group|compound-path)[-_\d]*$/i;
+const UNNAMED = /^(path|g|group|rect|rectangle|circle|ellipse|line(?!\d\d?$)|polygon|polyline|vector|layer|frame|union|subtract|intersect|exclude|clip-path-group|compound-path)[-_\d]*$/i;
 
 /** What a character should be cut into, and what it can't do otherwise. */
 const PIECES: { names: string[]; lost: string; only?: Kind }[] = [
