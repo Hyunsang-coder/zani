@@ -176,12 +176,12 @@ function arc(
   });
 }
 
-/** Splits every segment into `n` so that skinned paths have enough points to bend smoothly. */
-export function subdivide(contour: Contour, n: number): Contour {
+/** Splits every segment into `n` so that skinned paths have enough points to bend smoothly, except those that are to stay `whole`. */
+export function subdivide(contour: Contour, n: number, whole = (_segment: number) => false): Contour {
   const out = contour.pts.slice(0, 2);
   for (let i = 0; i + 7 < contour.pts.length; i += 6) {
     let rest = contour.pts.slice(i, i + 8);
-    for (let k = n; k > 1; k--) {
+    for (let k = whole(i / 6) ? 1 : n; k > 1; k--) {
       const [head, tail] = split(rest, 1 / k);
       out.push(...head.slice(2));
       rest = tail;

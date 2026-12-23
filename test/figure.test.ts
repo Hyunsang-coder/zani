@@ -5,6 +5,7 @@ import { compile } from "../src/compile.ts";
 import type { Doc } from "../src/doc.ts";
 import { library } from "../src/file.ts";
 import { fit } from "../src/moves.ts";
+import { flatten } from "../src/path.ts";
 import { Player, solo } from "../src/player.ts";
 import type { Source, SourceMotion } from "../src/source.ts";
 import { figure, moves } from "./helpers.ts";
@@ -311,4 +312,20 @@ test("verbs for an app's own graphics", () => {
   assert.deepEqual(keys({ beats: [{ do: "pop" }, { do: "vanish" }] }, "body.opacity", ui)!.at(-1), [0.58, -1]);
   const unseen: Partial<Source> = { ...ui, parts: ui.parts!.map((p) => ({ ...p, opacity: 0 })) };
   assert.equal(keys({ beats: [{ do: "pop", for: 0.3 }] }, "body.opacity", unseen)!.at(-1)![1], 1, "what starts hidden pops into view");
+});
+
+test("a hem straight across an arm stays straight while the arm stretches", () => {
+  const doc = make({
+    parts: [...figure().parts!, { id: "cuff", parent: "body", bones: ["armL"], shape: "M62 100H78V112H62Z", fill: "#ffffff" }, { id: "band", shape: { along: "armL", span: [0.6, 0.8], width: 14, ends: [0, 0] }, fill: "#ffffff" }],
+    motions: { m: { tracks: { "armL.stretch": [[0, 0.8]] } } }, layers: undefined,
+  });
+  const player = new Player(solo(doc, 0));
+  for (const id of ["cuff", "band"]) {
+    const pts = flatten(player.outline(doc.parts.findIndex((p) => p.id === id))[0]);
+    const ys = pts.filter((_, k) => k % 2);
+    for (const hem of [Math.min(...ys), Math.max(...ys)]) {
+      const xs = pts.filter((_, k) => k % 2 === 0 && Math.abs(pts[k + 1] - hem) < 0.01);
+      assert.ok(Math.max(...xs) - Math.min(...xs) > 13, `a hem of ${id} is level for only ${Math.max(...xs) - Math.min(...xs)}`);
+    }
+  }
 });

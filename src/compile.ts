@@ -587,10 +587,11 @@ class Compiler {
       const place = (c: Contour) => ({ closed: c.closed, pts: c.pts.map((v, k) => round(v - origin[k % 2])) });
       // The last side of an edge has to bend as that of the shape over it does.
       const edge = part.edge !== undefined || part.id.endsWith(":edge");
-      const refine = (c: Contour) => (bones ? subdivide(edge ? shut(c) : c, 4) : c);
-      out.paths = contours.map((c) => place(refine(c)));
+      const across = contours.map((c) => (bones ? this.crossings(bones, (edge ? shut(c) : c).pts, shift, path) : []));
+      const refine = (c: Contour, n: number) => (bones ? subdivide(edge ? shut(c) : c, 4, (k) => across[n][k]) : c);
+      out.paths = contours.map((c, n) => place(refine(c, n)));
       out.morphs = part.morphs && Object.keys(part.morphs).map((name) => this.morph(i, name, contours!, path).map((c, n) => {
-        const target = place(refine(c));
+        const target = place(refine(c, n));
         return target.pts.map((v, k) => round(v - out.paths![n].pts[k]));
       }));
       if (bones) out.skin = { bones, weights: this.weights(bones, out.paths, path, shares.flatMap(([id, share]) => joints(id).map(() => share))) };
@@ -770,8 +771,8 @@ class Compiler {
   }
 
   /** Each point follows the bones nearest to it, blending smoothly around the joints. What a bone with a share below 1 leaves goes to those with 1. */
-  private weights(bones: number[], contours: Contour[], path: Path, shares: number[]): number[][] {
-    const segments = bones.map((bone) => {
+  private segments(bones: number[], path: Path): number[][] {
+    return bones.map((bone) => {
       const child = bones.find((b) => this.sources[b].parent === this.sources[bone].id);
       // The tips of a limb's bones are worked out from places that have already moved.
       const shift = /:(upper|lower)$/.test(this.sources[bone].id) ? [0, 0] : this.shifts[bone];
@@ -780,6 +781,30 @@ class Compiler {
       if (!end) this.stop([...path, "bones"], `bone "${this.sources[bone].id}" needs a "tip": where the bone ends`);
       return [...this.pivots[bone], ...end];
     });
+  }
+
+  /** Which sides of a shape run straight across a hose, as the hem of a sleeve does. The middle of one follows other joints than its corners do, and would bulge if it could. */
+  private crossings(bones: number[], pts: number[], [dx, dy]: Vec, path: Path): boolean[] {
+    const hoses = new Set([...this.hoses.values()].flatMap(({ joints, end }) => [...joints, end]));
+    const segments = this.segments(bones, path);
+    return Array.from({ length: (pts.length - 2) / 6 }, (_, n) => {
+      const [ax, ay, px, py, qx, qy, bx, by] = pts.slice(n * 6, n * 6 + 8);
+      const [sx, sy] = [bx - ax, by - ay];
+      const long = Math.hypot(sx, sy);
+      if (long < 1e-6 || [[px, py], [qx, qy]].some(([x, y]) => Math.abs((x - ax) * sy - (y - ay) * sx) > long * long * 0.15)) return false;
+      const [x, y] = [(ax + bx) / 2 + dx, (ay + by) / 2 + dy];
+      const gaps = segments.map(([ax, ay, bx, by]) => {
+        const u = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)));
+        return Math.hypot(x - ax - u * (bx - ax), y - ay - u * (by - ay));
+      });
+      const near = gaps.indexOf(Math.min(...gaps));
+      const [cx, cy] = [segments[near][2] - segments[near][0], segments[near][3] - segments[near][1]];
+      return hoses.has(this.sources[bones[near]].id) && Math.abs(sx * cx + sy * cy) < long * Math.hypot(cx, cy) * 0.35;
+    });
+  }
+
+  private weights(bones: number[], contours: Contour[], path: Path, shares: number[]): number[][] {
+    const segments = this.segments(bones, path);
     return contours.map(({ pts }) => {
       const out: number[] = [];
       for (let k = 0; k < pts.length; k += 2) {
