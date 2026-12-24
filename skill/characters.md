@@ -185,7 +185,7 @@ When `walking` or `running` turns `true`, it goes through `start` or `dash`: one
 
 ## Sitting, facing you
 
-A cat or a dog that sits looks at you like a mascot on two legs, but its arms are its front legs. `zani rig art.svg --for pet` takes `torso`, `tail`, `footL` `footR` (the hind paws), `armL` `armR` with `handL` `handR` (the front ones) and `head`, and gives it `"use": ["pet"]`. The front legs come before `head` in the order: lying down, it tucks them in under its chin.
+A cat or a dog that sits looks at you like a mascot on two legs, but its arms are its front legs. `zani rig art.svg --for pet` takes `torso`, `tail`, `footL` `footR` (the hind paws), `armL` `armR` with `handL` `handR` (the front ones) and `head`, and gives it `"use": ["pet"]`. The front legs come before `head` in the order: lying down, it tucks them in under its chin. Only the open paw, `palmL`, shows in front of the head, beside the cheek; `zani rig` sees to that. Front legs bend in one long curve (`"soft": 1`): short, thick legs with an elbow look like the arms of a person. In a motion of your own, lift them with `rotate`, and keep `curl` small.
 
 | Input | What it does | Good for |
 |---|---|---|

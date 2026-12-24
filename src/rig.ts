@@ -182,7 +182,7 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
       line.splice(0, 1, [x + (ax - x) * 0.05 - (ay - y) * out, y + (ay - y) * 0.05 + (ax - x) * out]);
     }
     own.set(id, {
-      parent, hose: { path: curve(line, round), joints: 8, ...(/^arm/.test(id) && style === "natural" && !parts.some((p) => pieceOf(p) === id && p.stroke) && { soft: 0.1 }), ...(ends && { shoulder: ends.map(([x, y]) => at(x, y)) as [Vec, Vec] }) },
+      parent, hose: { path: curve(line, round), joints: 8, ...(/^arm/.test(id) && (kind === "pet" ? { soft: 1 } : style === "natural" && !parts.some((p) => pieceOf(p) === id && p.stroke) && { soft: 0.1 })), ...(ends && { shoulder: ends.map(([x, y]) => at(x, y)) as [Vec, Vec] }) },
       ...(id === "tail" && { jiggle: { stiffness: 110, damping: 7, amount: 0.12, limit: 10 } }),
     });
     flat.set(id, { parent, bones: id === "tail" ? [id] : over ? [id, `${id}:end`] : { chest: GIVE, [id]: 1, [`${id}:end`]: 1 } });
@@ -363,8 +363,10 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
     looks.mouth = { rest: mouths.map((p) => p.id), talk: ["talk"] };
   }
 
+  // An animal that sits has its front legs behind its head, and an open paw beside its cheek in front of it.
+  const open = kind === "pet" ? parts.filter((p) => within(p, "palmL") || within(p, "palmR")) : [];
   const out: SourcePart[] = [];
-  for (const { from: _, ...part } of parts) {
+  for (const { from: _, ...part } of [...parts.filter((p) => !open.includes(p)), ...open]) {
     const piece = pieceOf(part)!;
     const bent = flat.get(piece);
     if (bent && part.id !== piece && !part.shape) continue;
