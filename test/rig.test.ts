@@ -436,6 +436,20 @@ test("an animal that sits bends its front legs without an elbow, and shows its p
   assert.ok(at("armL") < at("head") && at("fistL") > at("head") && at("palmL") > at("head"));
 });
 
+test("a front leg folds up before it turns, and never sweeps round at its full length", () => {
+  const { doc } = rig(sitter, "pet", "natural");
+  const hand = doc!.parts.findIndex((p) => p.id === "handL");
+  for (const motion of ["beckon", "groom", "ponder", "gotIt"]) {
+    const player = new Player(solo(doc!, doc!.motions.findIndex((m) => m.id === motion)));
+    const root = 170, side = Array.from({ length: 200 }, () => {
+      player.step();
+      return [player.world[hand * 6 + 4], player.world[hand * 6 + 5]];
+    });
+    const level = side.filter(([, y]) => Math.abs(y - side[0][1]) > 60).map(([x]) => Math.abs(x - root));
+    assert.ok(Math.max(...level) < 150, `${motion}: the paw is ${Math.max(...level)} to the side`);
+  }
+});
+
 test("an animal that sits keeps the size of its head when it lies down, and of its eyes when it yawns", () => {
   const { source, doc } = rig(sitter, "pet", "natural");
   assert.deepEqual(source!.looks!.face.yawn, ["yawning"]);

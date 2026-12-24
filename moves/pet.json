@@ -15,13 +15,14 @@
           "look": { "face": "calm" },
           "lag": { "head": 0.03, "tail": 0.128, "armL": 0, "armR": 0.04 },
           "beats": [
-            { "for": 0.22, "ease": "out", "pose": { "body.scaleY": 0.86, "body.scaleX": 1.07, "head.y": 14, "arm*.rotate": 4, "ear*.rotate": -10, "shadow.scaleX": 1.05, "tail.rotate": -9 } },
-            { "at": 0.22, "look": { "face": "happy", "hand*": "open" } },
-            { "for": 0.26, "ease": "rise", "pose": { "root.y": -150, "body.scaleY": 1.1, "body.scaleX": 0.94, "head.y": -4, "arm*.rotate": 140, "arm*.curl": 10, "hand*.rotate": 6, "foot*.x": 14, "foot*.y": 34, "foot*.rotate": 6, "ear*.rotate": -6, "shadow.scaleX": 0.72, "tail.rotate": -26 } },
-            { "for": 0.24, "ease": "fall", "pose": { "root.y": 0, "body.scaleY": 1.02, "body.scaleX": 0.99, "arm*.rotate": 58, "arm*.curl": 14, "hand*.rotate": 0, "foot*.x": 0, "foot*.y": 0, "foot*.rotate": 0, "ear*.rotate": 8, "shadow.scaleX": 1 } },
-            { "for": 0.1, "ease": "out", "pose": { "body.scaleY": 0.88, "body.scaleX": 1.06, "head.y": 14, "arm*.rotate": 5, "arm*.curl": 0, "ear*.rotate": -12, "shadow.scaleX": 1.05 }, "send": "land" },
-            { "at": 0.74, "look": { "hand*": "rest" } },
-            { "at": 0.82, "for": 0.22, "ease": "inOut", "pose": { "body.scaleY": 1.01, "body.scaleX": 1, "head.y": 0, "head.rotate": -7, "arm*.rotate": 0, "ear*.rotate": 0 } },
+            { "for": 0.22, "ease": "out", "pose": { "body.scaleY": 0.86, "body.scaleX": 1.07, "head.y": 14, "ear*.rotate": -10, "shadow.scaleX": 1.05, "tail.rotate": -9 } },
+            { "at": 0.22, "look": { "face": "happy" } },
+            { "for": 0.26, "ease": "rise", "pose": { "root.y": -150, "body.scaleY": 1.1, "body.scaleX": 0.94, "head.y": -4, "foot*.x": 14, "foot*.y": 34, "foot*.rotate": 6, "ear*.rotate": -6, "shadow.scaleX": 0.72, "tail.rotate": -26 } },
+            { "for": 0.24, "ease": "fall", "pose": { "root.y": 0, "body.scaleY": 1.02, "body.scaleX": 0.99, "foot*.x": 0, "foot*.y": 0, "foot*.rotate": 0, "ear*.rotate": 8, "shadow.scaleX": 1 } },
+            { "for": 0.1, "ease": "out", "pose": { "body.scaleY": 0.88, "body.scaleX": 1.06, "head.y": 14, "ear*.rotate": -12, "shadow.scaleX": 1.05 }, "send": "land" },
+            { "at": 0.16, "for": 0.2, "ease": "sine", "pose": { "arm*.stretch": -0.72 } },
+            { "at": 0.52, "for": 0.2, "ease": "sine", "pose": { "arm*.stretch": 0 } },
+            { "at": 0.82, "for": 0.22, "ease": "inOut", "pose": { "body.scaleY": 1.01, "body.scaleX": 1, "head.y": 0, "head.rotate": -7, "ear*.rotate": 0 } },
             { "for": 0.2, "ease": "sine", "pose": { "head.rotate": 7 } },
             { "for": 0.2, "ease": "sine", "pose": { "head.rotate": -6 } },
             { "for": 0.2, "ease": "sine", "pose": { "head.rotate": 5 } },
@@ -47,6 +48,39 @@
             { "at": 1.2, "look": { "face": "calm", "fur": "smooth" } }
           ]
         },
+        "ponder": {
+          "look": { "face": "thinking" },
+          "lag": { "arm*": 0, "tail": 0 },
+          "beats": [
+            { "for": 0.48, "ease": "inOut", "pose": { "head.rotate": -3, "head.y": 3, "irises.x": 5, "irises.y": -7, "face.x": 6, "face.y": -6, "tail.rotate": -3, "tail.curl": -18 } },
+            { "at": 0, "for": 0.2, "ease": "sine", "pose": { "armL.stretch": -0.8 } },
+            { "at": 0.12, "for": 0.2, "ease": "sine", "pose": { "armL.rotate": -124, "armL.curl": -28, "handL.rotate": 158 } },
+            { "at": 0.22, "for": 0.26, "ease": "sine", "pose": { "armL.stretch": -0.3 } }
+          ]
+        },
+        "gotIt": {
+          "look": { "face": "thinking" },
+          "lag": { "arm*": 0, "tail": 0 },
+          "tracks": {
+            "armL.rotate": [[0, -124], [0.12, -124], [0.32, 0, "sine"]], "armL.curl": [[0, -28], [0.12, -28], [0.32, 0, "sine"]], "handL.rotate": [[0, 158], [0.12, 158], [0.32, 0, "sine"]],
+            "armL.stretch": [[0, -0.3], [0.24, -0.8, "sine"], [0.26, -0.8], [0.5, 0, "sine"]],
+            "head.rotate": [[0, -3], [0.45, 0, "inOut"]], "head.y": [[0, 3], [0.45, 0, "inOut"]], "face.x": [[0, 6], [0.45, 0, "inOut"]], "face.y": [[0, -6], [0.45, 0, "inOut"]],
+            "irises.x": [[0, 5], [0.45, 0, "inOut"]], "irises.y": [[0, -7], [0.45, 0, "inOut"]]
+          }
+        },
+        "knead": {
+          "loop": true,
+          "duration": 1.6,
+          "look": { "face": "content" },
+          "lag": { "arm*": 0, "tail": 0 },
+          "tracks": {
+            "armL.stretch": [[0, 0], [0.4, -0.34, "sine"], [0.8, 0, "sine"], [1.6, 0]],
+            "armR.stretch": [[0, 0], [0.8, 0], [1.2, -0.34, "sine"], [1.6, 0, "sine"]],
+            "head.rotate": [[0, 0, "sine"], [0.4, 3, "sine"], [1.2, -3, "sine"], [1.6, 0, "sine"]],
+            "head.y": [[0, 0], [0.4, 5, "sine"], [0.8, 0, "sine"], [1.2, 5, "sine"], [1.6, 0, "sine"]],
+            "tail.rotate": [[0, 0, "sine"], [0.4, 8, "sine"], [1.2, -8, "sine"], [1.6, 0, "sine"]]
+          }
+        },
         "think": {
           "loop": true,
           "look": { "face": "thinking" },
@@ -65,14 +99,20 @@
           "lag": { "head": 0.03, "tail": 0.128 },
           "beats": [
             { "for": 0.2, "ease": "out", "pose": { "head.y": 6, "head.rotate": -3, "body.scaleY": 0.97, "body.scaleX": 1.02, "armL.rotate": 3, "tail.rotate": -9 } },
-            { "for": 0.46, "ease": "inOut", "pose": { "head.y": 0, "head.rotate": 7, "body.scaleY": 1.015, "body.scaleX": 0.99, "armL.rotate": 160, "armL.curl": 10, "armL.stretch": -0.12, "handL.rotate": 0, "ear*.rotate": 4, "tail.rotate": -30, "tail.curl": 8 } },
-            { "at": 0.32, "look": { "handL": "open" } },
+            { "for": 0.46, "ease": "inOut", "pose": { "head.y": 0, "head.rotate": 7, "body.scaleY": 1.015, "body.scaleX": 0.99, "ear*.rotate": 4, "tail.rotate": -30, "tail.curl": 8 } },
+            { "at": 0.16, "for": 0.2, "ease": "sine", "pose": { "armL.stretch": -0.8 } },
+            { "at": 0.28, "for": 0.2, "ease": "sine", "pose": { "armL.rotate": 160, "armL.curl": 10, "handL.rotate": 0 } },
+            { "at": 0.38, "for": 0.26, "ease": "sine", "pose": { "armL.stretch": -0.12 } },
+            { "at": 0.36, "look": { "handL": "open" } },
             { "at": 0.66, "for": 0.22, "ease": "sine", "pose": { "head.rotate": 9, "armL.rotate": 144, "armL.curl": 2, "handL.rotate": -6 } },
             { "for": 0.2, "ease": "sine", "pose": { "head.rotate": 6, "armL.rotate": 160, "armL.curl": 16, "handL.rotate": 5 } },
             { "for": 0.2, "ease": "sine", "pose": { "head.rotate": 9, "armL.rotate": 144, "armL.curl": 2, "handL.rotate": -6 } },
             { "for": 0.2, "ease": "sine", "pose": { "head.rotate": 6, "armL.rotate": 160, "armL.curl": 10, "handL.rotate": 3 } },
-            { "at": 1.6, "for": 0.46, "ease": "inOut", "pose": { "head.rotate": 0, "body.scaleY": 1, "body.scaleX": 1, "armL.rotate": 0, "armL.curl": 0, "armL.stretch": 0, "handL.rotate": 0, "ear*.rotate": 0 } },
-            { "at": 1.86, "look": { "handL": "rest" } },
+            { "at": 1.6, "for": 0.46, "ease": "inOut", "pose": { "head.rotate": 0, "body.scaleY": 1, "body.scaleX": 1, "ear*.rotate": 0 } },
+            { "at": 1.6, "for": 0.24, "ease": "sine", "pose": { "armL.stretch": -0.8 } },
+            { "at": 1.72, "for": 0.2, "ease": "sine", "pose": { "armL.rotate": 0, "armL.curl": 0, "handL.rotate": 0 } },
+            { "at": 1.86, "for": 0.24, "ease": "sine", "pose": { "armL.stretch": 0 } },
+            { "at": 1.82, "look": { "handL": "rest" } },
             { "do": "settle", "for": 0.5 },
             { "at": 2.2, "look": { "face": "calm" } }
           ]
@@ -82,8 +122,11 @@
           "look": { "face": "sleepy" },
           "lag": { "head": 0.03, "tail": 0.128 },
           "beats": [
-            { "for": 0.45, "ease": "inOut", "pose": { "head.rotate": -7, "head.y": 14, "face.y": 8, "armL.rotate": -128, "armL.curl": -26, "armL.stretch": -0.16, "handL.rotate": 160, "tail.rotate": 2, "tail.curl": -32 } },
-            { "for": 0.2, "ease": "sine", "pose": { "head.rotate": -9, "head.y": 24, "face.y": 13 } },
+            { "for": 0.45, "ease": "inOut", "pose": { "head.rotate": -7, "head.y": 14, "face.y": 8, "tail.rotate": 2, "tail.curl": -32 } },
+            { "at": 0, "for": 0.2, "ease": "sine", "pose": { "armL.stretch": -0.8 } },
+            { "at": 0.12, "for": 0.2, "ease": "sine", "pose": { "armL.rotate": -128, "armL.curl": -26, "handL.rotate": 160 } },
+            { "at": 0.22, "for": 0.26, "ease": "sine", "pose": { "armL.stretch": -0.16 } },
+            { "at": 0.48, "for": 0.2, "ease": "sine", "pose": { "head.rotate": -9, "head.y": 24, "face.y": 13 } },
             { "for": 0.24, "ease": "sine", "pose": { "head.rotate": -5, "head.y": 10, "face.y": 4 } },
             { "for": 0.2, "ease": "sine", "pose": { "head.rotate": -9, "head.y": 24, "face.y": 13 } },
             { "for": 0.24, "ease": "sine", "pose": { "head.rotate": -5, "head.y": 10, "face.y": 4 } },
@@ -93,8 +136,11 @@
             { "for": 0.24, "ease": "sine", "pose": { "head.rotate": -5, "head.y": 10, "face.y": 4 } },
             { "for": 0.2, "ease": "sine", "pose": { "head.rotate": -9, "head.y": 24, "face.y": 13 } },
             { "for": 0.24, "ease": "sine", "pose": { "head.rotate": -5, "head.y": 10, "face.y": 4 } },
-            { "for": 0.45, "ease": "inOut", "pose": { "head.rotate": 0, "head.y": 0, "face.y": 0, "armL.rotate": 0, "armL.curl": 0, "armL.stretch": 0, "armL.x": 0, "armL.y": 0, "handL.rotate": 0, "tail.rotate": 0, "tail.curl": 0 } },
-            { "do": "settle", "for": 0.4 }
+            { "at": 2.68, "for": 0.45, "ease": "inOut", "pose": { "head.rotate": 0, "head.y": 0, "face.y": 0, "tail.rotate": 0, "tail.curl": 0 } },
+            { "at": 2.68, "for": 0.24, "ease": "sine", "pose": { "armL.stretch": -0.8 } },
+            { "at": 2.8, "for": 0.2, "ease": "sine", "pose": { "armL.rotate": 0, "armL.curl": 0, "handL.rotate": 0 } },
+            { "at": 2.94, "for": 0.24, "ease": "sine", "pose": { "armL.stretch": 0 } },
+            { "at": 3.18, "do": "settle", "for": 0.4 }
           ]
         }
       }
@@ -701,6 +747,8 @@
         "ear*.scaleY": [[0, 0.94]]
       }
     },
+    "ponder": { "duration": 0.02, "look": { "face": "thinking" }, "beats": [] },
+    "gotIt": { "duration": 0.02, "beats": [] },
     "think": {
       "loop": true,
       "alternate": true,
@@ -876,7 +924,7 @@
             { "input": "kneading", "is": true, "to": "knead" },
             { "input": "crying", "is": true, "to": "cry" },
             { "input": "panicking", "is": true, "to": "panic" },
-            { "input": "thinking", "is": true, "to": "think" },
+            { "input": "thinking", "is": true, "to": "ponder" },
             { "input": "listening", "is": true, "to": "listen" },
             { "input": "loafing", "is": true, "to": "loaf" },
             { "input": "talking", "is": true, "to": "talk" }
@@ -890,7 +938,7 @@
             { "input": "kneading", "is": true, "to": "knead" },
             { "input": "crying", "is": true, "to": "cry" },
             { "input": "panicking", "is": true, "to": "panic" },
-            { "input": "thinking", "is": true, "to": "think" },
+            { "input": "thinking", "is": true, "to": "ponder" },
             { "input": "listening", "is": true, "to": "listen" },
             { "input": "loafing", "is": true, "to": "loaf" },
             { "input": "talking", "is": false, "to": "idle" }
@@ -899,49 +947,49 @@
         "beckon": {
           "motion": "beckon",
           "then": "idle",
-          "fade": 0.3,
+          "fade": 0.4,
           "on": { "hello": "beckon", "cheer": "hop", "surprise": "startle", "yawn": "stretch", "pet": "pet", "groom": "groom", "nod": "nod", "shake": "shake" }
         },
         "hop": {
           "motion": "hop",
           "then": "idle",
-          "fade": 0.3,
+          "fade": 0.4,
           "on": { "hello": "beckon", "cheer": "hop", "surprise": "startle", "yawn": "stretch", "pet": "pet", "groom": "groom", "nod": "nod", "shake": "shake" }
         },
         "startle": {
           "motion": "startle",
           "then": "idle",
-          "fade": 0.3,
+          "fade": 0.4,
           "on": { "hello": "beckon", "cheer": "hop", "surprise": "startle", "yawn": "stretch", "pet": "pet", "groom": "groom", "nod": "nod", "shake": "shake" }
         },
         "stretch": {
           "motion": "stretch",
           "then": "idle",
-          "fade": 0.3,
+          "fade": 0.4,
           "on": { "hello": "beckon", "cheer": "hop", "surprise": "startle", "pet": "pet", "groom": "groom", "nod": "nod", "shake": "shake" }
         },
         "pet": {
           "motion": "pet",
           "then": "idle",
-          "fade": 0.3,
+          "fade": 0.4,
           "on": { "hello": "beckon", "cheer": "hop", "surprise": "startle", "yawn": "stretch", "pet": "pet", "groom": "groom", "nod": "nod", "shake": "shake" }
         },
         "groom": {
           "motion": "groom",
           "then": "idle",
-          "fade": 0.3,
+          "fade": 0.4,
           "on": { "hello": "beckon", "cheer": "hop", "surprise": "startle", "yawn": "stretch", "pet": "pet", "groom": "groom", "nod": "nod", "shake": "shake" }
         },
         "nod": {
           "motion": "nod",
           "then": "idle",
-          "fade": 0.3,
+          "fade": 0.4,
           "on": { "hello": "beckon", "cheer": "hop", "surprise": "startle", "yawn": "stretch", "pet": "pet", "groom": "groom", "nod": "nod", "shake": "shake" }
         },
         "shake": {
           "motion": "shake",
           "then": "idle",
-          "fade": 0.3,
+          "fade": 0.4,
           "on": { "hello": "beckon", "cheer": "hop", "surprise": "startle", "yawn": "stretch", "pet": "pet", "groom": "groom", "nod": "nod", "shake": "shake" }
         },
         "knead": {
@@ -962,11 +1010,24 @@
           "on": { "hello": "beckon", "cheer": "hop", "surprise": "startle", "yawn": "stretch", "pet": "pet", "groom": "groom", "nod": "nod", "shake": "shake" },
           "when": [{ "input": "panicking", "is": false, "to": "idle" }]
         },
-        "think": {
-          "motion": "think",
-          "fade": 0.35,
+        "ponder": {
+          "motion": "ponder",
+          "then": "think",
+          "fade": 0.1,
           "on": { "hello": "beckon", "cheer": "hop", "surprise": "startle", "yawn": "stretch", "pet": "pet", "groom": "groom", "nod": "nod", "shake": "shake" },
           "when": [{ "input": "thinking", "is": false, "to": "idle" }]
+        },
+        "gotIt": {
+          "motion": "gotIt",
+          "then": "idle",
+          "fade": 0.1,
+          "on": { "hello": "beckon", "cheer": "hop", "surprise": "startle", "yawn": "stretch", "pet": "pet", "groom": "groom", "nod": "nod", "shake": "shake" }
+        },
+        "think": {
+          "motion": "think",
+          "fade": 0.2,
+          "on": { "hello": "beckon", "cheer": "hop", "surprise": "startle", "yawn": "stretch", "pet": "pet", "groom": "groom", "nod": "nod", "shake": "shake" },
+          "when": [{ "input": "thinking", "is": false, "to": "gotIt" }]
         },
         "listen": {
           "motion": "listen",
