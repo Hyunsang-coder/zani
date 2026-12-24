@@ -170,6 +170,7 @@ Its front legs are its arms, and lift off the body to wave, wash and cheer:
 - **Without outlines, give the front legs the color of the body where they join it.** In another color their round tops show on the chest, and look stuck on once a leg is up. Set them off from the body lower down: darker haunches behind them, the light chest between them, a stripe or two below the elbow.
 - The light chest is part of `torso`, and the legs lie over it. Start each leg at the outer edge of the body with a small round top, and let it slant in to the paw. Leave a strip of the body's color between that top and the chest, or the top shows on the chest once the leg is up.
 - Run the shoulder and the leg in one smooth line, an even tube of about the width of the paw. The top fits under the fur beside the light chest.
+- Give both sides of the leg a thin, tapering line in a slightly darker color, from below the shoulder to the paw. Without it a raised leg can't be told from the body behind it, which has the same color.
 - Draw `armL` after `armR`: it is the one that goes to the chin, past the other.
 - In `footL` and `footR`, draw a short hind leg above the paw, in the color of the haunch. It can't be seen while the animal sits, and hangs down when it jumps.
 
