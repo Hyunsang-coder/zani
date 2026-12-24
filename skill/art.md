@@ -119,7 +119,7 @@ With these names, `zani rig` finds the joints and lends the character its moves.
 
 ### The joints
 
-An arm goes on inside the body, with a round end, about as far as it is wide. The piece in front hides it. In a front view the arms come after `torso` and before `head`, and [bring the shoulder along](#the-shoulder) if they have an outline. Arms without an outline can also go behind the body.
+An arm goes on inside the body, with a round end, about as far as it is wide. The piece in front hides it. In a front view the arms come after `torso` and before `head`, and [bring the shoulder along](#the-shoulder) if they have an outline. Arms without an outline can also go behind the body. When the head is wider than the shoulders, as on most mascots, draw them after `head`, or a raised hand hides behind the cheek, and give the hands another colour than the face: see [the cat](../examples/cat/cat.svg).
 
 ```
 wrong   body | arm          the arm stops at the edge of the body
