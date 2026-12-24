@@ -126,7 +126,7 @@ swift test
 
 ## What it leaves out
 
-Drawing. Make the art in Figma or any other tool, or have an agent write the SVG, and import it. How good a character looks, and how far it can move, depends on that drawing: [skill/art.md](skill/art.md) is a page to hand to whoever makes it.
+Drawing. Make the art in Figma or any other tool, or have an agent write the SVG, and import it. How good a character looks, and how far it can move, depends on that drawing: [skill/art.md](skill/art.md) is a page to hand to whoever makes it. It also has the prompts and the pose pictures that turn any picture of a character into one that is easy to rig.
 
 Not here yet: shapes that fit themselves to the width of a text, rigging PNG art, and a player for Android, which gets [Lottie files](#lottie) for now.
 

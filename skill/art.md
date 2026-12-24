@@ -180,7 +180,7 @@ The head [looks round](characters.md#looking-round) by itself if its pieces can 
 
 ### The style
 
-If nobody has asked for a style, take the one that moves best here: a **super-deformed (SD, chibi) cartoon** in flat colors with one thick, even, dark outline. The big head shows its expression on a small screen, short limbs have little to bend wrongly, and an outline hides the seams at the joints.
+If nobody has asked for a style, take the one that moves best here: a **super-deformed (SD, chibi) cartoon** in flat colors **without outlines**, neighbors told apart by clearly different colors. The big head shows its expression on a small screen, short limbs have little to bend wrongly, and a sleeve over a body of the same color shows no seam, however far the arm goes up. With an outline the shoulder has to be drawn [with care](#the-shoulder).
 
 | Whole height | Good for |
 |---|---|
@@ -247,6 +247,8 @@ Give the first drawing that turned out well along with it: "in exactly the style
 
 An image model paints better than anyone writes SVG, and a language model cuts up better than anyone traces. If you can reach both, let each do its part. The picture never moves itself: it is the example that you draw from. Proportions, pose and colors come through to the end. Texture, soft light and fine detail don't, so a dear model is wasted on them, and three cheap pictures to choose from are worth more than one fine one.
 
+If there is a picture already of who it should be, a photo, a painting or a character in another style, start with [Any picture as the start](#any-picture-as-the-start).
+
 1. Write down the [style](#a-set-that-belongs-together) and the list of pieces first.
 2. Have the picture painted, with [a prompt for pictures](#prompts-for-a-picture). Two or three of the same, at the shape of your canvas.
 3. [Choose one](#choosing-the-picture). If none will do, change the prompt and try once more. If you work for somebody, show them the pictures: they see at once what you may miss.
@@ -254,6 +256,51 @@ An image model paints better than anyone writes SVG, and a language model cuts u
 5. `zani film art.svg --beside picture.png -o both.png` puts the two next to each other. Go on until the silhouettes agree. Then `zani art`, and `zani rig` or `zani import`.
 
 **Calling the model.** Any will do that paints flat illustrations. Look up the call in the documentation of the one you can reach. Read the key from the environment, and never write it into a file of the project. Pictures cost money: say what it will cost and have that agreed, make one, compare the bill, and only then make the others. Keep each picture together with the prompt it came from.
+
+### Any picture as the start
+
+Hardly any picture that somebody hands you can move as it is: the character is half turned, has its hands in its pockets, hair over its shoulders, wide sleeves. Have an image model that takes pictures along (an edit model) draw it again first, as the same character in a style and a pose that can move. A cheap one is enough. The picture goes to an outside service, so ask before you send one that may be private.
+
+Send two pictures: the one you were given, which says who it is, and one that says how it stands. For people that is [poses/person.png](poses/person.png), about 3 heads tall. For animals and other mascots on two legs it is [poses/mascot.png](poses/mascot.png), 2 heads tall: with the person's pose they come out long and lose their charm.
+
+For a person:
+
+```
+Redesign the character in the FIRST picture as a cartoon that is easy to animate with a puppet rig.
+The first picture says WHO it is: keep what makes this character recognizable (hair shape and color, skin tone, facial features, the clothes and their colors, one signature item).
+The SECOND picture says only HOW the character stands: copy its pose, its proportions (about three heads tall, large head) and its straight, simple arms and legs. Don't copy its face, hair, clothes or colors.
+- Straight front view, standing upright, looking at the viewer. Both arms hang down, slightly away from the body, with empty relaxed hands and background visible between each arm and the body. Legs slightly apart.
+- Arms are plain tubes of even width. Sleeves are short, or long and close-fitting; turn wide or loose sleeves into these.
+- Nothing crosses or covers the shoulders: put long hair behind the shoulders and back, leave out bag straps, and turn a bag into something small worn at the waist. Coats become short and simple.
+Draw it in this style, exactly:
+- Flat vector illustration: solid areas of one color each, with crisp edges. No outlines anywhere, no gradients, no texture, no pattern on the clothes, no cast shadows. Neighboring parts are told apart by clearly different colors, not by lines.
+- Few, large, simple, beautifully shaped areas; an appealing, charming face with clear simple features and a calm, closed-mouth smile.
+- Plain [white] background, nothing else in the picture, no text, no ground. The whole character is in view with space around it.
+```
+
+For a mascot on two legs, the lines before the style become:
+
+```
+Redraw the character in the FIRST picture as a small, chubby mascot, easy to animate with a puppet rig.
+The first picture says WHO it is: [a cream white cat with grey-brown patches over the ears, a teal sweater and dark boots]. Keep its face, colors and markings.
+The SECOND picture says only the PROPORTIONS and the pose: the whole character is just TWO heads tall. The head with its ears is as tall as everything below it, and much wider than the body. The arms are short, the legs very short stubs. Copy these proportions closely. Don't copy its face, fur, clothes, colors or black outlines.
+- The face matters most: [big glossy round dark-brown eyes, set low and wide, each with one large and one small white highlight; a tiny nose and mouth close together between them; lots of empty forehead above].
+- Straight front view, symmetrical. Both arms hang down and out, away from the body, with mitten paws and background visible between each arm and the body. Arms are plain tubes of even width. Nothing covers the shoulders. The paws have another color than the face.
+- One thick tail comes out from behind the hips to the right side of the picture, joined to the body, in full view, in a color clearly different from the body.
+```
+
+For an animal on four legs, send only the first picture:
+
+```
+Redesign the animal in the picture as a cartoon that is easy to animate with a puppet rig. Keep what makes it recognizable: its kind, its colors and markings, ears, tail, and collar or other signature item.
+- Side view facing right, standing on all four straight legs, all four fully visible and apart from each other, the two far legs in a slightly darker color. The tail is free of the back but joined to the body. The head is large and clear of the front legs. The ear has another color than the head behind it.
+```
+
+- Describe the face feature by feature. "Cute" alone gives small eyes far apart in an empty face, and no rig makes up for that.
+- For a white character, order a pale grey-blue background, or its edge can't be seen.
+- Show the result beside the picture it came from, and ask whether it is still the same character, before you draw it again.
+
+[Priya](../examples/priya/priya.svg) was made this way from a drawing with thick outlines, wide sleeves and a bag across the shoulder. For [the cat](../examples/cat/cat.svg) there was no picture to begin with: its prompt described it in words, and only the mascot's pose went along. From here go on with [Choosing the picture](#choosing-the-picture).
 
 ### Prompts for a picture
 
@@ -263,7 +310,7 @@ For a person or anything on two legs, from the front:
 
 ```
 [A cheerful young woman], full body, strict front view, standing straight and symmetrical, looking at the viewer. Cute super-deformed (SD, chibi) cartoon, the big head about one third of the whole height. [Long auburn hair that falls behind her shoulders, with a side-swept fringe]; the neck is clearly visible. [Simple dot-like eyes, small nose, gentle smile.] [Mustard yellow sweater, teal knee-length skirt, white sneakers.] Both arms hang down a little away from the body, with a gap between arm and body, empty hands. The legs stand apart.
-Flat 2D vector illustration for a mobile app, solid flat colors with no gradients and no texture, [one even dark brown outline], large simple rounded shapes, few details.
+Flat 2D vector illustration for a mobile app, solid flat colors with no gradients and no texture, [no outlines, neighboring parts in clearly different colors], large simple rounded shapes, few details.
 Plain white background, no ground, no shadow, no text, nothing else in the picture.
 ```
 
@@ -313,6 +360,7 @@ A no to the first four is a reason for another picture. The rest can be put righ
 |---|---|
 | The animal looks like a horse | "very short stubby soft legs only about a quarter of the total height, the belly close to the ground", and "not a horse, no long legs" |
 | The thigh is a ball stuck to the body | "smooth hind legs that go on from the rump in one line, no circle on the thigh" |
+| A mascot comes out long and thin | Send [poses/mascot.png](poses/mascot.png) along, and "the whole character is just TWO heads tall" |
 | Hair covers the neck and the shoulders | "the hair falls behind her shoulders, the slim neck is clearly visible" |
 | Half turned instead of from the side | "exact side view in profile, only one eye visible, both feet pointing right" |
 | Arms lie on the body, hands in pockets | "both arms a little away from the body, empty open hands" |
@@ -363,13 +411,15 @@ For a character from the front, use this one instead:
 ```
 Draw [a cheerful bear barista in a green apron] as one SVG, viewBox 0 0 1300 1500.
 Front view, head and body facing the viewer, standing straight, centered on x = 650, feet at y = 1440, the highest point (ears, hair or hat) at about y = 540, nothing in the hands.
-Flat colors, one outline color and width, rounded shapes, big head, at most 50 shapes. No filters, masks, text, CSS or clip paths.
+Flat colors, no outlines, neighboring parts in clearly different colors, rounded shapes, big head, at most 50 shapes. No filters, masks, text, CSS or clip paths.
 Use groups or shapes with exactly these ids: shadow, hairBack (if the hair is longer than the chin), tail (if it has one), legL (containing footL), legR (containing footR), neck (if one shows), torso, armL (containing handL), armR (containing handR), head.
 L is the left side of the picture. That is also their order, from back to front: long hair hangs behind the whole body, the neck is behind the torso, and the arms are over it.
-Each leg is an even tube that continues under the torso by about its own width. Each arm lies over the torso and brings the shoulder along: a fill without an outline, and over it the same outline as one open stroke, from beside the neck over the shoulder, down the outside, round the cuff and up the inside to the armpit. The torso has no line over the shoulder, and the line of its side begins where that stroke ends, in the armpit. The arms are long enough for a raised hand to show beside the head. Draw the torso complete, also where it is covered.
+Each leg is an even tube that continues under the torso by about its own width. Each arm is an even tube that lies over the torso and goes on inside it at the shoulder, the sleeve in the same color as the torso there. The arms are long enough for a raised hand to show beside the head. Draw the torso complete, also where it is covered.
 Never put two separate things, such as both eyes, into one path.
 Inside head, draw the skull, hair, ears and nose, then four groups in the same place: calm, happy, shocked and sad, each with only the eyes, brows and mouth of that expression. Inside calm, add a group called lids with only the closed eyes. Give lids and all but calm display="none".
 ```
+
+If the style has outlines, take the line about the arms from [the shoulder](#the-shoulder) instead.
 
 And for one from the side:
 
