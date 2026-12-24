@@ -127,6 +127,8 @@ export function borrow(
   const { motions, inputs, layers, drives, taps } = source as Required<Source>;
   const turns = src.parts.some((p) => p.id === "head" && p.turn);
 
+  const drawn = (name: RegExp) => src.parts.flatMap((p, i) => (p.shape !== undefined && name.test(p.id) ? [i] : []));
+  const armsBehind = Math.min(...drawn(/^armL(-|$)/)) < Math.max(...drawn(/^torso(-|$)/));
   const above = new Map(src.parts.map((p) => [p.id, p.parent]));
   const within = (id: string | undefined): boolean => id !== undefined && (id === "head" || within(above.get(id)));
 
@@ -135,7 +137,8 @@ export function borrow(
     const lib = libraries[from];
     if (!lib) fail(index, `can't find moves called "${from}". \`zani moves\` lists the built-in ones, and a file is written "./name.json"`);
     if (src.style !== undefined && lib.styles && !lib.styles[src.style]) fail(index, `"${from}" has no style called "${src.style}". It has ${Object.keys(lib.styles).join(", ")}`);
-    const style = lib.styles?.[src.style!];
+    const named = lib.styles?.[src.style!];
+    const style = named?.behind && armsBehind ? { ...named, motions: { ...named.motions, ...named.behind } } : named;
     const [root, head] = ["root", "head"].map((id) => lib.parts?.find((p) => p.id === id)?.pivot?.[1]);
     const size = (scale ?? 1) * (stature !== undefined && root !== undefined && head !== undefined ? stature / (root - head) : src.size[1] / lib.size[1]);
     const both = (id: string): [Line, Line] | undefined => {

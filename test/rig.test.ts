@@ -32,7 +32,7 @@ const rig = (svg: string, kind: Kind = "biped", style?: string) => {
 for (const [name, svg] of [["bear", bear], ["fox", fox], ["person", mia]]) test(`a named drawing of a ${name} can make every borrowed move at once`, () => {
   const { doc, problems } = rig(svg);
   assert.deepEqual(problems, []);
-  assert.deepEqual(["idle", "wave", "cheer", "dance", "cry"].filter((id) => !doc!.motions.some((m) => m.id === id)), []);
+  assert.deepEqual(["idle", "wave", "cheer", "cry"].filter((id) => !doc!.motions.some((m) => m.id === id)), []);
 });
 
 for (const [name, svg, kind] of [["bear", bear], ["fox", fox], ["person", mia], ["puppy", biscuit, "quadruped"], ["hound", hound, "quadruped"]] as [string, string, Kind?][]) {
@@ -226,7 +226,7 @@ test("the outline of a sleeve stays on the body beside the neck and in the armpi
   assert.deepEqual(source!.parts.filter((p) => /^arm[LR]$/.test(p.id)).map((p) => p.hose!.shoulder), [[[452, 801], [433, 882]], [[548, 801], [567, 882]]]);
   const starting = (at: string) => doc!.parts.findIndex((p) => p.id === source!.parts.find((q) => q.stroke && !q.fill && String(q.shape).startsWith(at))!.id);
   const [sleeve, collar, side] = [doc!.parts.findIndex((p) => p.id === "armL-2"), starting("M452 801L"), starting("M433 882")];
-  for (const id of ["wave", "cheer", "surprise", "dance"]) {
+  for (const id of ["wave", "cheer", "surprise"]) {
     const index = doc!.motions.findIndex((m) => m.id === id);
     const player = new Player(solo(doc!, index));
     for (let t = 0; t < doc!.motions[index].duration * 120; t++) {
@@ -396,4 +396,16 @@ test("a drawing that can't be rigged says why", () => {
   assert.throws(() => rigArt(source!, doc!, "biped"), /rigged already/);
   const art = load(importSvg(bear, "art").source);
   assert.throws(() => rigArt({ ...art.source!, motions: { hop: { beats: [{ do: "jump" }] } } }, art.doc!, "biped"), /already has motions/);
+});
+
+test("hands meet on the chest only if the arms are drawn over the body", () => {
+  const apart = (svg: string) => {
+    const doc = rig(svg, "biped", "natural").doc!;
+    const player = new Player(solo(doc, doc.motions.findIndex((m) => m.id === "cheer")));
+    const [left, right] = ["handL", "handR"].map((id) => doc.parts.findIndex((p) => p.id === id) * 6 + 4);
+    const gaps = Array.from({ length: 80 }, () => (player.step(), player.world[right] - player.world[left]));
+    return Math.min(...gaps) / gaps[0];
+  };
+  assert.ok(apart(mia) < 0.4, `the hands of the person stay ${apart(mia)} of the way apart`);
+  assert.ok(apart(fox) > 0.8, `the hands of the fox come to ${apart(fox)} of the way`);
 });

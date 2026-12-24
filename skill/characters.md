@@ -15,7 +15,7 @@ Write a motion, input, tap or state with the same name in your own file to repla
 
 **Choose a style.** `"style": "natural"` or `"style": "bouncy"`, beside `use`. `zani rig` writes `natural`, or what you say with `--style`.
 
-- `natural` is for people and animals. Arms bend at an elbow and never get longer, the body is hardly squashed, and what isn't needed for a move keeps still. People cheer with a small hop and are surprised with a small start.
+- `natural` is for people and animals. Arms bend at an elbow and never get longer, the body is hardly squashed, and what isn't needed for a move keeps still. People cheer with a small hop and are surprised with a small start. If their arms are drawn over the body, they fold their hands on the chest for it; `zani` sees that by the order of the parts.
 - `bouncy` is for what has no bones: a slime, a drop, a fruit with a face, a toy. It squashes, stretches and swings.
 
 Don't give a person `bouncy` arms: they look like rubber hoses. Without a style, moves come the way they were written, which is bouncier still. `pet` and `biped` have styles, `side` and `quadruped` don't need one. In moves of your own keep to the same: no `stretch` on the arm of a person, and `body.scaleY` between 0.94 and 1.04.
@@ -219,5 +219,5 @@ The joints depend on the drawing. A short, thick leg has none: it swings from th
 - **Raised arms disappear behind a big head.** Borrowed moves allow for how far your arms stand out and how wide the head is. In moves of your own, or if a hand hides all the same, lower the arm's `rotate` and `curl`, and add some `stretch`.
 - **Head and body share one point of view.** A front view shows expressions best. For walking across the screen, draw it [from the side](#from-the-side).
 - **Simple drawings move better.** Fewer parts, big head, clear outline. Leave out folds and props that tie the arms down.
-- **Animals move like animals.** A cat kneads, stretches and flicks its tail. It doesn't wave or dance.
+- **Animals move like animals.** A cat kneads, stretches and flicks its tail. It doesn't wave or cheer with its paws.
 - **Two arms never do the same thing at the same moment.** Give one a lag of about 0.1s, or bend it differently.

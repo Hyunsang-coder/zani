@@ -39,6 +39,8 @@ export interface Style {
   soft?: number;
   /** Motions that need a version of their own. */
   motions?: Record<string, SourceMotion>;
+  /** The same for arms that are drawn behind the body, where a hand in front of the chest would be out of sight. */
+  behind?: Record<string, SourceMotion>;
 }
 
 export type Vec = [number, number];
