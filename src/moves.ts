@@ -36,12 +36,14 @@ function turning(motion: SourceMotion, look: NonNullable<Loan["look"]>): SourceM
 
 /** The same motion with less of everything that makes a body look like rubber. */
 function styled(motion: SourceMotion, { stretch, squash, sway }: Style): SourceMotion {
+  // Lying down is no squash: the head keeps its size by undoing exactly what the body does.
+  const lies = motion.beats?.some((b) => b.pose && "head.scaleY" in b.pose);
   const share = (name: string, v: number) => {
     const [part, prop] = name.split(".");
     if (/^arm/.test(part)) return /^(stretch|x|y)$/.test(prop) ? stretch : 1;
-    if (part === "body" && /^scale/.test(prop)) return squash;
+    if (part === "body" && /^scale/.test(prop)) return lies ? 1 : squash;
     // A head goes down into the shoulders more easily than up off the neck.
-    if (part === "head" && prop === "y") return v < 0 ? squash * sway : sway;
+    if (part === "head" && prop === "y") return lies ? 1 : v < 0 ? squash * sway : sway;
     return /^(body|head|chest|hips|foot[LR*]|irises|face)$/.test(part) && /^(x|y|rotate)$/.test(prop) ? sway : 1;
   };
   const less = (name: string, v: number) => {

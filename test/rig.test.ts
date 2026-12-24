@@ -413,3 +413,34 @@ test("hands meet on the chest only if the arms are drawn over the body", () => {
   assert.ok(apart(mia) < 0.4, `the hands of the person stay ${apart(mia)} of the way apart`);
   assert.ok(apart(fox) > 0.8, `the hands of the fox come to ${apart(fox)} of the way`);
 });
+
+/** An animal that sits facing you, in plain shapes. */
+const sitter = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640">
+<g id="tail"><path d="M250 520C320 520 330 440 320 400" fill="none" stroke="#c84" stroke-width="30" stroke-linecap="round"/></g>
+<g id="torso"><path d="M140 330H260L290 560H110Z" fill="#c84"/></g>
+<g id="footL"><ellipse cx="130" cy="560" rx="30" ry="16" fill="#fff"/></g>
+<g id="footR"><ellipse cx="270" cy="560" rx="30" ry="16" fill="#fff"/></g>
+<g id="armL"><path d="M155 350H185V550H155Z" fill="#da6"/><g id="handL"><ellipse cx="170" cy="556" rx="22" ry="14" fill="#fff"/></g></g>
+<g id="armR"><path d="M215 350H245V550H215Z" fill="#da6"/><g id="handR"><ellipse cx="230" cy="556" rx="22" ry="14" fill="#fff"/></g></g>
+<g id="head"><ellipse id="skull" cx="200" cy="230" rx="120" ry="100" fill="#fb6"/>
+<g id="earL"><path d="M100 180L110 90L170 140Z" fill="#fb6"/></g><g id="earR"><path d="M300 180L290 90L230 140Z" fill="#fb6"/></g>
+<g id="calm"><circle cx="160" cy="230" r="12"/><circle cx="240" cy="230" r="12"/><path d="M190 270H210V274H190Z"/></g>
+<g id="yawning" display="none"><path id="shutL" d="M145 230H175V234H145Z"/><path id="shutR" d="M225 230H255V234H225Z"/><g id="yawn"><ellipse cx="200" cy="280" rx="16" ry="22" fill="#a33"/></g></g>
+</g></svg>`;
+
+test("an animal that sits keeps the size of its head when it lies down, and of its eyes when it yawns", () => {
+  const { source, doc } = rig(sitter, "pet", "natural");
+  assert.deepEqual(source!.looks!.face.yawn, ["yawning"]);
+  const range = (motion: string, id: string) => {
+    const player = new Player(solo(doc!, doc!.motions.findIndex((m) => m.id === motion)));
+    const part = doc!.parts.findIndex((p) => p.id === id);
+    const tall = Array.from({ length: 240 }, () => {
+      player.step();
+      return Math.hypot(player.world[part * 6 + 2], player.world[part * 6 + 3]);
+    });
+    return Math.max(...tall) / Math.min(...tall);
+  };
+  assert.ok(range("loaf", "head") < 1.1, `the head changes ${range("loaf", "head")} times`);
+  assert.ok(range("stretch", "yawning") < 1.12, `the eyes change ${range("stretch", "yawning")} times`);
+  assert.ok(range("stretch", "yawn") > 1.5, "the mouth doesn't open");
+});

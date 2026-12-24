@@ -163,6 +163,8 @@ A face doesn't bend from one expression into another. It is swapped, so draw eac
 - `shocked`: wide eyes, open mouth
 - `sad`: brows up in the middle, mouth turned down
 
+An animal that sits facing you (`--for pet`) also has a use for `content`, `curious`, `thinking`, `sleepy`, `asleep` and `yawning`. In `yawning`, put the open mouth in a group of its own called `yawn`: it opens and shuts while the eyes stay as they are.
+
 Each is a group with the eyes, brows and mouth of that expression. Blinking needs `lids`: only the closed eyes, as two curved lines, without brows or mouth. More are welcome, and `zani` can use any name.
 
 Leave them all visible when you export from Figma, which drops hidden layers. Files that do keep hidden layers are fine: they are imported out of sight.

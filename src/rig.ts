@@ -14,7 +14,7 @@ const TAKEN = ["root", "spin", "hips", "chest", "thighL", "thighR"];
 /** The legs of an animal from the side. */
 const LEGS = ["hindFar", "foreFar", "hindNear", "foreNear"];
 const EAR = /^(ear(Near|Far)?|(near|far)Ear)$/;
-const FACES = ["calm", "happy", "laugh", "shocked", "scared", "sad", "content", "curious", "thinking", "sleepy", "yawn", "asleep"];
+const FACES = ["calm", "happy", "laugh", "shocked", "scared", "sad", "content", "curious", "thinking", "sleepy", "yawning", "asleep"];
 /** What stands in for a face that wasn't drawn. */
 const LIKE = { laugh: "happy", scared: "shocked", content: "happy" };
 const FEATURE = /eye|iris|pupil|glint|lid|brow|nose|muzzle|snout|beak|mouth|smile|cheek|blush|whisker|freckle|face|glasses|lens|goggles/i;
@@ -348,7 +348,8 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
 
   const looks: NonNullable<Source["looks"]> = {};
   if (faces.includes("calm") && faces.length > 1) {
-    looks.face = Object.fromEntries(faces.map((name) => [name, [name]]));
+    // The borrowed yawn opens a mouth called yawn, so the face round it has another name.
+    looks.face = Object.fromEntries(faces.map((name) => [name === "yawning" ? "yawn" : name, [name]]));
     for (const [name, like] of Object.entries(LIKE)) if (!faces.includes(name) && faces.includes(like) && (name !== "content" || kind === "pet")) looks.face[name] = [like];
   } else if (faces.length) notes.push(`There is no group called calm, so ${faces.join(", ")} would be drawn over the resting face. Put its eyes, brows and mouth in a group called calm`);
   if (byId.has("lids")) looks.lids = { open: eyes, shut: ["lids"] };

@@ -183,6 +183,19 @@ When `walking` or `running` turns `true`, it goes through `start` or `dash`: one
 
 [examples/courier](../examples/courier) is `courier.svg` as it was drawn, and `courier.motion.json` just as `zani rig` wrote it.
 
+## Sitting, facing you
+
+A cat or a dog that sits looks at you like a mascot on two legs, but its arms are its front legs. `zani rig art.svg --for pet` takes `torso`, `tail`, `footL` `footR` (the hind paws), `armL` `armR` with `handL` `handR` (the front ones) and `head`, and gives it `"use": ["pet"]`. The front legs come before `head` in the order: lying down, it tucks them in under its chin.
+
+| Input | What it does | Good for |
+|---|---|---|
+| `hello`, `cheer`, `surprise` (triggers) | Beckons with a paw. Jumps with both paws up. Flinches | Arriving, a right answer, news |
+| `nod`, `shake` (triggers) | Says yes or no | Agreeing, trying again. `nod` also when somebody begins to speak while it listens |
+| `yawn`, `groom`, `pet` (triggers) | Yawns and stretches, washes its face, enjoys being stroked | Waiting, a tap on the character |
+| `talking`, `listening`, `thinking` | As long as they are on | A conversation |
+| `loafing` | Lies down and sleeps until it is `false` | Nobody has done anything for half a minute: fire `yawn`, and set this at the same time |
+| `kneading`, `crying`, `panicking` | As long as they are on | |
+
 ## On four legs
 
 A dog, a cat, a horse or a fox from the side, facing right. `zani rig art.svg --for quadruped` takes eight pieces, `foreNearLeg`, `foreNearPaw`, `foreFarLeg`, `foreFarPaw` and the same with `hind`, beside `torso`, `head`, `neck`, `tail` and `ear`, and gives it `"use": ["quadruped"]`:
