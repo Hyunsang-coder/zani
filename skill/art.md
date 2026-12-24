@@ -168,7 +168,8 @@ An animal that sits facing you (`--for pet`) also has a use for `content`, `curi
 Its front legs are its arms, and lift off the body to wave, wash and cheer:
 
 - **Without outlines, give the front legs the color of the body where they join it.** In another color their round tops show on the chest, and look stuck on once a leg is up. Set them off from the body lower down: darker haunches behind them, the light chest between them, a stripe or two below the elbow.
-- Keep the light chest narrow at the top, so that the round top of a leg never crosses it.
+- The light chest is part of `torso`, and the legs lie over it. Start each leg at the outer edge of the body with a small round top, and let it slant in to the paw. Leave a strip of the body's color between that top and the chest, or the top shows on the chest once the leg is up.
+- Make them thick and short, with large round paws. A thin one looks like a person's arm when it waves.
 - Draw `armL` after `armR`: it is the one that goes to the chin, past the other.
 - In `footL` and `footR`, draw a short hind leg above the paw, in the color of the haunch. It can't be seen while the animal sits, and hangs down when it jumps.
 
@@ -297,6 +298,18 @@ The SECOND picture says only the PROPORTIONS and the pose: the whole character i
 - Straight front view, symmetrical. Both arms hang down and out, away from the body, with mitten paws and background visible between each arm and the body. Arms are plain tubes of even width. Nothing covers the shoulders. The paws have another color than the face.
 - One thick tail comes out from behind the hips to the right side of the picture, joined to the body, in full view, in a color clearly different from the body.
 ```
+
+For an animal that sits facing you (`--for pet`), send only the picture you were given:
+
+```
+Redraw the [ginger tabby kitten] in the picture as an irresistibly cute mascot, easy to animate with a puppet rig. Keep who it is: [a cream chest, cream paws and a striped tail], sitting and facing us.
+- A wide, soft head, clearly wider than tall, with full round cheeks. [Big glossy round dark-brown eyes set low and wide, each with one large and one small white highlight; a tiny nose and mouth close together between them.]
+- The body is small, low and chubby, a soft round pear about as tall as two thirds of the head, with two round haunches at the sides in a slightly deeper color. A wide, rounded light chest, broad like a bib.
+- Two SHORT, thick, straight front legs side by side in the middle, clearly apart from each other, lighter than the haunches behind them, with round paws. The two hind paws peek out at the sides.
+- One thick tail curls up from behind the hips on the right side of the picture, joined to the body, in full view. Straight front view, symmetrical apart from the tail.
+```
+
+Then send the result back for a second picture, to see how a leg looks when it is up: "The same picture again. Change ONLY this: the front leg on the left is raised to wave, with the paw beside the lower cheek."
 
 For an animal on four legs, send only the first picture:
 
