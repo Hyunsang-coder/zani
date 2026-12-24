@@ -1132,7 +1132,11 @@ class Compiler {
       }
     }
     for (const [prop, keys] of raw) tracks.set(prop, keys);
+    // The pose of a look is the character's own, in its own size, also while it borrows the motion.
+    const loan = this.loan;
+    this.loan = undefined;
     this.wear(switches, tracks, loop, path);
+    this.loan = loan;
 
     const duration = round(source.alternate ? 2 * half : source.duration ?? (tracks.size ? Math.max(end, TICK) : end), 5);
     if (!(duration > 0)) this.stop(path, "has no beats or tracks");
