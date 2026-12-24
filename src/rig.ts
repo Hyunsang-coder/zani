@@ -363,10 +363,10 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
     looks.mouth = { rest: mouths.map((p) => p.id), talk: ["talk"] };
   }
 
-  // An animal that sits has its front legs behind its head, and an open paw beside its cheek in front of it.
-  const open = kind === "pet" ? parts.filter((p) => within(p, "palmL") || within(p, "palmR")) : [];
+  // An animal that sits has its front legs behind its head, and a paw at its cheek or chin in front of it.
+  const paws = kind === "pet" ? parts.filter((p) => within(p, "handL") || within(p, "handR")) : [];
   const out: SourcePart[] = [];
-  for (const { from: _, ...part } of [...parts.filter((p) => !open.includes(p)), ...open]) {
+  for (const { from: _, ...part } of [...parts.filter((p) => !paws.includes(p)), ...paws]) {
     const piece = pieceOf(part)!;
     const bent = flat.get(piece);
     if (bent && part.id !== piece && !part.shape) continue;

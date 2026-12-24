@@ -428,12 +428,12 @@ const sitter = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640">
 <g id="yawning" display="none"><path id="shutL" d="M145 230H175V234H145Z"/><path id="shutR" d="M225 230H255V234H225Z"/><g id="yawn"><ellipse cx="200" cy="280" rx="16" ry="22" fill="#a33"/></g></g>
 </g></svg>`;
 
-test("an animal that sits bends its front legs without an elbow, and shows its open paw in front of its head", () => {
+test("an animal that sits bends its front legs without an elbow, and shows its paws in front of its head", () => {
   const hand = '<ellipse cx="170" cy="556" rx="22" ry="14" fill="#fff"/>';
   const { source } = rig(sitter.replace(hand, `<g id="fistL">${hand}</g><g id="palmL" display="none">${hand}</g>`), "pet", "natural");
   const at = (id: string) => source!.parts.findIndex((p) => p.id === id);
   assert.equal((source!.parts[at("armL")].hose as { soft?: number }).soft, 1);
-  assert.ok(at("palmL") > at("head") && at("fistL") < at("head"));
+  assert.ok(at("armL") < at("head") && at("fistL") > at("head") && at("palmL") > at("head"));
 });
 
 test("an animal that sits keeps the size of its head when it lies down, and of its eyes when it yawns", () => {
