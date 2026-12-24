@@ -17,8 +17,8 @@
           "beats": [
             { "for": 0.22, "ease": "out", "pose": { "body.scaleY": 0.86, "body.scaleX": 1.07, "head.y": 14, "arm*.rotate": 4, "ear*.rotate": -10, "shadow.scaleX": 1.05, "tail.rotate": -9 } },
             { "at": 0.22, "look": { "face": "happy", "hand*": "open" } },
-            { "for": 0.26, "ease": "rise", "pose": { "root.y": -150, "body.scaleY": 1.06, "body.scaleX": 0.96, "head.y": -4, "arm*.rotate": 90, "arm*.curl": 28, "hand*.rotate": 8, "foot*.x": 26, "foot*.y": -10, "foot*.rotate": 12, "ear*.rotate": -6, "shadow.scaleX": 0.72, "tail.rotate": -26 } },
-            { "for": 0.24, "ease": "fall", "pose": { "root.y": 0, "body.scaleY": 1.02, "body.scaleX": 0.99, "arm*.rotate": 60, "arm*.curl": 10, "hand*.rotate": 0, "foot*.x": 0, "foot*.y": 0, "foot*.rotate": 0, "ear*.rotate": 8, "shadow.scaleX": 1 } },
+            { "for": 0.26, "ease": "rise", "pose": { "root.y": -150, "body.scaleY": 1.1, "body.scaleX": 0.94, "head.y": -4, "arm*.rotate": 112, "arm*.curl": 10, "hand*.rotate": 6, "foot*.x": 14, "foot*.y": 34, "foot*.rotate": 6, "ear*.rotate": -6, "shadow.scaleX": 0.72, "tail.rotate": -26 } },
+            { "for": 0.24, "ease": "fall", "pose": { "root.y": 0, "body.scaleY": 1.02, "body.scaleX": 0.99, "arm*.rotate": 58, "arm*.curl": 14, "hand*.rotate": 0, "foot*.x": 0, "foot*.y": 0, "foot*.rotate": 0, "ear*.rotate": 8, "shadow.scaleX": 1 } },
             { "for": 0.1, "ease": "out", "pose": { "body.scaleY": 0.88, "body.scaleX": 1.06, "head.y": 14, "arm*.rotate": 5, "arm*.curl": 0, "ear*.rotate": -12, "shadow.scaleX": 1.05 }, "send": "land" },
             { "at": 0.74, "look": { "hand*": "rest" } },
             { "at": 0.82, "for": 0.22, "ease": "inOut", "pose": { "body.scaleY": 1.01, "body.scaleX": 1, "head.y": 0, "head.rotate": -7, "arm*.rotate": 0, "ear*.rotate": 0 } },
@@ -52,13 +52,50 @@
           "look": { "face": "thinking" },
           "lag": { "arm*": 0, "tail": 0 },
           "beats": [
-            { "for": 1.6, "ease": "sine", "pose": { "armL.rotate": 26, "armL.curl": -176, "handL.rotate": 150, "head.rotate": -5, "head.y": 6, "irises.x": 5, "irises.y": -7, "face.x": 6, "face.y": -6, "body.scaleY": 1.018, "body.scaleX": 0.987 } },
-            { "for": 1.6, "ease": "sine", "pose": { "armL.rotate": 26, "armL.curl": -172, "handL.rotate": 150, "head.rotate": -3, "head.y": 3, "irises.x": 5, "irises.y": -7, "face.x": 6, "face.y": -6, "body.scaleY": 1, "body.scaleX": 1 } }
+            { "for": 1.6, "ease": "sine", "pose": { "armL.rotate": 11, "armL.curl": -160, "armL.stretch": 0.12, "armL.x": 8, "armL.y": -44, "handL.rotate": 145, "head.rotate": -5, "head.y": 6, "irises.x": 5, "irises.y": -7, "face.x": 6, "face.y": -6, "body.scaleY": 1.018, "body.scaleX": 0.987 } },
+            { "for": 1.6, "ease": "sine", "pose": { "armL.rotate": 11, "armL.curl": -156, "armL.stretch": 0.12, "armL.x": 8, "armL.y": -44, "handL.rotate": 145, "head.rotate": -3, "head.y": 3, "irises.x": 5, "irises.y": -7, "face.x": 6, "face.y": -6, "body.scaleY": 1, "body.scaleX": 1 } }
           ],
           "tracks": {
             "tail.rotate": [[0, -3, "sine"], [1.6, 6, "sine"], [3.2, -3, "sine"]],
             "tail.curl": [[0, -18, "sine"], [1.6, 40, "sine"], [3.2, -18, "sine"]]
           }
+        },
+        "beckon": {
+          "look": { "face": "laugh" },
+          "lag": { "head": 0.03, "tail": 0.128 },
+          "beats": [
+            { "for": 0.2, "ease": "out", "pose": { "head.y": 6, "head.rotate": -3, "body.scaleY": 0.97, "body.scaleX": 1.02, "armL.rotate": 3, "tail.rotate": -9 } },
+            { "for": 0.34, "ease": "out", "pose": { "head.y": 0, "head.rotate": 7, "body.scaleY": 1.015, "body.scaleX": 0.99, "armL.rotate": 52, "armL.curl": 104, "handL.rotate": 0, "ear*.rotate": 4, "tail.rotate": -30, "tail.curl": 8 } },
+            { "at": 0.32, "look": { "handL": "open" } },
+            { "at": 0.54, "for": 0.2, "ease": "sine", "pose": { "head.rotate": 8, "armL.curl": 78, "handL.rotate": -10 } },
+            { "for": 0.2, "ease": "sine", "pose": { "head.rotate": 6, "armL.curl": 108, "handL.rotate": 6 } },
+            { "for": 0.2, "ease": "sine", "pose": { "head.rotate": 8, "armL.curl": 78, "handL.rotate": -10 } },
+            { "for": 0.2, "ease": "sine", "pose": { "head.rotate": 6, "armL.curl": 104, "handL.rotate": 4 } },
+            { "at": 1.42, "for": 0.36, "ease": "inOut", "pose": { "head.rotate": 0, "body.scaleY": 1, "body.scaleX": 1, "armL.rotate": 0, "armL.curl": 0, "handL.rotate": 0, "ear*.rotate": 0 } },
+            { "at": 1.56, "look": { "handL": "rest" } },
+            { "do": "settle", "for": 0.5 },
+            { "at": 1.95, "look": { "face": "calm" } }
+          ]
+        },
+        "groom": {
+          "needs": ["handL"],
+          "look": { "face": "sleepy" },
+          "lag": { "head": 0.03, "tail": 0.128 },
+          "beats": [
+            { "for": 0.45, "ease": "inOut", "pose": { "head.rotate": -7, "head.y": 14, "face.y": 8, "armL.rotate": 11, "armL.curl": -160, "armL.stretch": 0.12, "armL.x": 8, "armL.y": -44, "handL.rotate": 145, "tail.rotate": 2, "tail.curl": -32 } },
+            { "for": 0.2, "ease": "sine", "pose": { "head.rotate": -9, "head.y": 24, "face.y": 13 } },
+            { "for": 0.24, "ease": "sine", "pose": { "head.rotate": -5, "head.y": 10, "face.y": 4 } },
+            { "for": 0.2, "ease": "sine", "pose": { "head.rotate": -9, "head.y": 24, "face.y": 13 } },
+            { "for": 0.24, "ease": "sine", "pose": { "head.rotate": -5, "head.y": 10, "face.y": 4 } },
+            { "for": 0.2, "ease": "sine", "pose": { "head.rotate": -9, "head.y": 24, "face.y": 13 } },
+            { "for": 0.24, "ease": "sine", "pose": { "head.rotate": -5, "head.y": 10, "face.y": 4 } },
+            { "for": 0.2, "ease": "sine", "pose": { "head.rotate": -9, "head.y": 24, "face.y": 13 } },
+            { "for": 0.24, "ease": "sine", "pose": { "head.rotate": -5, "head.y": 10, "face.y": 4 } },
+            { "for": 0.2, "ease": "sine", "pose": { "head.rotate": -9, "head.y": 24, "face.y": 13 } },
+            { "for": 0.24, "ease": "sine", "pose": { "head.rotate": -5, "head.y": 10, "face.y": 4 } },
+            { "for": 0.45, "ease": "inOut", "pose": { "head.rotate": 0, "head.y": 0, "face.y": 0, "armL.rotate": 0, "armL.curl": 0, "armL.stretch": 0, "armL.x": 0, "armL.y": 0, "handL.rotate": 0, "tail.rotate": 0, "tail.curl": 0 } },
+            { "do": "settle", "for": 0.4 }
+          ]
         }
       }
     },

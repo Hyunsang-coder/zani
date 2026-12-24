@@ -165,6 +165,13 @@ A face doesn't bend from one expression into another. It is swapped, so draw eac
 
 An animal that sits facing you (`--for pet`) also has a use for `content`, `curious`, `thinking`, `sleepy`, `asleep` and `yawning`. In `yawning`, put the open mouth in a group of its own called `yawn`: it opens and shuts while the eyes stay as they are.
 
+Its front legs are its arms, and lift off the body to wave, wash and cheer:
+
+- **Without outlines, give the front legs the color of the body where they join it.** In another color their round tops show on the chest, and look stuck on once a leg is up. Set them off from the body lower down: darker haunches behind them, the light chest between them, a stripe or two below the elbow.
+- Keep the light chest narrow at the top, so that the round top of a leg never crosses it.
+- Draw `armL` after `armR`: it is the one that goes to the chin, past the other.
+- In `footL` and `footR`, draw a short hind leg above the paw, in the color of the haunch. It can't be seen while the animal sits, and hangs down when it jumps.
+
 Each is a group with the eyes, brows and mouth of that expression. Blinking needs `lids`: only the closed eyes, as two curved lines, without brows or mouth. More are welcome, and `zani` can use any name.
 
 Leave them all visible when you export from Figma, which drops hidden layers. Files that do keep hidden layers are fine: they are imported out of sight.
