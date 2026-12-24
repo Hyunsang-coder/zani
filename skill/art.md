@@ -10,7 +10,7 @@ For whoever draws the art: a designer, an agent that writes SVG, or an image too
 
 You can go on drawing after it moves: `zani import gift.svg --into gift.motion.json` puts the new version into the file and leaves the rig and the motions alone, as long as the pieces keep their names.
 
-Drawings made with this page: [gift.svg](../examples/gift/gift.svg), [harbor.svg](../examples/harbor/harbor.svg), [courier.svg](../examples/courier/courier.svg), [fox.svg](../examples/fox/fox.svg), [priya.svg](../examples/priya/priya.svg) and [biscuit.svg](../examples/biscuit/biscuit.svg), each beside the file that moves it.
+Drawings made with this page: [gift.svg](../examples/gift/gift.svg), [harbor.svg](../examples/harbor/harbor.svg), [courier.svg](../examples/courier/courier.svg), [cat.svg](../examples/cat/cat.svg), [priya.svg](../examples/priya/priya.svg) and [biscuit.svg](../examples/biscuit/biscuit.svg), each beside the file that moves it.
 
 ## Every drawing
 

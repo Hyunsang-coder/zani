@@ -7,7 +7,7 @@ Rigging and animation for the graphics inside apps, made for AI agents to write,
 Agents are good at writing files and bad at feeling motion. Zani gives them:
 
 - **Intent instead of keyframes.** `anticipate, jump, squash, settle` becomes real timing: volume-keeping squash, a true ballistic arc, planted feet and a damped recovery.
-- **Moves to borrow.** Name a character's parts the usual way, say `"use": ["biped"]` or `["pet"]`, and it can idle, wave, cheer, talk and cry, and turn its head to look around. Seen from the side, `["side"]`, it walks and runs, and an animal on four legs, `["quadruped"]`, sits down and wags its tail as well. Characters share moves through a file of your own in the same way.
+- **Moves to borrow.** Name a character's parts the usual way, say `"use": ["biped"]` or `["pet"]`, and it can idle, wave, cheer, nod, shake its head, think, talk and cry, and turn its head to look around. Seen from the side, `["side"]`, it walks and runs, and an animal on four legs, `["quadruped"]`, sits down and wags its tail as well. Characters share moves through a file of your own in the same way.
 - **Eyes.** `zani film` draws any moment as a strip of frames that an agent can look at.
 - **A critic.** `zani check` plays every motion and every interruption, and reports sudden jumps, sliding feet, overstretched limbs, joints that come apart, loops that don't meet, leaps without a wind-up and arms that move as one, each with the time and part.
 - **A person in the loop.** `zani preview` opens a page to play, scrub, tweak and leave notes on a frame. "Joints" shows the drawing at rest beside the motion, to drag a shoulder, hip or pivot that `zani rig` guessed wrong. Changes save to the same file, one value at a time, and agents read the notes with `zani notes`.
@@ -20,7 +20,7 @@ You need Node 22.18 or later.
 
 ```sh
 npm install zani
-npx zani preview node_modules/zani/examples/fox/fox.motion.json
+npx zani preview node_modules/zani/examples/cat/cat.motion.json
 ```
 
 Then give your agent the skill in [skill/SKILL.md](skill/SKILL.md). It holds the workflow, the whole format and what good motion looks like. [skill/characters.md](skill/characters.md) covers people and animals, and [skill/art.md](skill/art.md) how to draw things that can move. For Claude Code:
@@ -75,8 +75,8 @@ Defaults are 30 fps, 256 pixels per frame across and a roughly square grid. Choo
 ## Lottie
 
 ```sh
-zani export examples/fox/fox.motion.json --format lottie --motion wave -o wave.json
-zani export examples/fox/fox.motion.json --format lottie --play "0.5:hello" --to 4 -o hello.json
+zani export examples/cat/cat.motion.json --format lottie --motion wave -o wave.json
+zani export examples/cat/cat.motion.json --format lottie --play "0.5:hello" --to 4 -o hello.json
 ```
 
 For Android, Flutter, React Native, or an app that plays Lottie already. The first is one motion by itself, and a loop of it closes. The second is a recording of the live character, with its blinking and all.
@@ -110,7 +110,7 @@ ZaniView(gami)          // handles taps by itself
 gami.fire("poke")
 ```
 
-[examples/web](examples/web/index.html) and [examples/ios](examples/ios/Sources/GamiExample.swift) play the same `gami.compiled.json`. [examples/fox](examples/fox) is a character that borrows its moves: `fox.svg` as it was drawn, and `fox.motion.json` just as `zani rig` made it. [examples/priya](examples/priya) is a person with long curly hair and no outlines, drawn after a picture that an image model painted. [examples/courier](examples/courier) does the same from the side, and walks, and [examples/biscuit](examples/biscuit) is a dog that walks, gallops and sits. [examples/gift](examples/gift) is a box that bursts open, and [examples/harbor](examples/harbor) a scene with clouds, waves and a boat. [examples/ui](examples/ui) has a toggle, a star rating, typing dots, a loader that ends in success or failure, a progress ring, a paper plane that flies a loop, a reward whose points roll up, a week of bars that grow to what the app sets, and a bell with an unread badge.
+[examples/web](examples/web/index.html) and [examples/ios](examples/ios/Sources/GamiExample.swift) play the same `gami.compiled.json`. [examples/cat](examples/cat) is a character that borrows its moves: `cat.svg` as it was drawn, and `cat.motion.json` just as `zani rig` made it. [examples/priya](examples/priya) is a person with long curly hair and no outlines, drawn after a picture that an image model painted. [examples/courier](examples/courier) does the same from the side, and walks, and [examples/biscuit](examples/biscuit) is a dog that walks, gallops and sits. [examples/gift](examples/gift) is a box that bursts open, and [examples/harbor](examples/harbor) a scene with clouds, waves and a boat. [examples/ui](examples/ui) has a toggle, a star rating, typing dots, a loader that ends in success or failure, a progress ring, a paper plane that flies a loop, a reward whose points roll up, a week of bars that grow to what the app sets, and a bell with an unread badge.
 
 ## How it works
 

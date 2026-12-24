@@ -28,7 +28,7 @@ test("an edit changes one value and nothing else", () => {
 });
 
 test("a borrowed motion copied into the file moves the character just as before", () => {
-  const text = readFileSync(new URL("../examples/fox/fox.motion.json", import.meta.url), "utf8");
+  const text = readFileSync(new URL("./drawings/fox.motion.json", import.meta.url), "utf8");
   const once = adopt(load(text), "wave");
   const twice = adopt(load(once), "cheer");
   assert.ok(twice.startsWith(text.slice(0, text.lastIndexOf("]"))), "what was there stays as it was written");

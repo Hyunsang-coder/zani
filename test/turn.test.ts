@@ -82,7 +82,7 @@ test("a motion can turn the head, and the other way in its second half", () => {
 });
 
 test("a rigged head turns with the borrowed moves instead of sliding its face", () => {
-  const art = load(importSvg(readFileSync(new URL("../examples/fox/fox.svg", import.meta.url), "utf8"), "art").source);
+  const art = load(importSvg(readFileSync(new URL("./drawings/fox.svg", import.meta.url), "utf8"), "art").source);
   const { doc, problems } = load(rigArt(art.source!, art.doc!, "biped").source, true);
   assert.deepEqual(problems, []);
   const slots = doc!.slots.map((s) => `${doc!.parts[s.part].id}.${s.prop}`);

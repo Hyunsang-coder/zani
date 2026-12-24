@@ -8,7 +8,7 @@ import { chrome, preview } from "./browser.ts";
 
 test("a person can put a rig right with the mouse", { skip: !chrome && "there is no Chrome here" }, async () => {
   const file = join(mkdtempSync(join(tmpdir(), "zani-")), "fox.motion.json");
-  copyFileSync(new URL("../examples/fox/fox.motion.json", import.meta.url), file);
+  copyFileSync(new URL("./drawings/fox.motion.json", import.meta.url), file);
   const before = readFileSync(file, "utf8");
   const now = () => readFileSync(file, "utf8");
   const part = (id: string) => load(now(), false, file).source!.parts.find((p) => p.id === id)!;

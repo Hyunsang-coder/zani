@@ -10,11 +10,7 @@ import type { Source } from "../src/source.ts";
 import { built, figure } from "./helpers.ts";
 
 const open = (source: Source, selected?: string) => joints(source, new Player(still(built(source))), selected);
-const example = (name: string) => {
-  const file = new URL(`../examples/${name}/${name}.motion.json`, import.meta.url);
-  const text = readFileSync(file, "utf8");
-  return load(text);
-};
+const fox = () => load(readFileSync(new URL("./drawings/fox.motion.json", import.meta.url), "utf8"));
 const near = (a: number[], b: number[]) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 0.11, `${a} is not ${b}`));
 
 test("a joint that is dragged ends up under the pointer, wherever its part has been moved or turned to", () => {
@@ -40,7 +36,7 @@ test("a part that turns around its middle can be given a pivot once it is select
 });
 
 test("a hip takes every line of the leg along, and a wrist the hand", () => {
-  const { text, source, doc } = example("fox");
+  const { text, source, doc } = fox();
   const all = joints(source!, new Player(still(doc!)));
   const hip = all.find((j) => j.part === "legL" && j.kind === "from")!;
   assert.deepEqual(together(hip, all).map((j) => j.part), ["legLLine", "legL"]);
@@ -56,7 +52,7 @@ test("a hip takes every line of the leg along, and a wrist the hand", () => {
 });
 
 test("a knee turns the other way for every line of the leg", () => {
-  assert.deepEqual(flipped(example("fox").source!, "legR").map((e) => e.value), [-1, -1]);
+  assert.deepEqual(flipped(fox().source!, "legR").map((e) => e.value), [-1, -1]);
 });
 
 test("a character that is being changed goes on with what it was doing", () => {
@@ -79,7 +75,7 @@ test("a character that is being changed goes on with what it was doing", () => {
 });
 
 test("a joint that is off is pointed out, and takes its place from the other side", () => {
-  const { source, doc } = example("fox");
+  const { source, doc } = fox();
   const see = () => joints(source!, new Player(still(load(JSON.stringify(source)).doc!)));
   assert.deepEqual(uneven(joints(source!, new Player(still(doc!))), 1100), []);
   const arm = source!.parts.find((p) => p.id === "armL")!;

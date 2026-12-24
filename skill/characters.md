@@ -11,6 +11,8 @@ A character that uses the usual part names gets a full set of moves for free. Yo
 
 `zani moves biped` lists what a set brings: motions, inputs, the part names it moves, layers, taps, and what it sends to the app. Look at it before adding your own, or you may end up with two layers that blink. `zani moves biped body` shows a layer with its states and their fades, and `zani moves biped drives` what the inputs move, with the numbers. The motions, `inputs`, `layers`, `drives` and `taps` all come along. Anything your character doesn't have is skipped, so start with few parts and add more as you need them. Distances scale to your character's height.
 
+With `biped`, fire `hello`, `cheer`, `surprise`, `nod` for yes or a right answer, `shake` for no or try again, and `show` to point out what is on the left of the picture. Turn on `talking` while a line plays and `thinking` while the app is busy.
+
 Write a motion, input, tap or state with the same name in your own file to replace the borrowed one, or a drive with the same `input` and `move`. `"taps": { "head": null }` takes a tap away. People and pets cheer when they are tapped; to have them wave instead, wherever the tap lands: `"taps": { "root": "hello", "head": null, "handL": null }`. To adjust a motion, write it out in your character's own sizes with `zani moves biped cheer --fit fox.motion.json`, copy it in, and change what you need. To borrow less, or make the distances smaller than usual: `{ "from": "biped", "only": ["idle", "wave", "blink"], "scale": 0.8 }`. Your own characters can share moves in the same way through a file: `"use": ["./moves.json"]`.
 
 **Choose a style.** `"style": "natural"` or `"style": "bouncy"`, beside `use`. `zani rig` writes `natural`, or what you say with `--style`.
@@ -210,7 +212,7 @@ The joints depend on the drawing. A short, thick leg has none: it swings from th
 5. Film every motion and put right what looks wrong. Usually that is a `pivot`, or the `path` of a hose. An arm drawn as a plain tube bends best when it is redrawn as a tube round its hose; a detailed one keeps its shape and follows the hose through `"bones": ["armL"]`.
 6. Add the faces it lacks, in the style that is there.
 
-[examples/fox](../examples/fox) shows both ends: `fox.svg` as it was drawn, and `fox.motion.json` just as `zani rig` wrote it.
+[examples/cat](../examples/cat) shows both ends: `cat.svg` as it was drawn, and `cat.motion.json` just as `zani rig` wrote it.
 
 ## What makes it good
 
