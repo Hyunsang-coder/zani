@@ -376,6 +376,13 @@ export function rigArt(source: Source, doc: Doc, kind: Kind, scene?: Scene, styl
     else out.push({ ...part, pivot: bent ? undefined : part.pivot, ...(bent && part.shape ? { ...bent, edge: edgeOf(part) ?? (folds(part, bent.bones) ? part.id : undefined) } : {}), ...own.get(part.id), ...shown });
     if (part.id === "head") out.push(...groups.values());
   }
+  // A leg that brings a paw to the face is in front of the head too. Lying down it is under the chin, so it is there twice.
+  const leg = out.filter((p) => p.shape && p.bones && p.id.startsWith("armL-"));
+  if (paws.length && leg.length) {
+    const over = (id: string) => id.replace("armL", "overL");
+    out.splice(out.findIndex((p) => paws.some(({ id }) => id === p.id)), 0, ...leg.map((p) => ({ ...p, id: over(p.id), edge: p.edge && over(p.edge) })));
+    looks.armL = { behind: leg.map((p) => p.id), front: leg.map((p) => over(p.id)) };
+  }
 
   if (scene) for (const part of [...handles, ...out]) part.parent ??= scene.parent;
   const taken = new Set([...handles, ...out].map((p) => named(p.id)));

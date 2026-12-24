@@ -439,7 +439,7 @@ test("an animal that sits bends its front legs without an elbow, and shows its p
 test("a front leg folds up before it turns, and never sweeps round at its full length", () => {
   const { doc } = rig(sitter, "pet", "natural");
   const hand = doc!.parts.findIndex((p) => p.id === "handL");
-  for (const motion of ["beckon", "groom", "ponder", "gotIt"]) {
+  for (const motion of ["groom", "ponder", "gotIt"]) {
     const player = new Player(solo(doc!, doc!.motions.findIndex((m) => m.id === motion)));
     const root = 170, side = Array.from({ length: 200 }, () => {
       player.step();
@@ -448,6 +448,20 @@ test("a front leg folds up before it turns, and never sweeps round at its full l
     const level = side.filter(([, y]) => Math.abs(y - side[0][1]) > 60).map(([x]) => Math.abs(x - root));
     assert.ok(Math.max(...level) < 150, `${motion}: the paw is ${Math.max(...level)} to the side`);
   }
+});
+
+test("an animal that sits washes with its leg in front of its head, and lies down with its legs behind it", () => {
+  const { source, doc } = rig(sitter, "pet", "natural");
+  const order = (id: string) => source!.parts.findIndex((p) => p.id === id);
+  assert.ok(order("armL-1") < order("head") && order("overL-1") > order("skull") && order("overL-1") < order("handL"));
+  const shown = (motion: string, time: number) => {
+    const player = new Player(solo(doc!, doc!.motions.findIndex((m) => m.id === motion)));
+    for (let t = 0; t < time; t += 1 / 60) player.advance(1 / 60);
+    return ["armL-1", "overL-1"].map((id) => player.alpha[doc!.parts.findIndex((p) => p.id === id)]);
+  };
+  assert.deepEqual(shown("groom", 1.5), [0, 1]);
+  assert.deepEqual(shown("groom", 3.1), [1, 0]);
+  assert.deepEqual(shown("loaf", 1), [1, 0]);
 });
 
 test("an animal that sits keeps the size of its head when it lies down, and of its eyes when it yawns", () => {
