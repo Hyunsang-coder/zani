@@ -13,12 +13,14 @@ const fox = readFileSync(new URL("../examples/fox/fox.svg", import.meta.url), "u
 
 const courier = readFileSync(new URL("../examples/courier/courier.svg", import.meta.url), "utf8");
 
-const mia = readFileSync(new URL("../examples/mia/mia.svg", import.meta.url), "utf8");
+const mia = readFileSync(new URL("./drawings/mia.svg", import.meta.url), "utf8");
 
 const biscuit = readFileSync(new URL("../examples/biscuit/biscuit.svg", import.meta.url), "utf8");
 
 /** A dog on long legs, the hind ones with a heel. */
 const hound = readFileSync(new URL("drawings/hound.svg", import.meta.url), "utf8");
+
+const priya = readFileSync(new URL("../examples/priya/priya.svg", import.meta.url), "utf8");
 
 /** The same person in trousers with a wide hem. */
 const wide = mia.replace("M445.5 1055H485.5V1333H445.5Z", "M445 1000H498V1335L330 1310Z").replace("M554.5 1055H514.5V1333H554.5Z", "M555 1000H502V1335L670 1310Z");
@@ -29,13 +31,13 @@ const rig = (svg: string, kind: Kind = "biped", style?: string) => {
   return { ...made, art: art.doc!, ...load(made.source, true) };
 };
 
-for (const [name, svg] of [["bear", bear], ["fox", fox], ["person", mia]]) test(`a named drawing of a ${name} can make every borrowed move at once`, () => {
+for (const [name, svg] of [["bear", bear], ["fox", fox], ["person", mia], ["person without outlines", priya]]) test(`a named drawing of a ${name} can make every borrowed move at once`, () => {
   const { doc, problems } = rig(svg);
   assert.deepEqual(problems, []);
   assert.deepEqual(["idle", "wave", "cheer", "cry"].filter((id) => !doc!.motions.some((m) => m.id === id)), []);
 });
 
-for (const [name, svg, kind] of [["bear", bear], ["fox", fox], ["person", mia], ["puppy", biscuit, "quadruped"], ["hound", hound, "quadruped"]] as [string, string, Kind?][]) {
+for (const [name, svg, kind] of [["bear", bear], ["fox", fox], ["person", mia], ["person without outlines", priya], ["puppy", biscuit, "quadruped"], ["hound", hound, "quadruped"]] as [string, string, Kind?][]) {
   test(`rigging leaves the ${name} looking as it was drawn`, () => {
     const { doc, art, source } = rig(svg, kind);
     const [before, after] = [new Player(art), new Player({ ...doc!, layers: [], drives: [] })];
@@ -54,7 +56,8 @@ for (const [name, svg, kind] of [["bear", bear], ["fox", fox], ["person", mia], 
     assert.ok(compared > 10);
   });
 
-  test(`no edge of the ${name} disappears under what it goes round`, () => {
+  // Without outlines there are no edges.
+  if (svg !== priya) test(`no edge of the ${name} disappears under what it goes round`, () => {
     const { doc } = rig(svg, kind);
     const edges = doc!.parts.flatMap(({ id, stroke }, i) => (id.endsWith(":edge") && stroke ? [{ id, edge: i, over: doc!.parts.findIndex((p) => p.id === id.slice(0, -5)) }] : []));
     assert.ok(edges.length);

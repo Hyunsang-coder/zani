@@ -38,7 +38,7 @@ test("a limb that stops at the edge of the body leaves a gap", () => {
 test("arms in front of the body with a line across the shoulder are pointed out", () => {
   const torso = /<path id="torso"[^>]*\/>\n/.exec(bear)![0];
   assert.match(advice(bear.replace(torso, "").replace('<g id="armL">', `${torso}<g id="armL">`), "biped").join(), /^The arms are drawn over the body/);
-  const mia = readFileSync(new URL("../examples/mia/mia.svg", import.meta.url), "utf8");
+  const mia = readFileSync(new URL("./drawings/mia.svg", import.meta.url), "utf8");
   assert.doesNotMatch(advice(mia, "biped").join(), /The arms are drawn over/, "nothing crosses a shoulder that is left open");
 });
 

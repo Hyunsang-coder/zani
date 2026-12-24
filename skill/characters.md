@@ -72,7 +72,7 @@ What is inside a part has the same depth, unless it says so itself. In motions, 
 It is a glance, not a profile: past 1.5 the far eye gets too thin. See all nine directions in one picture, with `--crop` on the head:
 
 ```sh
-zani film mia.motion.json --from 0.95 --to 8.95 --frames 9 --play "0:lookX=-1,0:lookY=-1,1:lookX=0,2:lookX=1,3:lookX=-1,3:lookY=0,4:lookX=0,5:lookX=1,6:lookX=-1,6:lookY=1,7:lookX=0,8:lookX=1"
+zani film priya.motion.json --from 0.95 --to 8.95 --frames 9 --play "0:lookX=-1,0:lookY=-1,1:lookX=0,2:lookX=1,3:lookX=-1,3:lookY=0,4:lookX=0,5:lookX=1,6:lookX=-1,6:lookY=1,7:lookX=0,8:lookX=1"
 ```
 
 If something comes off the face, it is in the wrong group or needs a `depth`; if the ears go along with the face, theirs is not below 0. To give this to a character that was rigged before, add the `turn` and the depths. Its borrowed moves then turn the head instead of sliding the `face`.
